@@ -86,7 +86,9 @@ npm run dev
 
 ### 3. Подпись кода (по желанию)
 
-Без сертификата Windows SmartScreen покажет предупреждение при первом запуске установщика. Для подписи задайте `CSC_LINK` и `CSC_KEY_PASSWORD` перед `npm run dist`.
+Релизные установщики подписываются в GitHub Actions через SignPath (см. [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md)). Подпись включается, когда в настройках репозитория заданы секрет `SIGNPATH_API_TOKEN` и переменная `SIGNPATH_ORGANIZATION_ID` (при необходимости `SIGNPATH_PROJECT_SLUG` и `SIGNPATH_SIGNING_POLICY_SLUG`). Без них установщик публикуется без подписи, и Windows SmartScreen покажет предупреждение при первом запуске. Для локальной подписи своим сертификатом задайте `CSC_LINK` и `CSC_KEY_PASSWORD` перед `npm run dist`.
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
 
 ## Установщик для новых пользователей
 
