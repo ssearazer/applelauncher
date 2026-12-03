@@ -28,7 +28,11 @@ export function Sidebar() {
         <AppIcon size={26} />
         <span className="text-[15px] font-semibold tracking-[-0.01em]">AppleLauncher</span>
       </div>
-      <nav aria-label={t('nav')} className="flex flex-1 flex-col gap-1 px-3 pt-3">
+      <div className="px-3 pt-3">
+        <SearchButton />
+        <div className="mx-4 mt-2 border-t border-line" />
+      </div>
+      <nav aria-label={t('nav')} className="flex flex-1 flex-col gap-1 px-3 pt-2">
         {NAV.map(({ id, icon: Icon }) => (
           <button
             key={id}
@@ -79,8 +83,7 @@ export function TitleBar() {
   }, [open])
 
   return (
-    <div className="drag flex h-11 shrink-0 items-center justify-between gap-4 pr-[150px] pl-10">
-      <SearchButton />
+    <div className="drag flex h-11 shrink-0 items-center justify-end pr-[150px]">
       <AnimatePresence>
         {label && (
           <motion.div ref={root} initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="no-drag relative z-50 w-64">
