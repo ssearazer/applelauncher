@@ -31,7 +31,13 @@ interface StoredAccount {
 }
 
 const enc = (s: string) => {
-  if (!safeStorage.isEncryptionAvailable()) throw new Error('Шифрование ОС недоступно — токены не могут быть сохранены безопасно')
+  if (!safeStorage.isEncryptionAvailable()) {
+    throw new Error(
+      process.platform === 'linux'
+        ? 'Не найдено хранилище паролей системы, токены нельзя сохранить безопасно. Установите и запустите gnome-keyring (или KWallet) и перезапустите лаунчер'
+        : 'Шифрование ОС недоступно — токены не могут быть сохранены безопасно'
+    )
+  }
   return safeStorage.encryptString(s).toString('base64')
 }
 const dec = (s: string) => safeStorage.decryptString(Buffer.from(s, 'base64'))

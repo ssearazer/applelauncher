@@ -1,4 +1,4 @@
-import { app } from 'electron'
+import { app, shell } from 'electron'
 import { spawn } from 'node:child_process'
 import { mkdir } from 'node:fs/promises'
 import { basename, join } from 'node:path'
@@ -16,14 +16,19 @@ interface GhAsset { name: string; browser_download_url: string; size: number; di
 interface GhRelease { tag_name: string; name?: string; body?: string | null; published_at?: string | null; html_url: string; draft?: boolean; prerelease?: boolean; assets: GhAsset[] }
 
 /** Set by check(): the release found through the GitHub API. */
-let fallback: { version: string; asset: GhAsset } | undefined
+let fallback: { version: string; asset: GhAsset; page: string } | undefined
 
 /** First line of an error, without the dump of HTTP headers electron-updater appends. */
 const brief = (e: unknown) => (e instanceof Error ? e.message : String(e)).split(/\s+Headers:|\n/)[0].slice(0, 200)
 
 // AppleLauncher-Installer-1.3.0.exe is what gets published; the plain AppleLauncher-Setup-*.exe is accepted too (both run with /S)
 const INSTALLER = /^AppleLauncher[-.\s](Installer|Setup)[-.\s].*\.exe$/i
-const findInstaller = (assets: GhAsset[]) => assets.find((a) => /Installer/i.test(a.name) && INSTALLER.test(a.name)) ?? assets.find((a) => INSTALLER.test(a.name))
+const LINUX_PACKAGE = /^AppleLauncher[-.\s].*\.(AppImage|deb)$/i
+const isLinux = process.platform === 'linux'
+const findInstaller = (assets: GhAsset[]) =>
+  isLinux
+    ? assets.find((a) => LINUX_PACKAGE.test(a.name))
+    : assets.find((a) => /Installer/i.test(a.name) && INSTALLER.test(a.name)) ?? assets.find((a) => INSTALLER.test(a.name))
 
 /** Version of a release: from the tag, or from the title / installer name when the tag has no number. */
 const releaseVersion = (r: GhRelease) =>
@@ -47,6 +52,7 @@ async function checkGithub(): Promise<UpdateInfo> {
   if (!best || !isNewer(best.version, app.getVersion())) return { status: 'latest' }
   const { rel, version } = best
   const asset = findInstaller(rel.assets)
+  if (isLinux && !asset) return { status: 'latest' }
   if (!asset || !asset.browser_download_url.startsWith(`https://github.com/${REPO}/releases/download/`)) {
     throw new Error(`В релизе ${rel.tag_name} нет установщика AppleLauncher-Installer-${version}.exe`)
   }
@@ -54,7 +60,7 @@ async function checkGithub(): Promise<UpdateInfo> {
   if (!sha256FromDigest(asset.digest)) {
     throw new Error(`В релизе ${rel.tag_name} у установщика нет контрольной суммы sha256: обновление отменено ради безопасности`)
   }
-  fallback = { version, asset }
+  fallback = { version, asset, page: rel.html_url }
   return { status: 'available', version, via: 'github' }
 }
 
@@ -72,7 +78,12 @@ export async function check(): Promise<UpdateInfo> {
 /** Downloads the installer of the release found by check() and runs it silently. */
 export async function installFromGithub(onProgress: (p: number, detail?: string) => void): Promise<void> {
   if (!fallback) throw new Error('Сначала проверьте обновления')
-  const { asset, version } = fallback
+  const { asset, version, page } = fallback
+  if (process.platform !== 'win32') {
+    if (!page.startsWith(`https://github.com/${REPO}/releases/`)) throw new Error('Недопустимая ссылка на релиз')
+    await shell.openExternal(page)
+    return
+  }
   const dir = join(app.getPath('temp'), 'applelauncher-update')
   await mkdir(dir, { recursive: true })
   const dest = join(dir, basename(asset.name))
