@@ -243,13 +243,42 @@ pub fn uuid4() -> String {
 
 /// Opens a folder or an https link with the system handler.
 pub fn open(target: &str) {
+    // ShellExecuteW hands the target to its registered handler: the default browser for links, Explorer for folders.
+    // (explorer.exe <url> mangles long query strings such as the Microsoft sign-in link and opens Documents instead.)
     #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt;
-        let _ = std::process::Command::new("explorer").arg(target).creation_flags(0x0800_0000).spawn();
+        use windows_sys::Win32::UI::Shell::ShellExecuteW;
+        use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+        let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+        let (verb, file) = (wide("open"), wide(target));
+        // SAFETY: null-terminated UTF-16 strings that outlive the call; null parent window, parameters and directory
+        unsafe {
+            ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), file.as_ptr(), std::ptr::null(), std::ptr::null(), SW_SHOWNORMAL);
+        }
     }
     #[cfg(not(windows))]
     {
         let _ = std::process::Command::new("xdg-open").arg(target).spawn();
+    }
+}
+
+#[cfg(test)]
+mod open_smoke {
+    /// Opens a loopback link with a long query (like the Microsoft sign-in link) and waits for the browser to request it.
+    /// `cargo test -- --ignored open_link --nocapture`
+    #[test]
+    #[ignore]
+    fn open_link() {
+        use std::io::{BufRead, BufReader, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        let q = "client_id=cf19bd3a&response_type=code&scope=XboxLive.signin%20offline_access&code_challenge=abc&state=xyz";
+        super::open(&format!("http://localhost:{port}/?{q}"));
+        let (mut s, _) = l.accept().unwrap();
+        let mut line = String::new();
+        BufReader::new(&s).read_line(&mut line).unwrap();
+        let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 34\r\nConnection: close\r\n\r\nAppleLauncher Fast: link test OK.");
+        println!("browser requested: {line}");
+        assert!(line.contains(q), "query was cut: {line}");
     }
 }
