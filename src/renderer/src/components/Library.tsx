@@ -235,10 +235,11 @@ export const openQuickSearch = () => window.dispatchEvent(new Event(OPEN_EVENT))
 export function SearchButton() {
   const { t } = useApp()
   return (
-    <button type="button" onClick={openQuickSearch} aria-label={t('search.open')} title={t('search.open')} className="no-drag flex h-8 items-center gap-2 rounded-[10px] border border-line bg-card px-3 text-[12px] text-muted transition-colors hover:bg-hover hover:text-fg">
-      <Search size={14} aria-hidden />
-      <span>{t('common.search')}</span>
-      <kbd className="rounded-[6px] border border-line px-1.5 py-px font-mono text-[10px]">Ctrl K</kbd>
+    // looks like a sidebar item: same height, radius, muted colour and icon weight as the navigation below it
+    <button type="button" onClick={openQuickSearch} aria-label={t('search.open')} title={t('search.open')} aria-keyshortcuts="Control+K" className="group flex h-11 w-full items-center gap-3.5 rounded-[12px] px-4 text-[14px] text-muted transition-colors duration-150 hover:bg-hover hover:text-fg">
+      <Search size={18} strokeWidth={1.6} aria-hidden />
+      <span className="flex-1 text-left">{t('common.search')}</span>
+      <span aria-hidden className="text-[11px] tracking-[0.02em] opacity-60 transition-opacity group-hover:opacity-100">Ctrl K</span>
     </button>
   )
 }
