@@ -16,6 +16,7 @@ import { getInstance, getInstances, getSettings, instanceDir, logsDir, gameRoot,
 import { getJson } from './net'
 import { ensureInServerList } from './serverlist'
 import { errorText, neoForgeMatches, splitArgs } from '../shared/pure'
+import { javaExecutable, mojangRuntimePlatform } from '../shared/platform'
 export { neoForgeMatches, splitArgs }
 
 type Emit = (s: LaunchState) => void
@@ -145,7 +146,8 @@ async function run<T>(task: Task<T>, onProgress: (done: number, total: number, e
 async function javaRuntimeManifest(component: string): Promise<JavaRuntimeManifest> {
   type Entry = { manifest: { url: string }; version: { name: string; released: string } }
   const all = await getJson<Record<string, Record<string, Entry[]>>>('https://launchermeta.mojang.com/v1/products/java-runtime/2ec0cc96c44e5a76b9c8b7c39df7210883d12871/all.json')
-  const platform = process.arch === 'arm64' ? 'windows-arm64' : process.arch === 'ia32' ? 'windows-x86' : 'windows-x64'
+  const platform = mojangRuntimePlatform(process.platform, process.arch)
+  if (!platform) throw new Error(`Mojang не публикует Java для ${process.platform}-${process.arch}. Установите Java 17/21 и укажите путь к ней в Настройки → Java`)
   const target = all[platform]?.[component]?.[0]
   if (!target) throw new Error(`Mojang не публикует Java «${component}» для ${platform}`)
   const m = await getJson<{ files: JavaRuntimeManifest['files'] }>(target.manifest.url)
@@ -161,7 +163,7 @@ async function ensureJava(version: ResolvedVersion, inst: Instance, emit: Emit):
   }
   const component = version.javaVersion?.component ?? 'jre-legacy'
   const dest = join(gameRoot(), 'runtime', component)
-  const exe = join(dest, 'bin', process.platform === 'win32' ? 'javaw.exe' : 'java')
+  const exe = javaExecutable(dest, process.platform)
   if (existsSync(exe)) return exe
   emit({ phase: 'downloading', detail: `Java ${version.javaVersion?.majorVersion ?? 8}` })
   const javaManifest = await javaRuntimeManifest(component)
@@ -393,7 +395,7 @@ export async function start(id: string, emit: Emit, log: Log, hooks: { started()
 
 /**
  * Asks Minecraft to close like the window's X button would, so the world is saved first.
- * On Windows `taskkill` without /F posts WM_CLOSE; if the game is still alive after 15 s it is killed.
+ * On Windows `taskkill` without /F posts WM_CLOSE; elsewhere SIGTERM runs the JVM's shutdown hooks. If the game is still alive after 15 s it is killed.
  */
 export function closeGame(): Promise<void> {
   const p = proc

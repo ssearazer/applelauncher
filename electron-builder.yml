@@ -18,6 +18,7 @@ fileAssociations:
     description: AppleLauncher modpack
     icon: build/icon.ico
     role: Viewer
+    mimeType: application/x-applepack
 asarUnpack:
   - "**/*.node"
 win:
@@ -25,6 +26,20 @@ win:
   # ready-made .ico: electron-builder's own png→ico converter crashed on some machines
   icon: build/icon.ico
   artifactName: AppleLauncher-Setup-${version}.${ext}
+# Linux: AppImage (runs anywhere) and deb (Debian, Ubuntu, Mint). Build on Linux or in WSL: `npm run dist:linux`
+linux:
+  target: [AppImage, deb]
+  icon: build/icon.png
+  category: Game
+  executableName: applelauncher
+  artifactName: AppleLauncher-${version}.${ext}
+  syncDesktopName: true
+  synopsis: Minimal Minecraft Java Edition launcher
+  maintainer: riffeds <applelaunchersupport@gmail.com>
+  desktop:
+    entry:
+      Keywords: minecraft;launcher;mods;
+      StartupWMClass: AppleLauncher
 nsis:
   oneClick: false
   perMachine: false

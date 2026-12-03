@@ -3,12 +3,13 @@ import dns from 'node:dns'
 import { Agent, setGlobalDispatcher } from 'undici'
 import { app, BrowserWindow, clipboard, dialog, Menu, nativeImage, nativeTheme, session, shell, Tray } from 'electron'
 import { existsSync } from 'node:fs'
-import { readdir, rm } from 'node:fs/promises'
-import { release } from 'node:os'
+import { mkdir, readdir, rm, writeFile } from 'node:fs/promises'
+import { homedir, release } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { BACKDROPS, THEME_IDS, nativePalette } from '../shared/themes'
 import { LOADERS, MOD_SORTS, PACK_ICONS, type JobState, type LaunchState, type Settings } from '../shared/types'
+import { autostartEntry, importStartDir, looksLikeJava, xdgConfigHome } from '../shared/platform'
 import { HOME_SECTIONS, PRIMARY_ACTIONS, QUICK_ACTIONS, SECONDARY_ACTIONS, normalizeHome } from '../shared/home-layout'
 import { MAX_SHARE_BYTES, SHARE_EXT, parseShareInput } from '../shared/pack-share'
 import * as accounts from './accounts'
@@ -64,7 +65,8 @@ function createWindow() {
     minHeight: 640,
     show: false,
     title: 'AppleLauncher',
-    icon: app.isPackaged ? undefined : join(here, '../../build/icon.png'),
+    // Windows takes the icon from the .exe; on Linux the window needs it explicitly (a .desktop file does not cover every desktop)
+    icon: app.isPackaged ? (process.platform === 'linux' ? join(process.resourcesPath, 'icon.png') : undefined) : join(here, '../../build/icon.png'),
     backgroundColor: materialSupported ? '#00000000' : first.bg,
     ...(materialSupported ? { backgroundMaterial: first.material } : {}),
     ...(transparentWindow ? { transparent: true } : {}),
@@ -193,7 +195,7 @@ const settingsPatch = z
     season: z.enum(['winter', 'autumn', 'spring', 'summer']),
     scale: z.number().min(0.8).max(1.5),
     memory: z.number().int().min(512).max(65536),
-    javaPath: z.string().max(1024).refine((p) => !p || (isAbsolute(p) && /java(w)?(\.exe)?$/i.test(p)), 'Укажите путь к java.exe или javaw.exe'),
+    javaPath: z.string().max(1024).refine((p) => !p || (isAbsolute(p) && looksLikeJava(p)), 'Укажите путь к java (на Windows java.exe или javaw.exe)'),
     jvmArgs: z.string().max(4096),
     width: z.number().int().min(320).max(7680),
     height: z.number().int().min(240).max(4320),
@@ -250,7 +252,7 @@ function registerIpc() {
     const s = setSettings({ ...(patch as Partial<Settings>), ...('home' in patch ? { home: normalizeHome(patch.home) } : {}) })
     if ('theme' in patch || 'backdrop' in patch) applyTheme()
     if ('scale' in patch) win?.webContents.setZoomFactor(s.scale)
-    if ('autostart' in patch && app.isPackaged) app.setLoginItemSettings({ openAtLogin: s.autostart })
+    if ('autostart' in patch && app.isPackaged) void setAutostart(s.autostart)
     return s
   })
 
@@ -261,10 +263,9 @@ function registerIpc() {
   handle('instances:open', [id], (i) => shell.openPath(instanceDir(getInstance(i).id)))
   handle('instances:size', [id], (i) => instances.instanceSize(getInstance(i).id))
   handle('instances:import', [z.enum(['archive', 'prism', 'tlauncher'])], async (kind) => {
-    const appData = app.getPath('appData')
     const r = await dialog.showOpenDialog(win!, kind === 'archive'
       ? { filters: [{ name: 'Modrinth, Prism Launcher', extensions: ['mrpack', 'zip'] }], properties: ['openFile'] }
-      : { defaultPath: join(appData, kind === 'prism' ? 'PrismLauncher/instances' : '.minecraft/versions'), properties: ['openDirectory'] })
+      : { defaultPath: importStartDir(kind, process.platform, app.getPath('appData'), homedir(), process.env), properties: ['openDirectory'] })
     if (r.canceled || !r.filePaths[0]) return undefined
     const src = r.filePaths[0]
     return withJob('import', 'Импорт сборки', (p) => kind === 'archive' ? instances.importArchive(src, p) : instances.importFolder(src, p))
@@ -435,6 +436,19 @@ function registerIpc() {
   })
   handle('app:news', [], () => updater.latestReleases(4))
   handle('app:installUpdate', [], () => withJob('update', 'Обновление AppleLauncher', (p) => updater.installUpdate(p)))
+}
+
+/** Start at login. Electron's setLoginItemSettings does nothing on Linux, where a freedesktop .desktop file in ~/.config/autostart does the job. */
+async function setAutostart(on: boolean) {
+  if (process.platform !== 'linux') return app.setLoginItemSettings({ openAtLogin: on })
+  const file = join(xdgConfigHome(process.env, homedir()), 'autostart', 'applelauncher.desktop')
+  try {
+    if (!on) return await rm(file, { force: true })
+    await mkdir(join(file, '..'), { recursive: true })
+    await writeFile(file, autostartEntry(process.env.APPIMAGE || process.execPath)) // APPIMAGE is the real file; execPath lies inside a temporary mount
+  } catch (e) {
+    console.error('[autostart]', errorText(e))
+  }
 }
 
 /* ---------- double-clicking an .applepack file ---------- */

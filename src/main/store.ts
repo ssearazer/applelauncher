@@ -1,7 +1,9 @@
 import { app } from 'electron'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { isAbsolute, join, resolve, sep } from 'node:path'
 import { defaultHome, normalizeHome } from '../shared/home-layout'
+import { defaultGameDir } from '../shared/platform'
 import type { Instance, Settings } from '../shared/types'
 import { isThemeId } from '../shared/themes'
 
@@ -40,7 +42,7 @@ const defaults = (): Settings => ({
   width: 1280,
   height: 720,
   fullscreen: false,
-  gameDir: join(app.getPath('appData'), '.applelauncher'),
+  gameDir: defaultGameDir(process.platform, app.getPath('appData'), homedir(), process.env),
   autostart: false,
   closeOnLaunch: false,
   checkUpdates: true,
