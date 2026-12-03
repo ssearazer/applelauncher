@@ -1,0 +1,67 @@
+name: Release
+# A pushed tag v* builds the Windows installer and the Linux packages, runs the tests and publishes the release
+# with build/release-notes.md as its description. The launcher updates itself from these assets.
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: node scripts/check-release-notes.mjs
+      - run: npm test
+      - run: npm run typecheck
+      - run: npx electron-vite build
+      - run: node scripts/check-no-embedded-key.mjs
+      - run: npx electron-builder --win --publish never
+      - run: npm run installer
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          compression-level: 0
+          path: dist/AppleLauncher-Installer-*.exe
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist:linux
+      - run: |
+          dpkg-deb --info dist/*.deb
+          chmod +x dist/*.AppImage
+          dist/*.AppImage --appimage-extract > /dev/null
+          test -x squashfs-root/AppRun
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          compression-level: 0
+          path: |
+            dist/*.AppImage
+            dist/*.deb
+  release:
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: ${{ github.ref_name }}
+          body_path: build/release-notes.md
+          files: assets/*
