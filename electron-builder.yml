@@ -1,5 +1,7 @@
 appId: com.applelauncher.app
 productName: AppleLauncher
+# shown in the installer, the file properties and Windows "Apps" together with the publisher (taken from "author" in package.json)
+copyright: Copyright © 2026 riffeds
 directories:
   buildResources: build
   output: dist
@@ -9,11 +11,19 @@ files:
 extraResources:
   - from: build/icon.png
     to: icon.png
+# double-clicking a .applepack file opens AppleLauncher and imports the pack
+fileAssociations:
+  - ext: applepack
+    name: AppleLauncher modpack
+    description: AppleLauncher modpack
+    icon: build/icon.ico
+    role: Viewer
 asarUnpack:
   - "**/*.node"
 win:
   target: [nsis]
-  icon: build/icon.png
+  # ready-made .ico: electron-builder's own png→ico converter crashed on some machines
+  icon: build/icon.ico
   artifactName: AppleLauncher-Setup-${version}.${ext}
 nsis:
   oneClick: false

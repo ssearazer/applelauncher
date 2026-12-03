@@ -5,6 +5,7 @@ import {
   installJavaRuntimeTask, type JavaRuntimeManifest, type MinecraftVersion
 } from '@xmcl/installer'
 import type { Task } from '@xmcl/task'
+import { Agent, interceptors } from 'undici'
 import { execFile, type ChildProcess } from 'node:child_process'
 import { createWriteStream, existsSync, type WriteStream } from 'node:fs'
 import { readdir, rm, stat } from 'node:fs/promises'
@@ -13,6 +14,7 @@ import type { Instance, InstalledVersion, LaunchState, Loader, McVersion } from 
 import { ensureFresh } from './accounts'
 import { getInstance, getInstances, getSettings, instanceDir, logsDir, gameRoot, updateInstance } from './store'
 import { getJson } from './net'
+import { ensureInServerList } from './serverlist'
 import { errorText, neoForgeMatches, splitArgs } from '../shared/pure'
 export { neoForgeMatches, splitArgs }
 
@@ -69,6 +71,28 @@ export async function removeVersion(id: string): Promise<void> {
   await rm(join(gameRoot(), 'versions', id), { recursive: true, force: true })
   for (const i of getInstances()) if (i.versionId === id) updateInstance(i.id, { versionId: undefined })
 }
+
+/* ---------- cancelling ---------- */
+
+class LaunchCancelled extends Error {
+  constructor() {
+    super('Запуск отменён')
+  }
+}
+/** The launch that is being prepared right now; `cancel()` flips it and every await of that launch gives up at once. */
+let active: { cancelled: boolean; abort: () => void } | undefined
+
+/* ---------- network ---------- */
+
+// @xmcl/file-transfer builds its own undici Agent (nested copy, 10s connect timeout) and ignores setGlobalDispatcher(),
+// so every download below gets this dispatcher explicitly. Slow or filtered routes to resources.download.minecraft.net
+// (Mojang's asset CDN) need a much longer connect timeout than the default.
+// (@xmcl nests its own undici copy, so the types differ although the dispatcher interface is the same at runtime)
+type XmclDispatcher = NonNullable<Parameters<typeof installJavaRuntimeTask>[0]['dispatcher']>
+const dispatcher = new Agent({ connect: { timeout: 60_000 }, connections: 16 }).compose(
+  interceptors.retry({ maxRetries: 3, minTimeout: 1000, maxTimeout: 8000 }),
+  interceptors.redirect({ maxRedirections: 5 })
+) as unknown as XmclDispatcher
 
 /* ---------- tasks ---------- */
 
@@ -141,7 +165,7 @@ async function ensureJava(version: ResolvedVersion, inst: Instance, emit: Emit):
   if (existsSync(exe)) return exe
   emit({ phase: 'downloading', detail: `Java ${version.javaVersion?.majorVersion ?? 8}` })
   const javaManifest = await javaRuntimeManifest(component)
-  await run(installJavaRuntimeTask({ destination: dest, manifest: javaManifest }), (d, t, x) =>
+  await run(installJavaRuntimeTask({ destination: dest, manifest: javaManifest, dispatcher }), (d, t, x) =>
     emit({ phase: 'downloading', detail: `Java ${version.javaVersion?.majorVersion ?? 8}`, progress: t ? d / t : undefined, doneBytes: d, totalBytes: t, ...x })
   )
   return exe
@@ -159,7 +183,10 @@ function isNetworkError(e: unknown): boolean {
 /* ---------- install ---------- */
 
 /** Installs (or re-checks) vanilla + loader for an instance and returns the resolved version. */
-export async function prepare(inst: Instance, emit: Emit): Promise<{ version: ResolvedVersion; java: string }> {
+export async function prepare(inst: Instance, emit: Emit, cancelled?: () => boolean): Promise<{ version: ResolvedVersion; java: string }> {
+  const stop = () => {
+    if (cancelled?.()) throw new LaunchCancelled()
+  }
   const root = MinecraftFolder.from(gameRoot())
   const progress = (detail: string) => (d: number, t: number, x: Extra) =>
     emit({ phase: 'downloading', detail, progress: t ? d / t : undefined, doneBytes: d, totalBytes: t, ...x })
@@ -167,10 +194,12 @@ export async function prepare(inst: Instance, emit: Emit): Promise<{ version: Re
   if (!existsSync(root.getVersionJson(inst.minecraft))) {
     const meta = (await versionManifest()).find((v) => v.id === inst.minecraft)
     if (!meta) throw new Error(`Версия ${inst.minecraft} не найдена в каталоге Mojang`)
-    await run(installTask(meta, root), progress(`Minecraft ${inst.minecraft}`))
+    await run(installTask(meta, root, { dispatcher }), progress(`Minecraft ${inst.minecraft}`))
   }
   const base = await Version.parse(root, inst.minecraft)
+  stop()
   const java = await ensureJava(base, inst, emit)
+  stop()
 
   let versionId = inst.versionId && existsSync(root.getVersionJson(inst.versionId)) ? inst.versionId : undefined
   if (!versionId) {
@@ -190,16 +219,17 @@ export async function prepare(inst: Instance, emit: Emit): Promise<{ version: Re
       case 'forge': {
         const fv = (await getForgeVersionList({ minecraft: inst.minecraft })).versions.find((v) => v.version === lv)
         if (!fv) throw new Error(`Forge ${lv} не найден`)
-        versionId = await run(installForgeTask(fv, root, { java }), progress('Forge'))
+        versionId = await run(installForgeTask(fv, root, { java, dispatcher }), progress('Forge'))
         break
       }
       case 'neoforge':
-        versionId = await run(installNeoForgedTask('neoforge', lv!, root, { java }), progress('NeoForge'))
+        versionId = await run(installNeoForgedTask('neoforge', lv!, root, { java, dispatcher }), progress('NeoForge'))
         break
     }
     updateInstance(inst.id, { versionId })
   }
 
+  stop()
   emit({ phase: 'verifying', detail: 'Библиотеки и ресурсы' })
   const version = await Version.parse(root, versionId!)
   // installDependencies re-validates libraries and assets by sha1 and re-downloads only what is missing or broken.
@@ -207,9 +237,10 @@ export async function prepare(inst: Instance, emit: Emit): Promise<{ version: Re
   // so keep concurrency low and re-run the pass a few times: each retry only fetches the files that are still missing.
   const attempts = 5
   for (let i = 1; ; i++) {
+    stop()
     try {
       await run(
-        installDependenciesTask(version, { assetsDownloadConcurrency: 8, librariesDownloadConcurrency: 8 }),
+        installDependenciesTask(version, { assetsDownloadConcurrency: 8, librariesDownloadConcurrency: 8, dispatcher }),
         (d, t, x) =>
           emit({ phase: 'verifying', detail: i > 1 ? `Библиотеки и ресурсы (попытка ${i}/${attempts})` : 'Библиотеки и ресурсы', progress: t ? d / t : undefined, doneBytes: d, totalBytes: t, ...x })
       )
@@ -250,19 +281,37 @@ export const cancelPrefetch = async (): Promise<void> => {
 }
 
 
-export async function start(id: string, emit: Emit, log: Log, hooks: { started(): void; exited(): void }): Promise<void> {
+export async function start(id: string, emit: Emit, log: Log, hooks: { started(): void; exited(): void }, server?: { ip: string; port?: number; name: string; address: string }): Promise<void> {
   if (proc) throw new Error('Minecraft уже запущен')
   if (prefetching) throw new Error('Идёт скачивание игры для ИИ-сборки. Подождите, пока оно закончится')
   const inst = getInstance(id)
   const s = getSettings()
   const base = { instanceId: id }
-  const e: Emit = (st) => emit({ ...base, ...st })
+  const me = { cancelled: false, abort: () => undefined as void }
+  // rejects the moment the player presses Cancel, so even the account check (no download to stop yet) ends at once
+  const aborted = new Promise<never>((_, reject) => {
+    me.abort = () => reject(new LaunchCancelled())
+  })
+  aborted.catch(() => undefined)
+  active = me
+  // after a cancel the abandoned work may still report progress: that must not overwrite the idle state
+  const e: Emit = (st) => {
+    if (!me.cancelled) emit({ ...base, ...st })
+  }
   try {
     e({ phase: 'preparing', detail: 'Проверка аккаунта' })
-    const account = await ensureFresh(s.selectedAccount)
-    const { version, java } = await prepare(inst, e)
+    const account = await Promise.race([ensureFresh(s.selectedAccount), aborted])
+    const { version, java } = await Promise.race([prepare(inst, e, () => me.cancelled), aborted])
 
     e({ phase: 'launching' })
+    // quick play does not add the server to the game's list; do it here so it is in "Multiplayer" once the player leaves it
+    if (server) {
+      try {
+        ensureInServerList(instanceDir(inst.id), server)
+      } catch (err) {
+        log(`Не удалось добавить сервер в список игры: ${err instanceof Error ? err.message : String(err)}`)
+      }
+    }
     const memory = inst.memory || s.memory
     logFile = createWriteStream(join(logsDir(), 'latest-game.log'))
     proc = await launch({
@@ -279,10 +328,29 @@ export async function start(id: string, emit: Emit, log: Log, hooks: { started()
       maxMemory: memory,
       minMemory: Math.min(1024, memory),
       resolution: { width: s.width, height: s.height, fullscreen: s.fullscreen },
+      // joins the server right after the game starts
+      ...(server ? { server: { ip: server.ip, ...(server.port ? { port: server.port } : {}) } } : {}),
       extraJVMArgs: splitArgs(inst.jvmArgs || s.jvmArgs),
       extraExecOption: { detached: false }
     })
-    updateInstance(inst.id, { lastPlayed: Date.now() })
+    if (me.cancelled) {
+      // cancelled while the process was being spawned
+      proc.kill()
+      throw new LaunchCancelled()
+    }
+    const startedAt = Date.now()
+    updateInstance(inst.id, { lastPlayed: startedAt, launches: (inst.launches ?? 0) + 1 })
+    // time in the game is counted by the launcher: added once, when the game ends for any reason
+    let counted = false
+    const countPlaytime = () => {
+      if (counted) return
+      counted = true
+      try {
+        updateInstance(inst.id, { playtime: (getInstance(inst.id).playtime ?? 0) + (Date.now() - startedAt) })
+      } catch {
+        // the profile was deleted while playing
+      }
+    }
     const onData = (chunk: Buffer) => {
       const text = chunk.toString()
       logFile?.write(text)
@@ -294,11 +362,13 @@ export async function start(id: string, emit: Emit, log: Log, hooks: { started()
     watcher.on('minecraft-window-ready', () => e({ phase: 'running' }))
     watcher.on('error', (err) => {
       proc = undefined
+      countPlaytime()
       e({ phase: 'error', error: String(err?.message ?? err) })
       hooks.exited()
     })
     watcher.on('minecraft-exit', ({ code, crashReport }: { code: number; crashReport?: string }) => {
       proc = undefined
+      countPlaytime()
       logFile?.end()
       if (code !== 0) e({ phase: 'error', error: crashReport ? `Игра завершилась с ошибкой (код ${code}). Подробности в журнале.` : `Игра завершилась с кодом ${code}` })
       else e({ phase: 'idle' })
@@ -308,9 +378,16 @@ export async function start(id: string, emit: Emit, log: Log, hooks: { started()
     hooks.started()
   } catch (err) {
     proc = undefined
+    if (me.cancelled || err instanceof LaunchCancelled) {
+      log('[AppleLauncher] Запуск отменён')
+      emit({ ...base, phase: 'idle' })
+      return
+    }
     const message = errorText(err)
     log(`[AppleLauncher] ${message}`)
     e({ phase: 'error', error: message })
+  } finally {
+    if (active === me) active = undefined
   }
 }
 
@@ -335,6 +412,11 @@ export function closeGame(): Promise<void> {
 }
 
 export async function cancel(): Promise<void> {
+  const a = active
+  if (a && !a.cancelled) {
+    a.cancelled = true
+    a.abort()
+  }
   await current?.cancel()
   proc?.kill()
 }

@@ -1,4 +1,4 @@
-import { safeStorage, shell } from 'electron'
+import { clipboard, safeStorage, shell } from 'electron'
 import { createHash, randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -59,6 +59,14 @@ const BUILT_IN_CLIENT_ID = 'cf19bd3a-0d9c-4c7a-b791-4ca1647cb852'
 const clientId = () => getSettings().msClientId.trim() || process.env.APPLELAUNCHER_MS_CLIENT_ID || BUILT_IN_CLIENT_ID
 
 let cancelPending: (() => void) | undefined
+/** The sign-in link of the login that is waiting for the browser, so it can be copied or opened again. */
+let loginUrl: string | undefined
+
+class LoginCancelled extends Error {
+  constructor() {
+    super('Вход отменён')
+  }
+}
 
 /** Opens the browser and resolves with the authorization code from the loopback redirect. */
 function authorize(): Promise<{ code: string; verifier: string; redirect: string }> {
@@ -66,12 +74,14 @@ function authorize(): Promise<{ code: string; verifier: string; redirect: string
   const challenge = b64url(createHash('sha256').update(verifier).digest())
   const state = b64url(randomBytes(16))
   const client = clientId()
+  cancelLogin() // a previous sign-in that is still waiting would keep its port and its promise
   return new Promise((resolve, reject) => {
     const server = createServer((req, res) => {
       const url = new URL(req.url ?? '/', 'http://localhost')
       if (url.pathname !== '/') return res.writeHead(404).end()
       const done = (ok: boolean, text: string) => {
         cancelPending = undefined
+        loginUrl = undefined
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
         res.end(`<!doctype html><meta charset="utf-8"><title>AppleLauncher</title><body style="font:16px -apple-system,Segoe UI,sans-serif;background:#080808;color:#fff;display:grid;place-items:center;height:100vh;margin:0"><p>${text}</p></body>`)
         clearTimeout(timer)
@@ -91,14 +101,17 @@ function authorize(): Promise<{ code: string; verifier: string; redirect: string
     })
     let redirect = ''
     const timer = setTimeout(() => {
+      cancelPending = undefined
+      loginUrl = undefined
       server.close()
       reject(new Error('Время ожидания входа истекло'))
     }, 5 * 60_000)
     cancelPending = () => {
       clearTimeout(timer)
+      loginUrl = undefined
       server.close()
       server.closeAllConnections?.()
-      reject(new Error('Вход отменён'))
+      reject(new LoginCancelled())
     }
     server.listen(0, () => {
       redirect = `http://localhost:${(server.address() as AddressInfo).port}`
@@ -112,7 +125,8 @@ function authorize(): Promise<{ code: string; verifier: string; redirect: string
         state,
         prompt: 'select_account'
       })
-      void shell.openExternal(`${AUTH}/authorize?${q}`)
+      loginUrl = `${AUTH}/authorize?${q}`
+      void shell.openExternal(loginUrl)
     })
   })
 }
@@ -120,6 +134,20 @@ function authorize(): Promise<{ code: string; verifier: string; redirect: string
 export function cancelLogin(): void {
   cancelPending?.()
   cancelPending = undefined
+}
+
+/** Puts the pending sign-in link on the clipboard (for another browser or profile). False when no sign-in is waiting. */
+export function copyLoginLink(): boolean {
+  if (!loginUrl) return false
+  clipboard.writeText(loginUrl)
+  return true
+}
+
+/** Opens the pending sign-in link in the system browser again, for example after the tab was closed. */
+export function reopenLoginLink(): boolean {
+  if (!loginUrl) return false
+  void shell.openExternal(loginUrl)
+  return true
 }
 
 async function msToken(params: Record<string, string>): Promise<{ access_token: string; refresh_token: string }> {
@@ -193,8 +221,16 @@ function upsert(refresh: string, r: Awaited<ReturnType<typeof minecraftLogin>>):
   return acc
 }
 
-export async function login(): Promise<Account> {
-  const { code, verifier, redirect } = await authorize()
+/** Resolves with the new account, or with undefined when the player cancelled the sign-in. */
+export async function login(): Promise<Account | undefined> {
+  let auth: Awaited<ReturnType<typeof authorize>>
+  try {
+    auth = await authorize()
+  } catch (e) {
+    if (e instanceof LoginCancelled) return undefined
+    throw e
+  }
+  const { code, verifier, redirect } = auth
   const ms = await msToken({ grant_type: 'authorization_code', code, code_verifier: verifier, redirect_uri: redirect })
   const acc = upsert(ms.refresh_token, await minecraftLogin(ms.access_token))
   setSettings({ selectedAccount: acc.id })

@@ -3,7 +3,6 @@ import { useEffect, useId, useState } from 'react'
 import type { AiStep } from '../../../shared/types'
 import { AI_CATEGORIES } from '../ai-categories'
 import { useAi } from '../ai-session'
-import { AiKeyHint } from '../components/AiKeyHint'
 import { LOADER_NAME } from '../components/InstanceDialog'
 import { useApp } from '../state'
 import { Button, Progress, Segmented, Select, Toggle, cx } from '../ui'
@@ -58,7 +57,7 @@ export function AiBuilder({ onCreated }: { onCreated: () => void }) {
         )}
         {!adding && modded.length === 0 && <span className="text-[12px] text-muted">{t('ai.noModded')}</span>}
       </div>
-      <section className="rounded-[16px] border border-line bg-card p-4 transition-colors focus-within:border-fg/40">
+      <section className="rounded-[16px] border border-line bg-card p-4 transition-colors focus-within:border-accent/60">
         <label htmlFor={promptId} className="sr-only">{t('ai.promptLabel')}</label>
         <textarea
           id={promptId}
@@ -91,7 +90,7 @@ export function AiBuilder({ onCreated }: { onCreated: () => void }) {
                 onClick={() => ai.toggleCategory(c.id)}
                 className={cx(
                   'flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[12px] transition-colors disabled:opacity-40',
-                  on ? 'border-fg bg-fg text-bg' : 'border-line text-muted hover:bg-hover hover:text-fg'
+                  on ? 'border-accent bg-accent text-accent-fg' : 'border-line text-muted hover:bg-hover hover:text-fg'
                 )}
               >
                 <c.icon size={13} aria-hidden />
@@ -116,7 +115,6 @@ export function AiBuilder({ onCreated }: { onCreated: () => void }) {
       {ai.error && (
         <div className="px-1">
           <p role="alert" className="text-[13px]">{ai.error}</p>
-          <AiKeyHint error={ai.error} />
         </div>
       )}
 
