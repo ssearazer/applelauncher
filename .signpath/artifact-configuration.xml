@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Artifact configuration for SignPath (paste it into the project's artifact configuration in the SignPath web app).
+  The GitHub Actions artifact "windows-unsigned" is a zip with one file: AppleLauncher-Installer-<version>.exe.
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="AppleLauncher-Installer-*.exe" max-matches="1">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>
