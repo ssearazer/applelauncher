@@ -1,3 +1,17 @@
+import type { HomeLayout } from './home-layout'
+import type { Backdrop, Theme } from './themes'
+
+/** Icons a profile can wear (see renderer/pack-icons.ts for the pictures). 'block' is the launcher's own pixel block. */
+export const PACK_ICONS = [
+  'block', 'sword', 'swords', 'shield', 'pickaxe', 'axe', 'hammer', 'anvil', 'zap', 'cpu', 'cog', 'flame',
+  'leaf', 'tree', 'wheat', 'paw', 'fish', 'skull', 'ghost', 'crown', 'castle', 'gem', 'wand', 'rocket',
+  'car', 'compass', 'map', 'mountain', 'sun', 'moon', 'cloud', 'heart', 'users', 'music', 'bomb', 'bug'
+] as const
+export type PackIcon = (typeof PACK_ICONS)[number]
+
+export type Season = 'winter' | 'autumn' | 'spring' | 'summer'
+export const SEASONS: Season[] = ['winter', 'autumn', 'spring', 'summer']
+
 export type Loader = 'vanilla' | 'fabric' | 'forge' | 'neoforge' | 'quilt'
 export const LOADERS: Loader[] = ['vanilla', 'fabric', 'forge', 'neoforge', 'quilt']
 
@@ -11,18 +25,29 @@ export interface Instance {
   versionId?: string
   created: number
   lastPlayed?: number
+  /** total time spent in the game and number of launches, counted by the launcher */
+  playtime?: number
+  launches?: number
+  /** picture of the profile; empty means the default block */
+  icon?: PackIcon
   /** per-instance overrides; empty means "use global setting" */
   memory?: number
   javaPath?: string
   jvmArgs?: string
 }
 
-export type Theme = 'dark' | 'light' | 'system'
+export type { Theme }
 export type Language = 'ru' | 'en'
 
 export interface Settings {
   theme: Theme
+  /** How see-through the glass themes are, 0..1 */
+  transparency: number
+  /** Windows 11 effect behind the glass themes; 'auto' = the theme's own */
+  backdrop: Backdrop
   animations: boolean
+  /** Seasonal particle effects; 'summer' draws nothing. */
+  season: Season
   scale: number
   memory: number
   javaPath: string
@@ -34,11 +59,15 @@ export interface Settings {
   autostart: boolean
   closeOnLaunch: boolean
   checkUpdates: boolean
+  /** version the launcher last showed the changelog for; main process only, never patched from the UI */
+  lastSeenVersion: string
   downloadsDir: string
   language: Language
   msClientId: string
-  /** the player's own OpenRouter key for the AI assistant; empty means the built-in one */
+  /** OpenRouter key for the AI assistant (sk-or-…); empty until the user adds one */
   aiKey: string
+  /** what the home page shows and in which order */
+  home: HomeLayout
   selectedInstance?: string
   selectedAccount?: string
 }
@@ -73,6 +102,34 @@ export interface McVersion { id: string; type: 'release' | 'snapshot' | 'old_bet
 export interface InstalledVersion { id: string; size: number; usedBy: string[] }
 
 export type ModSource = 'modrinth' | 'curseforge'
+/** Everything the details window shows about one catalog project. `body` is plain markdown: no HTML ever reaches the renderer. */
+export interface ModDetails {
+  source: ModSource
+  id: string
+  title: string
+  summary: string
+  body: string
+  iconUrl?: string | null
+  authors: string[]
+  downloads: number
+  followers?: number
+  categories: string[]
+  loaders: string[]
+  gameVersions: string[]
+  updated?: string
+  license?: string
+  client?: 'required' | 'optional' | 'unsupported'
+  server?: 'required' | 'optional' | 'unsupported'
+  links: { kind: 'website' | 'source' | 'issues' | 'wiki' | 'discord' | 'donate'; url: string }[]
+  gallery: { url: string; title?: string }[]
+  pageUrl?: string
+}
+
+export const MOD_SORTS = ['relevance', 'downloads', 'updated', 'newest'] as const
+export type ModSort = (typeof MOD_SORTS)[number]
+/** Catalog filters. `category` is a Modrinth tag (e.g. 'optimization') or a CurseForge category id; `env` is Modrinth only. */
+export interface SearchFilters { sort?: ModSort; category?: string; env?: 'client' | 'server' }
+export interface CatalogCategory { id: string; label?: string }
 
 export interface ModFile {
   file: string
@@ -102,15 +159,13 @@ export interface ModVersion {
   downloads?: number
 }
 
-export interface CurseForgeStatus {
-  hasKey: boolean
-  source: 'stored' | 'env' | 'none'
-}
-
 export type UpdateInfo =
   | { status: 'dev' }
   | { status: 'latest' }
   | { status: 'available'; version: string; /** feed = electron-updater, github = release assets found through the GitHub API */ via: 'feed' | 'github' }
+
+/** One GitHub release shown in the "What's new" window after an update. */
+export interface ChangelogEntry { version: string; title: string; date: string; body: string }
 
 export interface ModrinthHit {
   project_id: string
@@ -126,7 +181,31 @@ export interface ModrinthHit {
   source?: ModSource
 }
 
+/** One screenshot of a profile, with a small preview. */
+export interface ScreenshotItem { instanceId: string; file: string; time: number; thumb: string }
+
 export interface JobState { id: string; title: string; progress?: number; done?: boolean; error?: string }
+
+/* ---------- sharing a modpack ---------- */
+
+export interface ShareExport {
+  /** one line of text (APPLE1-…) a friend pastes into Import */
+  code: string
+  name: string
+  /** mods that went into the code */
+  mods: number
+  /** enabled mods the launcher could not identify (not from Modrinth/CurseForge): they stay out of the code */
+  skipped: string[]
+}
+export interface ShareImportResult {
+  instance: Instance
+  /** mods installed */
+  mods: number
+  /** mods installed in another version because the exact one is gone */
+  substituted: string[]
+  /** mods that could not be installed at all */
+  skipped: string[]
+}
 
 /* ---------- AI assistant ---------- */
 
@@ -141,6 +220,7 @@ export interface AiPlan {
   minecraft: string
   loader: Loader
   loaderVersion?: string
+  icon?: PackIcon
   mods: AiPlanMod[]
   /** libraries the chosen mods require; they are installed together with the mods */
   libraries: { projectId: string; title: string }[]

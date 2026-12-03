@@ -17,7 +17,7 @@ export function Button({ variant = 'secondary', size = 'md', className, ...p }: 
       className={cx(
         'inline-flex items-center justify-center gap-1.5 rounded-[10px] font-medium whitespace-nowrap transition-[background-color,opacity,transform] duration-150 active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100',
         size === 'sm' ? 'h-7 px-2.5 text-[12px]' : 'h-8 px-3.5 text-[13px]',
-        variant === 'primary' && 'bg-fg text-bg hover:opacity-90',
+        variant === 'primary' && 'bg-accent text-accent-fg hover:opacity-90',
         variant === 'secondary' && 'border border-line bg-card text-fg hover:bg-hover',
         variant === 'ghost' && 'text-fg hover:bg-hover',
         className
@@ -47,12 +47,12 @@ export function Toggle({ checked, onChange, label, disabled }: { checked: boolea
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={cx('relative h-[22px] w-[38px] shrink-0 rounded-full transition-colors duration-200 disabled:opacity-40', checked ? 'bg-fg' : 'bg-line')}
+      className={cx('relative h-[22px] w-[38px] shrink-0 rounded-full transition-colors duration-200 disabled:opacity-40', checked ? 'bg-accent' : 'bg-line')}
     >
       <motion.span
         layout
         transition={{ type: 'spring', stiffness: 700, damping: 40 }}
-        className={cx('absolute top-[2px] size-[18px] rounded-full shadow-sm', checked ? 'right-[2px] bg-bg' : 'left-[2px] bg-white')}
+        className={cx('absolute top-[2px] size-[18px] rounded-full shadow-sm', checked ? 'right-[2px] bg-accent-fg' : 'left-[2px] bg-white')}
       />
     </button>
   )
@@ -88,7 +88,7 @@ export function Input({ className, ...p }: React.InputHTMLAttributes<HTMLInputEl
   return (
     <input
       {...p}
-      className={cx('h-8 rounded-[10px] border border-line bg-card px-3 text-[13px] text-fg outline-none transition-colors placeholder:text-muted focus:border-fg/40', className)}
+      className={cx('h-8 rounded-[10px] border border-line bg-card px-3 text-[13px] text-fg outline-none transition-colors placeholder:text-muted focus:border-accent/60', className)}
     />
   )
 }
@@ -96,7 +96,7 @@ export function Input({ className, ...p }: React.InputHTMLAttributes<HTMLInputEl
 export function SearchField({ value, onChange, placeholder, className }: { value: string; onChange: (v: string) => void; placeholder: string; className?: string }) {
   const { t } = useApp()
   return (
-    <label className={cx('flex h-8 items-center gap-2 rounded-[10px] border border-line bg-card px-2.5 transition-colors focus-within:border-fg/40', className)}>
+    <label className={cx('flex h-8 items-center gap-2 rounded-[10px] border border-line bg-card px-2.5 transition-colors focus-within:border-accent/60', className)}>
       <Search size={14} className="text-muted" aria-hidden />
       <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder} className="h-full flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted" />
       {value && (
@@ -305,9 +305,9 @@ export function Progress({ value, className }: { value?: number; className?: str
   return (
     <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={value === undefined ? undefined : Math.round(value * 100)} className={cx('h-1 overflow-hidden rounded-full bg-line', className)}>
       {value === undefined ? (
-        <motion.div className="h-full w-1/3 rounded-full bg-fg" animate={{ x: ['-100%', '300%'] }} transition={{ repeat: Infinity, duration: 1.2, ease: 'easeInOut' }} />
+        <motion.div className="h-full w-1/3 rounded-full bg-accent" animate={{ x: ['-100%', '300%'] }} transition={{ repeat: Infinity, duration: 1.2, ease: 'easeInOut' }} />
       ) : (
-        <motion.div className="h-full rounded-full bg-fg" animate={{ width: `${Math.max(2, value * 100)}%` }} transition={{ duration: 0.3, ease: 'easeOut' }} />
+        <motion.div className="h-full rounded-full bg-accent" animate={{ width: `${Math.max(2, value * 100)}%` }} transition={{ duration: 0.3, ease: 'easeOut' }} />
       )}
     </div>
   )

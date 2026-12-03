@@ -1,0 +1,11 @@
+{
+  "name": "applelauncher-installer",
+  "productName": "AppleLauncher Setup",
+  "version": "1.3.2",
+  "description": "Installer for AppleLauncher in the launcher's own style",
+  "author": "riffeds",
+  "license": "MIT",
+  "main": "main.cjs",
+  "type": "commonjs",
+  "private": true
+}

@@ -103,9 +103,15 @@ export function cleanText(s: unknown, max: number): string {
   return t.length > max ? t.slice(0, max - 1).trimEnd() + '…' : t
 }
 
-/** True when version `a` (e.g. "v1.2.0") is newer than `b`. Compares numeric parts; a missing part counts as 0. */
+/** Pulls the version out of a release tag or version string: "v1.2.3", "applelauncherv1.2.3", "release-1.2" -> "1.2.3" / "1.2". */
+export function versionFromTag(tag: string): string {
+  const m = /(\d+(?:\.\d+){0,2})/.exec(tag)
+  return m ? m[1] : ''
+}
+
+/** True when version `a` (e.g. "v1.2.0" or "applelauncherv1.2.3") is newer than `b`. Compares numeric parts; a missing part counts as 0. */
 export function isNewer(a: string, b: string): boolean {
-  const parts = (v: string) => v.replace(/^v/i, '').split(/[.+-]/).slice(0, 3).map((n) => Number.parseInt(n, 10) || 0)
+  const parts = (v: string) => versionFromTag(v).split('.').map((n) => Number.parseInt(n, 10) || 0)
   const x = parts(a), y = parts(b)
   for (let i = 0; i < 3; i++) {
     const d = (x[i] ?? 0) - (y[i] ?? 0)
@@ -114,13 +120,12 @@ export function isNewer(a: string, b: string): boolean {
   return false
 }
 
-/** Text of an OpenAI-style chat completion: the content of the first choice (a string or a list of text parts). */
-export function completionText(data: unknown): string {
-  const d = data as { choices?: { message?: { content?: string | { type?: string; text?: string }[] | null } }[] }
-  const content = d?.choices?.[0]?.message?.content
-  if (typeof content === 'string') return content
-  if (Array.isArray(content)) return content.map((p) => (typeof p?.text === 'string' ? p.text : '')).join('')
-  return ''
+/** Text of a generateContent answer: the text parts of the first candidate, joined (empty when there is none). */
+export function geminiText(data: unknown): string {
+  const d = data as { candidates?: { content?: { parts?: { text?: unknown; thought?: unknown }[] } }[] }
+  const parts = d?.candidates?.[0]?.content?.parts
+  if (!Array.isArray(parts)) return ''
+  return parts.map((p) => (typeof p?.text === 'string' && !p.thought ? p.text : '')).join('')
 }
 
 /**
@@ -142,5 +147,32 @@ export function interleaveHits<T extends { project_id: string }>(lists: T[][], m
   return out
 }
 
-/** True for the assistant's messages about a spent quota, a rejected key or a rate limit: the player can fix those with their own key. */
-export const isAiLimitError = (message: string | undefined): boolean => !!message && /лимит|ключ отклонён|rate limit|quota/i.test(message)
+/**
+ * True when a failure means the AI quota is used up or requests are throttled (HTTP 429, "rate limit",
+ * "quota", insufficient credits), i.e. adding or changing the API key can help. Accepts an Error, a string or anything else.
+ */
+export function isAiLimitError(e: unknown): boolean {
+  const text = e instanceof Error ? e.message : typeof e === 'string' ? e : ''
+  return /\b429\b|rate.?limit|quota|insufficient.{0,12}credits|лимит/i.test(text)
+}
+
+/**
+ * sha256 (lower-case hex) from a GitHub release asset `digest` field ("sha256:<64 hex>").
+ * Anything else (missing, other algorithm, malformed) gives undefined: the caller must then refuse the file.
+ */
+export function sha256FromDigest(digest: unknown): string | undefined {
+  const m = typeof digest === 'string' ? /^sha256:([0-9a-f]{64})$/i.exec(digest.trim()) : null
+  return m ? m[1].toLowerCase() : undefined
+}
+
+const GEMINI_HOST = 'https://generativelanguage.googleapis.com'
+
+/**
+ * URL of Gemini's generateContent for a model. With `proxy` (an https base URL of the developer's own server, which keeps the
+ * API key itself) requests go there instead of straight to Google; the path stays the same, so the proxy can just forward it.
+ * A proxy that is not https is ignored: the launcher never sends the player's prompts over plain http.
+ */
+export function aiEndpoint(model: string, proxy?: string): string {
+  const base = proxy && /^https:\/\/[^\s/]+/i.test(proxy.trim()) ? proxy.trim().replace(/\/+$/, '') : GEMINI_HOST
+  return `${base}/v1beta/models/${encodeURIComponent(model)}:generateContent`
+}

@@ -1,7 +1,10 @@
 import { Blocks, Check, Download, History, Package, Trash2 } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { CurseForgeStatus, Instance, ModFile, ModrinthHit, ModSource, ModVersion } from '../../../shared/types'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { categoryLabel } from '../mod-categories'
+import { CURSEFORGE_ENABLED } from '../../../shared/features'
+import { MOD_SORTS, type CatalogCategory, type Instance, type ModFile, type ModrinthHit, type ModSort, type ModSource, type ModVersion, type SearchFilters } from '../../../shared/types'
 import { LOADER_NAME } from '../components/InstanceDialog'
+import { ModDetailsDialog, type DetailsTarget } from '../components/ModDetailsDialog'
 import { api, formatBytes, useApp } from '../state'
 import { Button, Empty, IconButton, Input, Modal, PageHeader, SearchField, Segmented, Select, Skeleton, Toggle, cx } from '../ui'
 
@@ -17,7 +20,7 @@ export function ModIcon({ url, size = 40 }: { url?: string | null; size?: number
 }
 
 /** Debounced catalog search (Modrinth or CurseForge) with paging, shared by the mods and packs pages. */
-export function useModrinth(type: 'mod' | 'modpack', instanceId: string | undefined, compatibleOnly: boolean, source: ModSource = 'modrinth', enabled = true) {
+export function useModrinth(type: 'mod' | 'modpack', instanceId: string | undefined, compatibleOnly: boolean, source: ModSource = 'modrinth', enabled = true, filters?: SearchFilters) {
   const [q, setQ] = useState('')
   const [hits, setHits] = useState<ModrinthHit[]>()
   const [total, setTotal] = useState(0)
@@ -29,7 +32,7 @@ export function useModrinth(type: 'mod' | 'modpack', instanceId: string | undefi
       setError(undefined)
       if (!offset) setHits(undefined)
       try {
-        const r = await api.mods.search(q, instanceId, type, offset, compatibleOnly, source)
+        const r = await api.mods.search(q, instanceId, type, offset, compatibleOnly, source, filters)
         if (n !== req.current) return
         setHits((h) => (offset ? [...(h ?? []), ...r.hits] : r.hits))
         setTotal(r.total)
@@ -37,7 +40,8 @@ export function useModrinth(type: 'mod' | 'modpack', instanceId: string | undefi
         if (n === req.current) setError((e as Error).message), setHits((h) => h ?? [])
       }
     },
-    [q, instanceId, type, compatibleOnly, source]
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the filter fields are the real dependencies, not the object
+    [q, instanceId, type, compatibleOnly, source, filters?.sort, filters?.category, filters?.env]
   )
   useEffect(() => {
     if (!enabled) return
@@ -124,17 +128,57 @@ export function InstalledMods({ inst, onBrowse }: { inst: Instance; onBrowse?: (
   )
 }
 
+/** Sort, category and environment for the catalog search; resets the category when the catalog changes. */
+export function useCatalogFilters(type: 'mod' | 'modpack', source: ModSource) {
+  const [sort, setSort] = useState<ModSort>('relevance')
+  const [category, setCategory] = useState('')
+  const [env, setEnv] = useState<'' | 'client' | 'server'>('')
+  const [cats, setCats] = useState<CatalogCategory[]>([])
+  useEffect(() => {
+    let live = true
+    setCategory('')
+    setCats([])
+    api.mods.categories(type, source).then((c) => live && setCats(c), () => undefined) // no categories is not fatal: the search still works
+    return () => { live = false }
+  }, [type, source])
+  const filters = useMemo<SearchFilters>(() => ({ sort, ...(category ? { category } : {}), ...(env && source === 'modrinth' && type === 'mod' ? { env } : {}) }), [sort, category, env, source, type])
+  return { filters, sort, setSort, category, setCategory, env, setEnv, cats, source, type }
+}
+
+export function CatalogFilters({ f }: { f: ReturnType<typeof useCatalogFilters> }) {
+  const { t, settings } = useApp()
+  const lang = settings?.language ?? 'ru'
+  const sorts = MOD_SORTS.map((v) => ({ value: v, label: t(`sort.${v}`) }))
+  const cats = [{ value: '', label: t('filters.allCategories') }, ...f.cats.map((c) => ({ value: c.id, label: categoryLabel(c, lang) }))]
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-3">
+      <div className="flex items-center gap-2">
+        <span className="text-[12px] text-muted">{t('filters.sort')}</span>
+        <Select className="w-44" label={t('filters.sort')} value={f.sort} onChange={(v) => f.setSort(v as ModSort)} options={sorts} />
+      </div>
+      <div className="flex items-center gap-2">
+        <span className="text-[12px] text-muted">{t('filters.category')}</span>
+        <Select className="w-52" label={t('filters.category')} value={f.category} onChange={f.setCategory} options={cats} searchable />
+      </div>
+      {f.source === 'modrinth' && f.type === 'mod' && (
+        <Segmented label={t('filters.env')} value={f.env} onChange={f.setEnv} options={[{ value: '', label: t('filters.envAll') }, { value: 'client', label: t('filters.envClient') }, { value: 'server', label: t('filters.envServer') }]} />
+      )}
+      {(f.category || f.env || f.sort !== 'relevance') && (
+        <button onClick={() => { f.setCategory(''); f.setEnv(''); f.setSort('relevance') }} className="text-[12px] text-muted underline underline-offset-2 hover:text-fg">{t('filters.reset')}</button>
+      )}
+    </div>
+  )
+}
+
 function BrowseMods({ inst }: { inst: Instance }) {
   const { t, attempt, jobs, toast } = useApp()
   const [compatibleOnly, setCompatibleOnly] = useState(true)
   const [source, setSource] = useState<ModSource>('modrinth')
   const [versionsOf, setVersionsOf] = useState<VersionTarget>()
-  const curse = useCurseForge()
-  // CurseForge only answers with a key; until it is saved the catalog shows the setup card instead of results
-  const needsKey = source === 'curseforge' && curse.status?.hasKey === false
-  const waiting = source === 'curseforge' && !curse.status
-  const { q, setQ, hits, total, error, more } = useModrinth('mod', inst.id, compatibleOnly, source, !needsKey && !waiting)
+  const f = useCatalogFilters('mod', source)
+  const { q, setQ, hits, total, error, more } = useModrinth('mod', inst.id, compatibleOnly, source, true, f.filters)
   const [done, setDone] = useState<Set<string>>(new Set())
+  const [detailsOf, setDetailsOf] = useState<(DetailsTarget & { compatible: boolean }) | undefined>()
 
   const install = async (h: ModrinthHit) => {
     const files = await attempt(() => api.mods.install(inst.id, h.project_id, source))
@@ -143,25 +187,17 @@ function BrowseMods({ inst }: { inst: Instance }) {
       toast(t('mods.installedToast', { name: h.title, n: files.length }))
     }
   }
-  if (waiting) return <div className="mb-3"><Segmented label={t('mods.source')} value={source} onChange={setSource} options={SOURCES} /></div>
-  if (needsKey) {
-    return (
-      <>
-        <div className="mb-3"><Segmented label={t('mods.source')} value={source} onChange={setSource} options={SOURCES} /></div>
-        <CurseForgeSetup onSave={curse.save} />
-      </>
-    )
-  }
   return (
     <>
       <div className="mb-3 flex items-center gap-4">
-        <Segmented label={t('mods.source')} value={source} onChange={setSource} options={SOURCES} />
+        {CURSEFORGE_ENABLED && <Segmented label={t('mods.source')} value={source} onChange={setSource} options={SOURCES} />}
         <SearchField value={q} onChange={setQ} placeholder={t('mods.search')} className="flex-1" />
         <label className="flex items-center gap-2 text-[12px] text-muted">
           {t('mods.onlyCompatible')}
           <Toggle label={t('mods.onlyCompatible')} checked={compatibleOnly} onChange={setCompatibleOnly} />
         </label>
       </div>
+      <CatalogFilters f={f} />
       {error && <p role="alert" className="mb-3 text-[13px]">{t('mods.searchError', { error })}</p>}
       {!hits ? (
         <div className="grid grid-cols-2 gap-2">{[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-[104px] rounded-[14px]" />)}</div>
@@ -174,7 +210,15 @@ function BrowseMods({ inst }: { inst: Instance }) {
               const job = jobs[`mod:${h.project_id}`]
               const installing = job && !job.done
               return (
-                <li key={h.project_id} className="flex gap-3 rounded-[14px] border border-line bg-card p-3">
+                <li
+                  key={h.project_id}
+                  tabIndex={0}
+                  role="button"
+                  aria-label={t('details.open', { name: h.title })}
+                  onClick={() => setDetailsOf({ source, projectId: h.project_id, type: 'mod', title: h.title, iconUrl: h.icon_url, compatible: h.compatible })}
+                  onKeyDown={(e) => e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setDetailsOf({ source, projectId: h.project_id, type: 'mod', title: h.title, iconUrl: h.icon_url, compatible: h.compatible }))}
+                  className="flex cursor-pointer gap-3 rounded-[14px] border border-line bg-card p-3 transition-colors hover:bg-hover"
+                >
                   <ModIcon url={h.icon_url} size={48} />
                   <div className="flex min-w-0 flex-1 flex-col">
                     <div className="flex items-baseline gap-2">
@@ -186,12 +230,15 @@ function BrowseMods({ inst }: { inst: Instance }) {
                       <span className="inline-flex items-center gap-1"><Download size={12} aria-hidden />{compact(h.downloads)}</span>
                       <span className={h.compatible ? 'text-fg' : undefined}>{h.compatible ? t('mods.compatible', { mc: inst.minecraft }) : t('mods.incompatible')}</span>
                       <span className="flex-1" />
-                      <IconButton label={t('mods.versions')} onClick={() => setVersionsOf({ source, projectId: h.project_id, title: h.title })}><History size={14} /></IconButton>
-                      {done.has(`${source}:${h.project_id}`) ? (
-                        <span className="inline-flex items-center gap-1 text-fg"><Check size={13} /> {t('home.installed')}</span>
-                      ) : (
-                        <Button size="sm" disabled={installing || !h.compatible} onClick={() => install(h)}>{installing ? t('mods.installing') : t('versions.install')}</Button>
-                      )}
+                      {/* the actions must not open the details window */}
+                      <span className="flex items-center gap-3" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                        <IconButton label={t('mods.versions')} onClick={() => setVersionsOf({ source, projectId: h.project_id, title: h.title })}><History size={14} /></IconButton>
+                        {done.has(`${source}:${h.project_id}`) ? (
+                          <span className="inline-flex items-center gap-1 text-fg"><Check size={13} /> {t('home.installed')}</span>
+                        ) : (
+                          <Button size="sm" disabled={installing || !h.compatible} onClick={() => install(h)}>{installing ? t('mods.installing') : t('versions.install')}</Button>
+                        )}
+                      </span>
                     </div>
                   </div>
                 </li>
@@ -201,62 +248,20 @@ function BrowseMods({ inst }: { inst: Instance }) {
           {hits.length < total && <div className="mt-4 flex justify-center"><Button onClick={more}>{t('mods.more')}</Button></div>}
         </>
       )}
+      <ModDetailsDialog
+        target={detailsOf}
+        inst={inst}
+        onClose={() => setDetailsOf(undefined)}
+        action={detailsOf && (done.has(`${detailsOf.source}:${detailsOf.projectId}`)
+          ? <span className="inline-flex items-center gap-1 text-[13px]"><Check size={13} /> {t('home.installed')}</span>
+          : <Button variant="primary" disabled={!!jobs[`mod:${detailsOf.projectId}`] && !jobs[`mod:${detailsOf.projectId}`].done || !detailsOf.compatible} onClick={() => install({ project_id: detailsOf.projectId, title: detailsOf.title } as ModrinthHit)}>{t('versions.install')}</Button>)}
+      />
       <VersionsDialog inst={inst} target={versionsOf} onClose={() => setVersionsOf(undefined)} onInstalled={(x) => setDone((s) => new Set(s).add(`${x.source}:${x.projectId}`))} />
     </>
   )
 }
 
 const SOURCES: { value: ModSource; label: string }[] = [{ value: 'modrinth', label: 'Modrinth' }, { value: 'curseforge', label: 'CurseForge' }]
-
-/* ---------- CurseForge key ---------- */
-
-export function useCurseForge() {
-  const { t, attempt, toast } = useApp()
-  const [status, setStatus] = useState<CurseForgeStatus>()
-  useEffect(() => void api.curseforge.status().then(setStatus), [])
-  const save = async (key: string) => {
-    const s = await attempt(() => api.curseforge.setKey(key))
-    if (s) {
-      setStatus(s)
-      toast(t('mods.cfKeySaved'))
-    }
-    return !!s
-  }
-  const remove = async () => {
-    const s = await attempt(() => api.curseforge.clearKey())
-    if (s) {
-      setStatus(s)
-      toast(t('mods.cfKeyRemoved'))
-    }
-  }
-  return { status, save, remove }
-}
-
-export function CurseForgeKeyInput({ onSave }: { onSave: (key: string) => Promise<boolean> }) {
-  const { t, attempt } = useApp()
-  const [key, setKey] = useState('')
-  const submit = async () => {
-    if (key.trim() && (await onSave(key.trim()))) setKey('')
-  }
-  return (
-    <div className="flex items-center gap-2">
-      <Input type="password" autoComplete="off" spellCheck={false} aria-label={t('mods.cfKeyPlaceholder')} placeholder={t('mods.cfKeyPlaceholder')} value={key} onChange={(e) => setKey(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void submit()} className="min-w-0 flex-1" />
-      <Button variant="primary" disabled={!key.trim()} onClick={() => void submit()}>{t('mods.cfKeySave')}</Button>
-      <Button variant="ghost" onClick={() => attempt(() => api.app.openExternal('https://console.curseforge.com/'))}>{t('mods.cfKeyGet')}</Button>
-    </div>
-  )
-}
-
-export function CurseForgeSetup({ onSave }: { onSave: (key: string) => Promise<boolean> }) {
-  const { t } = useApp()
-  return (
-    <section className="rounded-[16px] border border-line bg-card p-5">
-      <h3 className="text-[14px] font-semibold">{t('mods.cfKeyTitle')}</h3>
-      <p className="mb-4 mt-1 text-[13px] text-muted">{t('mods.cfKeyText')}</p>
-      <CurseForgeKeyInput onSave={onSave} />
-    </section>
-  )
-}
 
 /* ---------- choosing a version ---------- */
 

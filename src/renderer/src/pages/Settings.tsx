@@ -1,9 +1,11 @@
-import { Cpu, Gamepad2, Paintbrush, Wrench } from 'lucide-react'
+import { Check, Cpu, Gamepad2, Paintbrush, Wrench } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import type { Settings as S } from '../../../shared/types'
+import { defaultHome, sameHome } from '../../../shared/home-layout'
+import { SEASONS, type Settings as S } from '../../../shared/types'
+import { BACKDROPS, THEMES, THEME_GROUPS, THEME_SEASON, themeDef, type Theme } from '../../../shared/themes'
 import { api, useApp } from '../state'
+import { applyThemeVars } from '../theme'
 import { Button, Group, Input, PageHeader, Row, Segmented, Select, Toggle, cx } from '../ui'
-import { CurseForgeKeyInput, useCurseForge } from './Mods'
 
 type Section = 'appearance' | 'minecraft' | 'launcher' | 'advanced'
 const SECTIONS: { id: Section; icon: typeof Cpu }[] = [
@@ -12,6 +14,11 @@ const SECTIONS: { id: Section; icon: typeof Cpu }[] = [
   { id: 'launcher', icon: Cpu },
   { id: 'advanced', icon: Wrench }
 ]
+
+const CHANNEL_URL = 'https://t.me/applelauncher'
+const SUPPORT_TG = '@applelaunchersupport'
+const SUPPORT_URL = 'https://t.me/applelaunchersupport'
+const SUPPORT_MAIL = 'applelaunchersupport@gmail.com'
 
 /** Number field that saves on blur/Enter, so typing "4" on the way to "4096" doesn't hit validation. */
 function NumberField({ value, onSave, min, max, step = 1, width = 'w-24', suffix }: { value: number; onSave: (n: number) => void; min: number; max: number; step?: number; width?: string; suffix?: string }) {
@@ -76,18 +83,128 @@ function useSet() {
   return <K extends keyof S>(k: K) => (v: S[K]) => setSettings({ [k]: v } as Partial<S>)
 }
 
+type Preview = { bg: string; surface: string; card: string; border: string; accent: string }
+const BASE_PREVIEW: Record<'dark' | 'light', Preview> = {
+  dark: { bg: '#0b0b0b', surface: '#0e0e0e', card: '#141414', border: '#222222', accent: '#ffffff' },
+  light: { bg: '#ffffff', surface: '#f5f5f7', card: '#fafafa', border: '#e5e5e7', accent: '#111111' }
+}
+
+/** A tiny window in the theme's colours: sidebar, page, two cards and an accent pill. */
+function Mini({ p, backdrop }: { p: Preview; backdrop?: boolean }) {
+  return (
+    <span aria-hidden className="absolute inset-0 flex" style={backdrop ? { background: 'linear-gradient(135deg, #3b5bff, #b44bff 55%, #ff7a59)' } : undefined}>
+      <span className="h-full w-[26%]" style={{ background: p.surface }} />
+      <span className="flex flex-1 flex-col gap-1.5 p-2" style={{ background: p.bg }}>
+        <span className="h-2 w-1/2 rounded-full" style={{ background: p.accent }} />
+        <span className="h-3.5 rounded-[4px] border" style={{ background: p.card, borderColor: p.border }} />
+        <span className="h-3.5 rounded-[4px] border" style={{ background: p.card, borderColor: p.border }} />
+      </span>
+    </span>
+  )
+}
+
+function ThemePreview({ id }: { id: Theme }) {
+  const def = themeDef(id)
+  if (id === 'system') {
+    return (
+      <>
+        <Mini p={BASE_PREVIEW.dark} />
+        <span aria-hidden className="absolute inset-0" style={{ clipPath: 'polygon(50% 0, 100% 0, 100% 100%, 50% 100%)' }}><Mini p={BASE_PREVIEW.light} /></span>
+      </>
+    )
+  }
+  const v = def.vars
+  return <Mini p={v ? { bg: v.bg, surface: v.surface, card: v.card, border: v.border, accent: v.accent } : BASE_PREVIEW[id === 'light' ? 'light' : 'dark']} backdrop={!!def.material} />
+}
+
+function ThemePicker() {
+  const { t, settings: s, setSettings } = useApp()
+  const pick = (id: Theme) => {
+    // a seasonal theme brings its seasonal effect along; the effect can still be changed separately
+    const season = THEME_SEASON[id]
+    void setSettings({ theme: id, ...(season ? { season } : {}) })
+  }
+  return (
+    <div className="mb-2">
+      {THEME_GROUPS.map((g) => (
+        <section key={g} className="mb-5">
+          <h3 className="mb-2 px-1 text-[12px] font-medium text-muted">{t(`theme.group.${g}`)}</h3>
+          {g === 'glass' && <p className="mb-2 px-1 text-[12px] text-muted">{t('theme.glassHint')}</p>}
+          {g === 'seasons' && <p className="mb-2 px-1 text-[12px] text-muted">{t('theme.seasonFx')}</p>}
+          <div role="radiogroup" aria-label={t(`theme.group.${g}`)} className="grid grid-cols-[repeat(auto-fill,minmax(132px,1fr))] gap-2">
+            {THEMES.filter((d) => d.group === g).map((d) => {
+              const on = s.theme === d.id
+              return (
+                <button
+                  key={d.id}
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => !on && pick(d.id)}
+                  className={cx('flex flex-col gap-1.5 rounded-[12px] border p-1.5 text-left transition-colors', on ? 'border-accent bg-hover' : 'border-line hover:bg-hover')}
+                >
+                  <span className="relative block h-[64px] overflow-hidden rounded-[8px] border border-line"><ThemePreview id={d.id} /></span>
+                  <span className="flex items-center justify-between gap-1 px-1 pb-0.5 text-[12px] font-medium">
+                    <span className="truncate">{t(`theme.${d.id}`)}</span>
+                    {on && <Check size={13} aria-hidden className="shrink-0" />}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </section>
+      ))}
+    </div>
+  )
+}
+
+/** Previews while dragging and saves on release, like the memory slider. */
+function Transparency() {
+  const { t, settings: s, setSettings } = useApp()
+  const [v, setV] = useState(s.transparency)
+  useEffect(() => setV(s.transparency), [s.transparency])
+  return (
+    <span className="flex items-center gap-3">
+      <input
+        type="range"
+        min={0}
+        max={100}
+        step={1}
+        value={Math.round(v * 100)}
+        aria-label={t('settings.transparency')}
+        onChange={(e) => { const n = Number(e.target.value) / 100; setV(n); applyThemeVars(s.theme, n) }}
+        onPointerUp={() => v !== s.transparency && void setSettings({ transparency: v })}
+        onKeyUp={() => v !== s.transparency && void setSettings({ transparency: v })}
+        className="w-44"
+      />
+      <span className="w-10 text-right text-[12px] text-muted tabular-nums">{Math.round(v * 100)}%</span>
+    </span>
+  )
+}
+
 function Appearance() {
   const { t, settings: s } = useApp()
   const set = useSet()
   return (
     <>
       <PageHeader title={t('settings.appearance')} />
+      <h2 className="mb-3 px-1 text-[15px] font-semibold">{t('settings.theme')}</h2>
+      <ThemePicker />
       <Group>
-        <Row label={t('settings.theme')}>
-          <Segmented label={t('settings.theme')} value={s.theme} onChange={set('theme')} options={[{ value: 'dark', label: t('settings.dark') }, { value: 'light', label: t('settings.light') }, { value: 'system', label: t('settings.system') }]} />
-        </Row>
+        {themeDef(s.theme).material && (
+          <Row label={t('settings.transparency')} hint={t('settings.transparencyHint')}>
+            <Transparency />
+          </Row>
+        )}
+        {themeDef(s.theme).material && (
+          <Row label={t('settings.backdrop')} hint={t('settings.backdropHint')}>
+            <Select className="w-44" label={t('settings.backdrop')} value={s.backdrop} onChange={(v) => set('backdrop')(v as S['backdrop'])} options={BACKDROPS.map((b) => ({ value: b, label: t(`backdrop.${b}`) }))} />
+          </Row>
+        )}
         <Row label={t('settings.animations')} hint={t('settings.animationsHint')}>
           <Toggle label={t('settings.animations')} checked={s.animations} onChange={set('animations')} />
+        </Row>
+        <Row label={t('settings.season')} hint={t('settings.seasonHint')}>
+          <Segmented label={t('settings.season')} value={s.season} onChange={set('season')} options={SEASONS.map((v) => ({ value: v, label: t(`season.${v}`) }))} />
         </Row>
         <Row label={t('settings.scale')}>
           <Select className="w-28" label={t('settings.scale')} value={String(s.scale)} onChange={(v) => set('scale')(Number(v))} options={[0.8, 0.9, 1, 1.1, 1.25, 1.5].map((n) => ({ value: String(n), label: `${Math.round(n * 100)}%` }))} />
@@ -150,7 +267,7 @@ function Minecraft() {
 }
 
 function Launcher() {
-  const { t, settings: s, attempt, toast } = useApp()
+  const { t, settings: s, attempt, toast, update, instances, homeEdit, go, setSettings } = useApp()
   const set = useSet()
   const [checking, setChecking] = useState(false)
   const check = async () => {
@@ -160,9 +277,8 @@ function Launcher() {
     if (!r) return
     if (r.status === 'dev') return toast(t('settings.updDev'))
     if (r.status === 'latest') return toast(t('settings.updLatest'))
-    // electron-updater downloads by itself and installs on exit; a release without latest.yml needs an explicit go-ahead
-    if (r.via === 'feed') return toast(t('settings.updAvailable', { v: r.version }))
-    if (confirm(t('settings.updInstall', { v: r.version }))) await attempt(() => api.app.installUpdate())
+    // nothing installs by itself: the same question as at startup
+    update.setOffer({ version: r.version })
   }
   return (
     <>
@@ -176,6 +292,14 @@ function Launcher() {
         </Row>
         <Row label={t('settings.language')}>
           <Segmented label={t('settings.language')} value={s.language} onChange={set('language')} options={[{ value: 'ru', label: 'Русский' }, { value: 'en', label: 'English' }]} />
+        </Row>
+      </Group>
+      <Group title={t('settings.home')}>
+        <Row label={t('settings.homeEdit')} hint={instances.length ? t('settings.homeEditHint') : t('settings.homeNoPacks')}>
+          <Button size="sm" disabled={instances.length === 0} onClick={() => { homeEdit.set(true); go('home') }}>{t('settings.homeEditBtn')}</Button>
+        </Row>
+        <Row label={t('settings.homeReset')} hint={t('settings.homeResetHint')}>
+          <Button size="sm" disabled={sameHome(s.home, defaultHome())} onClick={async () => { await setSettings({ home: defaultHome() }); toast(t('settings.homeResetDone')) }}>{t('common.reset')}</Button>
         </Row>
       </Group>
       <Group title={t('settings.updates')}>
@@ -197,7 +321,6 @@ function Advanced() {
   const { t, settings: s, attempt, toast, selected, launch, dialogs } = useApp()
   const set = useSet()
   const [info, setInfo] = useState<Awaited<ReturnType<typeof api.app.info>>>()
-  const curse = useCurseForge()
   useEffect(() => void api.app.info().then(setInfo), [])
   const busy = ['preparing', 'downloading', 'verifying', 'launching', 'running'].includes(launch.phase)
   return (
@@ -211,23 +334,6 @@ function Advanced() {
           <Button size="sm" variant="ghost" onClick={() => attempt(() => api.app.openExternal('https://aka.ms/mce-reviewappid'))}>{t('settings.openGuide')}</Button>
         </Row>
       </Group>
-      <Group title={t('settings.ai')}>
-        <Row label={t('settings.aiKey')} hint={t('settings.aiKeyHint')}>
-          <TextField value={s.aiKey ?? ''} onSave={set('aiKey')} placeholder="sk-or-v1-…" />
-        </Row>
-      </Group>
-      <Group title={t('settings.curseforge')}>
-        {curse.status?.hasKey ? (
-          <Row label={t('mods.cfConnected')} hint={curse.status.source === 'env' ? t('mods.cfKeyEnv') : undefined}>
-            {curse.status.source === 'stored' && <Button size="sm" variant="ghost" onClick={() => void curse.remove()}>{t('mods.cfKeyRemove')}</Button>}
-          </Row>
-        ) : (
-          <div className="px-4 py-3">
-            <p className="mb-3 text-[12px] text-muted">{t('mods.cfKeyText')}</p>
-            <CurseForgeKeyInput onSave={curse.save} />
-          </div>
-        )}
-      </Group>
       <Group title={t('settings.maintenance')}>
         <Row label={t('logs.title')} hint={t('settings.logsHint')}>
           <Button size="sm" onClick={() => dialogs.setLogs(true)}>{t('settings.show')}</Button>
@@ -238,6 +344,18 @@ function Advanced() {
         </Row>
         <Row label={t('settings.cache')} hint={t('settings.cacheHint')}>
           <Button size="sm" disabled={busy} onClick={async () => { if (await attempt(async () => (await api.app.clearCache(), true))) toast(t('settings.cacheCleared')) }}>{t('settings.clear')}</Button>
+        </Row>
+      </Group>
+      <Group title={t('contacts.title')}>
+        <Row label={t('contacts.channel')} hint={t('contacts.channelHint')}>
+          <Button size="sm" onClick={() => attempt(() => api.app.openLink(CHANNEL_URL))}>{t('contacts.open')}</Button>
+        </Row>
+        <Row label={t('contacts.support')} hint={`${SUPPORT_TG} · ${t('contacts.supportHint')}`}>
+          <Button size="sm" onClick={() => attempt(() => api.app.openLink(SUPPORT_URL))}>{t('contacts.open')}</Button>
+        </Row>
+        <Row label={t('contacts.mail')} hint={SUPPORT_MAIL}>
+          <Button size="sm" onClick={() => attempt(() => api.app.mailSupport())}>{t('contacts.write')}</Button>
+          <Button size="sm" variant="ghost" onClick={async () => { if (await attempt(async () => (await navigator.clipboard.writeText(SUPPORT_MAIL), true))) toast(t('contacts.copied')) }}>{t('contacts.copy')}</Button>
         </Row>
       </Group>
       <Group title={t('settings.about')}>

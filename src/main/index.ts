@@ -1,12 +1,16 @@
-import { errorText } from '../shared/pure'
+import { errorText, isNewer } from '../shared/pure'
 import dns from 'node:dns'
 import { Agent, setGlobalDispatcher } from 'undici'
-import { app, BrowserWindow, dialog, Menu, nativeImage, nativeTheme, session, shell, Tray } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, Menu, nativeImage, nativeTheme, session, shell, Tray } from 'electron'
 import { existsSync } from 'node:fs'
 import { readdir, rm } from 'node:fs/promises'
+import { release } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { LOADERS, type JobState, type LaunchState, type Settings } from '../shared/types'
+import { BACKDROPS, THEME_IDS, nativePalette } from '../shared/themes'
+import { LOADERS, MOD_SORTS, PACK_ICONS, type JobState, type LaunchState, type Settings } from '../shared/types'
+import { HOME_SECTIONS, PRIMARY_ACTIONS, QUICK_ACTIONS, SECONDARY_ACTIONS, normalizeHome } from '../shared/home-layout'
+import { MAX_SHARE_BYTES, SHARE_EXT, parseShareInput } from '../shared/pack-share'
 import * as accounts from './accounts'
 import * as ai from './ai'
 import { OFFLINE_NAME } from './offline'
@@ -14,6 +18,8 @@ import * as instances from './instances'
 import * as mc from './minecraft'
 import * as curseforge from './curseforge'
 import * as mods from './mods'
+import * as screenshots from './screenshots'
+import * as servers from './servers'
 import * as updater from './updater'
 import { handle, setAllowedOrigin, z } from './ipc'
 import { gameRoot, getInstance, getInstances, getSettings, instanceDir, logsDir, setSettings, updateInstance } from './store'
@@ -29,18 +35,28 @@ if (!app.requestSingleInstanceLock()) app.quit()
 let win: BrowserWindow | undefined
 const send = (channel: string, payload: unknown) => win?.webContents.send(channel, payload)
 
-const palette = () =>
-  nativeTheme.shouldUseDarkColors ? { bg: '#080808', fg: '#ffffff' } : { bg: '#ffffff', fg: '#111111' }
+// acrylic / mica exist from Windows 11 22H2 (build 22621); older systems get a solid colour instead
+const materialSupported = process.platform === 'win32' && Number(release().split('.')[2] ?? 0) >= 22621
+
+// experimental: a truly per-pixel transparent window (start with LAUNCHER_TRANSPARENT=1) for machines where the system backdrop stays flat
+const transparentWindow = materialSupported && !!process.env.LAUNCHER_TRANSPARENT
+
+const palette = () => nativePalette(getSettings().theme, nativeTheme.shouldUseDarkColors, materialSupported, getSettings().backdrop)
 
 function applyTheme() {
-  nativeTheme.themeSource = getSettings().theme
-  const p = palette()
-  win?.setBackgroundColor(p.bg)
+  nativeTheme.themeSource = palette().source
+  const p = palette() // read again: with 'system' the colour scheme is only known once the source is set
+  // with a backdrop available the window stays see-through for good (a window made opaque can't be made clear later); the page's own colours cover it
+  if (!materialSupported) win?.setBackgroundColor(p.bg)
+  win?.setBackgroundMaterial?.(p.material)
+  console.log(`[theme] ${getSettings().theme} material=${p.material} supported=${materialSupported} build=${release()} transparentWindow=${transparentWindow}`)
   win?.setTitleBarOverlay?.({ color: '#00000000', symbolColor: p.fg, height: 44 })
 }
 
 function createWindow() {
-  nativeTheme.themeSource = getSettings().theme
+  nativeTheme.themeSource = palette().source
+  const first = palette()
+  console.log(`[theme] start ${getSettings().theme} material=${first.material} supported=${materialSupported} build=${release()} transparentWindow=${transparentWindow}`)
   win = new BrowserWindow({
     width: 1180,
     height: 760,
@@ -49,10 +65,12 @@ function createWindow() {
     show: false,
     title: 'AppleLauncher',
     icon: app.isPackaged ? undefined : join(here, '../../build/icon.png'),
-    backgroundColor: palette().bg,
+    backgroundColor: materialSupported ? '#00000000' : first.bg,
+    ...(materialSupported ? { backgroundMaterial: first.material } : {}),
+    ...(transparentWindow ? { transparent: true } : {}),
     titleBarStyle: 'hidden',
     // native Windows caption buttons keep Snap Layouts and familiar hit targets
-    titleBarOverlay: { color: '#00000000', symbolColor: palette().fg, height: 44 },
+    titleBarOverlay: { color: '#00000000', symbolColor: first.fg, height: 44 },
     webPreferences: {
       preload: join(here, '../preload/index.cjs'),
       contextIsolation: true,
@@ -168,8 +186,11 @@ async function withJob<T>(id: string, title: string, fn: (progress: (p: number, 
 const id = z.string().uuid()
 const settingsPatch = z
   .object({
-    theme: z.enum(['dark', 'light', 'system']),
+    theme: z.enum(THEME_IDS as unknown as [string, ...string[]]),
+    transparency: z.number().min(0).max(1),
+    backdrop: z.enum(BACKDROPS),
     animations: z.boolean(),
+    season: z.enum(['winter', 'autumn', 'spring', 'summer']),
     scale: z.number().min(0.8).max(1.5),
     memory: z.number().int().min(512).max(65536),
     javaPath: z.string().max(1024).refine((p) => !p || (isAbsolute(p) && /java(w)?(\.exe)?$/i.test(p)), 'Укажите путь к java.exe или javaw.exe'),
@@ -183,8 +204,16 @@ const settingsPatch = z
     checkUpdates: z.boolean(),
     downloadsDir: z.string().max(1024).refine(isAbsolute, 'Нужен абсолютный путь'),
     language: z.enum(['ru', 'en']),
-    aiKey: z.string().max(200).regex(/^[\w.-]*$/, 'Ключ OpenRouter выглядит как sk-or-v1-…'),
     msClientId: z.string().max(64).regex(/^[0-9a-fA-F-]*$/, 'Client ID — это GUID из Azure'),
+    aiKey: z.string().trim().max(256).regex(/^(sk-or-[\w.-]+)?$/, 'Ключ OpenRouter начинается с sk-or-'),
+    home: z
+      .object({
+        sections: z.array(z.enum(HOME_SECTIONS)).max(20),
+        quick: z.array(z.enum(QUICK_ACTIONS)).max(30),
+        primary: z.enum(PRIMARY_ACTIONS),
+        secondary: z.enum(SECONDARY_ACTIONS)
+      })
+      .strict(),
     selectedInstance: z.string().uuid(),
     selectedAccount: z.string().regex(/^[0-9a-f]{32}$/)
   })
@@ -195,7 +224,8 @@ const instancePatch = z
     name: z.string().trim().min(1).max(64),
     memory: z.number().int().min(0).max(65536),
     javaPath: z.string().max(1024).refine((p) => !p || isAbsolute(p), 'Нужен абсолютный путь'),
-    jvmArgs: z.string().max(4096)
+    jvmArgs: z.string().max(4096),
+    icon: z.enum(PACK_ICONS)
   })
   .partial()
   .strict()
@@ -203,18 +233,22 @@ const newInstance = z.object({
   name: z.string().trim().min(1).max(64),
   minecraft: z.string().regex(/^[\w.\- ]{1,64}$/),
   loader: z.enum(LOADERS as [string, ...string[]]).transform((l) => l as (typeof LOADERS)[number]),
-  loaderVersion: z.string().regex(/^[\w.+\-]{1,64}$/).optional()
+  loaderVersion: z.string().regex(/^[\w.+\-]{1,64}$/).optional(),
+  icon: z.enum(PACK_ICONS).optional()
 })
+const serverInput = z.object({ name: z.string().trim().min(1, 'Введите название сервера').max(40), address: z.string().trim().min(1, 'Введите адрес сервера').max(260) }).strict()
 const mcVersion = z.string().regex(/^[\w.\- ]{1,64}$/)
 const fileName = z.string().min(1).max(255)
 const projectId = z.string().regex(/^[\w-]{1,64}$/)
 const modSource = z.enum(['modrinth', 'curseforge']).default('modrinth')
+const searchFilters = z.object({ sort: z.enum(MOD_SORTS).optional(), category: z.string().regex(/^[a-z0-9-]{1,40}$/).optional(), env: z.enum(['client', 'server']).optional() }).strict()
 
 function registerIpc() {
   handle('settings:get', [], () => getSettings())
   handle('settings:set', [settingsPatch], (patch) => {
-    const s = setSettings(patch as Partial<Settings>)
-    if ('theme' in patch) applyTheme()
+    // the layout is repaired on the way in (duplicates, a missing launch card), so a bad file can never break the home page
+    const s = setSettings({ ...(patch as Partial<Settings>), ...('home' in patch ? { home: normalizeHome(patch.home) } : {}) })
+    if ('theme' in patch || 'backdrop' in patch) applyTheme()
     if ('scale' in patch) win?.webContents.setZoomFactor(s.scale)
     if ('autostart' in patch && app.isPackaged) app.setLoginItemSettings({ openAtLogin: s.autostart })
     return s
@@ -245,21 +279,61 @@ function registerIpc() {
     return true
   })
 
+  // share a modpack: a code to paste or an .applepack file; the friend imports it in one step
+  // the page itself has no clipboard permission (all web permissions are refused), so the copy happens here
+  handle('share:copy', [z.string().max(MAX_SHARE_BYTES * 2)], (text) => {
+    clipboard.writeText(text)
+    return true
+  })
+  handle('share:code', [id], (i) => instances.shareExport(getInstance(i).id))
+  handle('share:saveFile', [id], async (i) => {
+    const inst = getInstance(i)
+    const r = await dialog.showSaveDialog(win!, { defaultPath: `${inst.name.replace(/[\\/:*?"<>|]/g, '_')}.${SHARE_EXT}`, filters: [{ name: 'AppleLauncher', extensions: [SHARE_EXT] }] })
+    if (r.canceled || !r.filePath) return false
+    await instances.exportApplepack(inst.id, r.filePath)
+    shell.showItemInFolder(r.filePath)
+    return true
+  })
+  handle('share:importCode', [z.string().max(MAX_SHARE_BYTES * 2)], (text) => {
+    const pack = parseShareInput(text) // validated before anything is created
+    return withJob('import', 'Импорт сборки', (p) => instances.importShared(pack, p))
+  })
+  handle('share:importFile', [], async () => {
+    const r = await dialog.showOpenDialog(win!, { filters: [{ name: 'AppleLauncher', extensions: [SHARE_EXT] }], properties: ['openFile'] })
+    if (r.canceled || !r.filePaths[0]) return undefined
+    const pack = await instances.readApplepack(r.filePaths[0])
+    return withJob('import', 'Импорт сборки', (p) => instances.importShared(pack, p))
+  })
+
   handle('versions:minecraft', [], () => mc.listMinecraft())
   handle('versions:loaders', [z.enum(LOADERS as [string, ...string[]]), mcVersion], (l, v) => mc.listLoaderVersions(l as (typeof LOADERS)[number], v))
   handle('versions:installed', [], () => mc.listInstalled())
   handle('versions:remove', [mcVersion], (v) => mc.removeVersion(v))
 
-  handle('launch:start', [id], (i) => {
+  handle('launch:start', [id, id.optional()], (i, serverId) => {
+    // a bad server id fails here, before anything starts
+    const server = serverId ? servers.joinTarget(serverId) : undefined
     // runs in the background; progress arrives through launch:state
-    void mc.start(i, emitLaunch, pushLog, {
-      started: () => getSettings().closeOnLaunch && hideToTray(),
-      exited: () => {
-        if (!quitting && (!win?.isVisible() || tray)) showWindow()
-      }
-    })
+    void mc.start(
+      i,
+      emitLaunch,
+      pushLog,
+      {
+        started: () => {
+          if (serverId) servers.markPlayed(serverId, i)
+          if (getSettings().closeOnLaunch) hideToTray()
+        },
+        exited: () => {
+          if (!quitting && (!win?.isVisible() || tray)) showWindow()
+        }
+      },
+      server
+    )
   })
-  handle('launch:cancel', [], () => mc.cancel())
+  // answer at once; stopping the download or the game keeps going in the background
+  handle('launch:cancel', [], () => {
+    void mc.cancel().catch(() => undefined)
+  })
   handle('launch:close', [], () => mc.closeGame())
   handle('app:hideToTray', [], () => hideToTray())
   handle('app:quitAll', [], () => quitAll())
@@ -273,9 +347,22 @@ function registerIpc() {
   handle('launch:state', [], () => launchState)
   handle('launch:logs', [], () => logLines)
 
+  handle('servers:list', [], () => servers.listServers())
+  handle('servers:add', [serverInput], (input) => servers.addServer(input))
+  handle('servers:update', [id, serverInput.partial()], (i, patch) => servers.updateServer(i, patch))
+  handle('servers:remove', [id], (i) => servers.removeServer(i))
+  // never throws: an unreachable server is an answer, not an error
+  handle('servers:status', [id], (i) => servers.ping(servers.getServer(i).address))
+
+  handle('screenshots:list', [z.number().int().min(1).max(12)], (n) => screenshots.listScreenshots(n))
+  handle('screenshots:open', [id, fileName], (i, f) => shell.openPath(screenshots.screenshotPath(i, f)))
+  handle('screenshots:folder', [id], async (i) => shell.openPath(await screenshots.screenshotsDir(i)))
+
   handle('accounts:list', [], () => accounts.listAccounts())
   handle('accounts:login', [], () => accounts.login())
   handle('accounts:cancelLogin', [], () => accounts.cancelLogin())
+  handle('accounts:copyLoginLink', [], () => accounts.copyLoginLink())
+  handle('accounts:openLoginLink', [], () => accounts.reopenLoginLink())
   handle('accounts:addOffline', [z.string().regex(OFFLINE_NAME)], (n) => accounts.addOffline(n))
   handle('accounts:logout', [z.string()], (a) => accounts.logout(a))
   handle('accounts:skin', [z.string()], (a) => accounts.skinDataUrl(a))
@@ -290,14 +377,13 @@ function registerIpc() {
   handle('mods:list', [id], (i) => mods.listMods(i))
   handle('mods:toggle', [id, fileName], (i, f) => mods.toggleMod(i, f))
   handle('mods:remove', [id, fileName], (i, f) => mods.removeMod(i, f))
-  handle('mods:search', [z.string().max(200), id.optional(), z.enum(['mod', 'modpack']), z.number().int().min(0).max(10000), z.boolean(), modSource], (q, i, t, o, c, s) => mods.search(q, i, t, o, c, s))
+  handle('mods:search', [z.string().max(200), id.optional(), z.enum(['mod', 'modpack']), z.number().int().min(0).max(10000), z.boolean(), modSource, searchFilters.optional()], (q, i, t, o, c, s, f) => mods.search(q, i, t, o, c, s, f))
+  handle('mods:details', [modSource, projectId, z.enum(['mod', 'modpack']).default('mod')], (s, p, t) => mods.details(s, p, t))
+  handle('mods:categories', [z.enum(['mod', 'modpack']), modSource], (t, s) => mods.categories(t, s))
   handle('mods:versions', [id, modSource, projectId, z.boolean()], (i, s, p, all) => mods.listVersions(i, s, p, all))
   handle('mods:install', [id, projectId, modSource, projectId.optional()], (i, p, s, v) => withJob(`mod:${p}`, 'Установка мода', () => mods.installMod(i, p, undefined, { source: s, versionId: v, replace: true })))
   handle('mods:changeVersion', [id, fileName, modSource, projectId, projectId], (i, f, s, p, v) => withJob(`mod:${p}`, 'Смена версии мода', () => mods.changeVersion(i, f, s, p, v)))
 
-  handle('curseforge:status', [], () => curseforge.status())
-  handle('curseforge:setKey', [z.string().trim().regex(/^[\w.$/+=-]{16,200}$/, 'Ключ CurseForge выглядит как $2a$10$… (без пробелов)')], (k) => curseforge.setKey(k))
-  handle('curseforge:clearKey', [], () => curseforge.clearKey())
 
   handle('ai:plan', [z.string().trim().min(3, 'Опишите сборку подробнее').max(4000, 'Слишком длинный запрос'), id.optional()], (request, instanceId) => ai.planPack(request, (s) => send('ai:step', s), instanceId))
   handle('ai:fix', [id, z.enum(['ru', 'en'])], (instanceId, lang) => {
@@ -318,9 +404,13 @@ function registerIpc() {
   })
   handle('app:openLogs', [], () => shell.openPath(logsDir()))
   handle('app:openGameDir', [], () => shell.openPath(gameRoot()))
+  // links inside mod descriptions: any https page, opened in the system browser (never inside the launcher)
+  handle('app:openLink', [z.string().url().max(500).refine((u) => u.startsWith('https://'), 'Только https-ссылки')], (url) => shell.openExternal(url))
+  // fixed address, nothing from the UI goes into the link
+  handle('app:mailSupport', [], () => shell.openExternal('mailto:applelaunchersupport@gmail.com?subject=AppleLauncher'))
   handle('app:openExternal', [z.string().url()], (url) => {
     const host = new URL(url).hostname
-    if (!['www.minecraft.net', 'modrinth.com', 'www.curseforge.com', 'console.curseforge.com', 'github.com', 'portal.azure.com', 'aka.ms', 'learn.microsoft.com', 'openrouter.ai'].includes(host)) throw new Error('Ссылка не разрешена')
+    if (!['www.minecraft.net', 'modrinth.com', 'www.curseforge.com', 'console.curseforge.com', 'github.com', 'portal.azure.com', 'aka.ms', 'learn.microsoft.com'].includes(host)) throw new Error('Ссылка не разрешена')
     return shell.openExternal(url)
   })
   handle('app:clearCache', [], async () => {
@@ -330,15 +420,63 @@ function registerIpc() {
     if (existsSync(versions)) for (const v of await readdir(versions)) await rm(join(versions, v, `${v}-natives`), { recursive: true, force: true })
   })
   handle('app:checkUpdates', [], () => updater.check())
-  handle('app:installUpdate', [], () => withJob('update', 'Обновление AppleLauncher', (p) => updater.installFromGithub(p)))
+  // "What's new" after an update: release notes since the version the player had before; empty when nothing changed
+  handle('app:changelog', [], async () => {
+    if (!app.isPackaged) return []
+    const cur = app.getVersion()
+    const seen = getSettings().lastSeenVersion
+    if (seen && !isNewer(cur, seen)) {
+      if (seen !== cur) setSettings({ lastSeenVersion: cur })
+      return []
+    }
+    const entries = await updater.releaseNotes(seen, cur)
+    setSettings({ lastSeenVersion: cur }) // reached only when GitHub answered, so a failed fetch is retried next launch
+    return entries
+  })
+  handle('app:news', [], () => updater.latestReleases(4))
+  handle('app:installUpdate', [], () => withJob('update', 'Обновление AppleLauncher', (p) => updater.installUpdate(p)))
+}
+
+/* ---------- double-clicking an .applepack file ---------- */
+
+const packArg = (argv: string[]) => argv.find((a) => a.toLowerCase().endsWith(`.${SHARE_EXT}`) && isAbsolute(a))
+let rendererReady = false
+let pendingPack: string | undefined = packArg(process.argv)
+
+async function openPackFile(file: string) {
+  try {
+    const pack = await instances.readApplepack(file)
+    const result = await withJob('import', 'Импорт сборки', (p) => instances.importShared(pack, p))
+    send('share:imported', { ok: true, result })
+  } catch (e) {
+    send('share:imported', { ok: false, error: errorText(e) })
+  }
+}
+const flushPack = () => {
+  if (!rendererReady || !pendingPack) return
+  const f = pendingPack
+  pendingPack = undefined
+  void openPackFile(f)
 }
 
 app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((_w, _p, cb) => cb(false))
   registerIpc()
   createWindow()
+  // the page has to be listening before the answer is sent
+  win?.webContents.on('did-finish-load', () => {
+    rendererReady = true
+    setTimeout(flushPack, 1500)
+  })
   nativeTheme.on('updated', applyTheme)
   if (app.isPackaged && getSettings().checkUpdates) updater.checkOnStartup((info) => send('update', info))
 })
-app.on('second-instance', () => showWindow())
+app.on('second-instance', (_e, argv) => {
+  showWindow()
+  const f = packArg(argv)
+  if (f) {
+    pendingPack = f
+    flushPack()
+  }
+})
 app.on('window-all-closed', () => app.quit())

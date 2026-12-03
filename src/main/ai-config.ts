@@ -1,21 +1,26 @@
 /*
- * Built-in credentials for the AI assistant: the player is never asked for a key.
- * OPENROUTER_API_KEY in the environment overrides the built-in one (useful for development).
+ * Credentials and models of the AI assistant: the player is never asked for a key and never sees which model answers.
  *
- * Anything shipped inside an installed app can be extracted from it, and a free key has one shared daily quota
- * for every player. Restrict / rotate the key in the provider dashboard, or route requests through your own proxy
- * if the launcher is distributed widely.
+ * Two ways to give the assistant access, in order of preference:
+ *
+ * 1. PROXY (use this for anything you publish). MAIN_VITE_AI_PROXY_URL in .env (build time) or APPLELAUNCHER_AI_PROXY in the
+ *    environment (run time) is the https base URL of your own server. It receives Gemini's normal
+ *    POST /v1beta/models/<model>:generateContent, adds the API key itself and forwards the request. The key then never
+ *    leaves your server, and you can rate-limit per player there.
+ * 2. DIRECT KEY (development only). MAIN_VITE_GEMINI_KEY in .env is compiled into the app, and GEMINI_API_KEY in the
+ *    environment is read at run time. Anything shipped inside an installed app can be extracted from it, and one key has
+ *    one shared quota for every player, so `npm run release` refuses to publish a build that has a key inside
+ *    (set ALLOW_EMBEDDED_KEY=1 to override on purpose).
+ *
+ * .env is in .gitignore: public keys get found and revoked within hours.
  */
-export const AI_API_KEY = process.env.OPENROUTER_API_KEY?.trim() || ''
+const proxy = process.env.APPLELAUNCHER_AI_PROXY?.trim() || import.meta.env?.MAIN_VITE_AI_PROXY_URL?.trim() || ''
+export const AI_PROXY_URL = URL.canParse(proxy) && new URL(proxy).protocol === 'https:' ? proxy : ''
+const devKey = import.meta.env?.DEV ? (process.env.GEMINI_API_KEY?.trim() || import.meta.env.MAIN_VITE_GEMINI_KEY?.trim() || '') : ''
+export const AI_API_KEY = AI_PROXY_URL ? '' : devKey
 
 /**
- * Free models, strongest first; the next one is used when a model is rate-limited, retired or answers badly.
- * Free model ids on OpenRouter come and go: re-run test-openrouter.mjs from time to time and refresh this list.
+ * Models in order of preference. The next one is used when a model is rate-limited, out of quota (quotas are per
+ * model), retired or answers badly. Re-run test-gemini.mjs from time to time to see which ids are still served.
  */
-export const AI_MODELS = [
-  'nvidia/nemotron-3-ultra-550b-a55b:free',
-  'google/gemma-4-31b-it:free',
-  'baidu/ernie-5.5-flash-preview:free',
-  'nvidia/nemotron-3.5-super-vl:free',
-  'particle-ai/particle-1:free'
-]
+export const AI_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite']

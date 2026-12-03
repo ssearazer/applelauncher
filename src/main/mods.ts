@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import type { Instance, ModFile, ModrinthHit, ModSource, ModVersion } from '../shared/types'
+import type { Instance, ModDetails, ModFile, ModrinthHit, ModSource, ModVersion, CatalogCategory, SearchFilters } from '../shared/types'
 import * as cf from './curseforge'
 import type { MetaEntry, Resolved } from './curseforge'
 import { download, fileHash, getJson, postJson } from './net'
@@ -133,18 +133,37 @@ export async function removeMod(instanceId: string, file: string): Promise<void>
 
 /* ---------- search ---------- */
 
-export async function search(query: string, instanceId: string | undefined, type: 'mod' | 'modpack', offset = 0, compatibleOnly = true, source: ModSource = 'modrinth'): Promise<{ hits: ModrinthHit[]; total: number }> {
+let mrCategories: Promise<{ name: string; project_type: string }[]> | undefined
+/** Categories of the catalog the player searches in (Modrinth tags, or CurseForge's list). */
+export async function categories(type: 'mod' | 'modpack', source: ModSource): Promise<CatalogCategory[]> {
+  if (source === 'curseforge') return type === 'mod' ? cf.categories() : []
+  mrCategories ??= getJson<{ name: string; project_type: string }[]>(`${MODRINTH}/tag/category`).catch((e) => {
+    mrCategories = undefined
+    throw e
+  })
+  // loader names are tags too, but the profile already fixes the loader
+  const loaders = new Set(['fabric', 'forge', 'neoforge', 'quilt', 'liteloader', 'rift', 'modloader', 'bukkit', 'spigot', 'paper', 'purpur', 'folia', 'sponge', 'bungeecord', 'velocity', 'waterfall', 'datapack', 'minecraft'])
+  return [...new Set((await mrCategories).filter((c) => c.project_type === type && !loaders.has(c.name)).map((c) => c.name))].map((id) => ({ id }))
+}
+
+const MR_INDEX = { relevance: 'relevance', downloads: 'downloads', updated: 'updated', newest: 'newest' } as const
+
+export async function search(query: string, instanceId: string | undefined, type: 'mod' | 'modpack', offset = 0, compatibleOnly = true, source: ModSource = 'modrinth', filters: SearchFilters = {}): Promise<{ hits: ModrinthHit[]; total: number }> {
   const inst = instanceId ? getInstance(instanceId) : undefined
   if (source === 'curseforge') {
     if (type !== 'mod') throw new Error('Сборки доступны только из Modrinth')
-    return cf.search(query, inst, offset, compatibleOnly)
+    return cf.search(query, inst, offset, compatibleOnly, filters)
   }
   const facets: string[][] = [[`project_type:${type}`]]
   if (inst && compatibleOnly && type === 'mod' && inst.loader !== 'vanilla') {
     facets.push(loaderFacets(inst).map((l) => `categories:${l}`))
     facets.push([`versions:${inst.minecraft}`])
   }
-  const q = new URLSearchParams({ query, limit: '24', offset: String(offset), index: query ? 'relevance' : 'downloads', facets: JSON.stringify(facets) })
+  if (filters.category && /^[a-z0-9-]{1,40}$/.test(filters.category)) facets.push([`categories:${filters.category}`])
+  if (type === 'mod' && filters.env) facets.push([`${filters.env}_side:required`, `${filters.env}_side:optional`])
+  // "relevance" means nothing without a query: fall back to the most downloaded
+  const index = filters.sort && (filters.sort !== 'relevance' || query) ? MR_INDEX[filters.sort] : query ? 'relevance' : 'downloads'
+  const q = new URLSearchParams({ query, limit: '24', offset: String(offset), index, facets: JSON.stringify(facets) })
   const r = await getJson<{ hits: Omit<ModrinthHit, 'compatible'>[]; total_hits: number }>(`${MODRINTH}/search?${q}`)
   return {
     total: r.total_hits,
@@ -287,3 +306,70 @@ export async function changeVersion(instanceId: string, file: string, source: Mo
 
 export const versionFiles = (hashes: string[]) => postJson<Record<string, MrVersion>>(`${MODRINTH}/version_files`, { hashes, algorithm: 'sha1' })
 export const projectVersions = (id: string) => getJson<MrVersion[]>(`${MODRINTH}/project/${encodeURIComponent(id)}/version`)
+
+/* ---------- details window ---------- */
+
+const MAX_BODY = 20000
+const httpsOnly = (u: unknown): string | undefined => (typeof u === 'string' && /^https:\/\//i.test(u) && u.length < 500 ? u : undefined)
+
+/** Markdown of a Modrinth page, reduced to what the details window renders: raw HTML and images are dropped. */
+function cleanMarkdown(src: string): string {
+  return src
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<(script|style|iframe)[\s\S]*?<\/\1>/gi, '')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '') // images, badges
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|h[1-6]|li|summary|details)>/gi, '\n')
+    .replace(/<a\s[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi, (_m, href, text) => (String(text).replace(/<[^>]+>/g, '').trim() ? `[${String(text).replace(/<[^>]+>/g, '').trim()}](${href})` : ''))
+    .replace(/<[^>]+>/g, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+    .slice(0, MAX_BODY)
+}
+
+interface MrProjectFull {
+  id: string; slug: string; project_type: string; title: string; description: string; body: string; icon_url?: string | null
+  downloads: number; followers: number; categories: string[]; additional_categories?: string[]; loaders: string[]; game_versions: string[]
+  updated: string; license?: { id: string; name?: string } | null
+  client_side: 'required' | 'optional' | 'unsupported'; server_side: 'required' | 'optional' | 'unsupported'
+  issues_url?: string | null; source_url?: string | null; wiki_url?: string | null; discord_url?: string | null
+  donation_urls?: { url: string }[]
+  gallery?: { url: string; title?: string | null; featured?: boolean }[]
+}
+
+export async function details(source: ModSource, projectId: string, type: 'mod' | 'modpack'): Promise<ModDetails> {
+  if (source === 'curseforge') return cf.details(projectId)
+  const id = encodeURIComponent(projectId)
+  const [p, members] = await Promise.all([
+    getJson<MrProjectFull>(`${MODRINTH}/project/${id}`),
+    getJson<{ user: { username: string } }[]>(`${MODRINTH}/project/${id}/members`).catch(() => [])
+  ])
+  const links: ModDetails['links'] = []
+  const add = (kind: ModDetails['links'][number]['kind'], u: unknown) => {
+    const url = httpsOnly(u)
+    if (url) links.push({ kind, url })
+  }
+  add('source', p.source_url); add('issues', p.issues_url); add('wiki', p.wiki_url); add('discord', p.discord_url)
+  for (const d of p.donation_urls ?? []) add('donate', d.url)
+  return {
+    source: 'modrinth',
+    id: p.id,
+    title: p.title,
+    summary: p.description,
+    body: cleanMarkdown(p.body ?? ''),
+    iconUrl: p.icon_url,
+    authors: members.map((m) => m.user.username),
+    downloads: p.downloads,
+    followers: p.followers,
+    categories: [...new Set([...p.categories, ...(p.additional_categories ?? [])])],
+    loaders: p.loaders,
+    gameVersions: [...p.game_versions].reverse(),
+    updated: p.updated,
+    license: p.license?.name || p.license?.id,
+    client: p.client_side,
+    server: p.server_side,
+    links,
+    gallery: (p.gallery ?? []).filter((g) => httpsOnly(g.url)).slice(0, 10).map((g) => ({ url: g.url, title: g.title ?? undefined })),
+    pageUrl: `https://modrinth.com/${type}/${p.slug}`
+  }
+}

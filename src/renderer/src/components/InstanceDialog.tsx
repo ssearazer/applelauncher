@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { LOADERS, type Instance, type Loader, type McVersion } from '../../../shared/types'
+import { LOADERS, type Instance, type Loader, type McVersion, type PackIcon } from '../../../shared/types'
 import { api, useApp } from '../state'
 import { Button, Input, Modal, Row, Segmented, Select, Toggle } from '../ui'
+import { IconPicker } from './PackIcon'
 
 export const LOADER_NAME: Record<Loader, string> = { vanilla: 'Vanilla', fabric: 'Fabric', forge: 'Forge', neoforge: 'NeoForge', quilt: 'Quilt' }
 
@@ -38,11 +39,13 @@ export function InstanceDialog({ open, onClose, edit, preset, onCreated }: {
   const [memory, setMemory] = useState('')
   const [javaPath, setJavaPath] = useState('')
   const [jvmArgs, setJvmArgs] = useState('')
+  const [icon, setIcon] = useState<PackIcon>('block')
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
     if (!open) return
     setName(edit?.name ?? '')
+    setIcon(edit?.icon ?? 'block')
     setMc(edit?.minecraft ?? preset?.minecraft ?? '')
     setLoader(edit?.loader ?? preset?.loader ?? 'vanilla')
     setMemory(edit?.memory ? String(edit.memory) : '')
@@ -77,10 +80,10 @@ export function InstanceDialog({ open, onClose, edit, preset, onCreated }: {
     setBusy(true)
     if (edit) {
       const mem = Number(memory)
-      const r = await attempt(() => api.instances.update(edit.id, { name: name.trim() || edit.name, memory: memory ? Math.round(mem) : 0, javaPath, jvmArgs }))
+      const r = await attempt(() => api.instances.update(edit.id, { name: name.trim() || edit.name, memory: memory ? Math.round(mem) : 0, javaPath, jvmArgs, icon }))
       if (r) toast(t('instance.saved'))
     } else {
-      const r = await attempt(() => api.instances.create({ name: name.trim() || `${LOADER_NAME[loader]} ${mc}`, minecraft: mc, loader, loaderVersion }))
+      const r = await attempt(() => api.instances.create({ name: name.trim() || `${LOADER_NAME[loader]} ${mc}`, minecraft: mc, loader, loaderVersion, icon }))
       if (r) {
         await setSettings({ selectedInstance: r.id })
         onCreated?.(r)
@@ -105,6 +108,10 @@ export function InstanceDialog({ open, onClose, edit, preset, onCreated }: {
           <span className="text-[12px] text-muted">{t('instance.name')}</span>
           <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={64} placeholder={edit?.name ?? `${LOADER_NAME[loader]} ${mc}`} />
         </label>
+        <div className="flex flex-col gap-1.5">
+          <span className="text-[12px] text-muted">{t('instance.icon')}</span>
+          <IconPicker value={icon} onChange={setIcon} />
+        </div>
         {!edit ? (
           <>
             <div className="flex flex-col gap-1.5">
