@@ -6,6 +6,7 @@ import { defaultHome, normalizeHome } from '../shared/home-layout'
 import { defaultGameDir } from '../shared/platform'
 import type { Instance, Settings } from '../shared/types'
 import { isThemeId } from '../shared/themes'
+import { normalizeFavorites, normalizeRecent } from '../shared/library'
 
 const dataDir = () => app.getPath('userData')
 
@@ -51,7 +52,10 @@ const defaults = (): Settings => ({
   language: 'ru',
   msClientId: '',
   aiKey: '',
-  home: defaultHome()
+  home: defaultHome(),
+  recent: [],
+  recentEnabled: true,
+  favorites: []
 })
 
 let settings: Settings | undefined
@@ -60,6 +64,8 @@ export function getSettings(): Settings {
     const s = { ...defaults(), ...readJson<Partial<Settings>>('settings.json', {}) }
     if (!isThemeId(s.theme)) s.theme = 'dark' // a theme from a newer/older build that no longer exists
     s.home = normalizeHome(s.home) // a file from an older version has no layout yet; a damaged one is repaired
+    s.recent = normalizeRecent(s.recent)
+    s.favorites = normalizeFavorites(s.favorites)
     return s
   })()
   return settings

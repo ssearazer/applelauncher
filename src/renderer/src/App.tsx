@@ -3,6 +3,7 @@ import { useLayoutEffect } from 'react'
 import { AiDock } from './components/AiDock'
 import { Intro } from './components/Intro'
 import { JoinServerDialog } from './components/JoinServerDialog'
+import { QuickSearch } from './components/Library'
 import { Seasons } from './components/Seasons'
 import { ChangelogDialog, UpdateDialog } from './components/UpdateDialogs'
 import { AccountsDialog, LogDialog, Sidebar, TitleBar, Toasts } from './components/Shell'
@@ -38,6 +39,7 @@ export function App() {
       <AccountsDialog />
       <LogDialog />
       <JoinServerDialog />
+      <QuickSearch />
       <AiDock />
       <UpdateDialog />
       <ChangelogDialog />

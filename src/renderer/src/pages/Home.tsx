@@ -6,6 +6,7 @@ import heroUrl from '../assets/hero.jpg'
 import { useAi } from '../ai-session'
 import { Block } from '../components/Block'
 import { CrashFix } from '../components/CrashFix'
+import { FavoriteStar, FavoritesSection, RecentSection } from '../components/Library'
 import { DropZone, EditItem, HomePanel, type EditorTab } from '../components/HomeEditor'
 import { NewsSection, QuickSection, ScreenshotsSection, ServersSection, StatsSection, type HomeAction } from '../components/HomeWidgets'
 import { ACTION_ICON } from '../components/home-meta'
@@ -248,6 +249,7 @@ export function Home() {
                 {!i.icon || i.icon === 'block' ? <span className="grid size-10 shrink-0 place-items-center"><Block size={36} dark={dark} /></span> : <PackTile icon={i.icon} size={40} />}
                 <span className="min-w-0 flex-1 truncate text-[17px] font-semibold tracking-[-0.01em]">{i.name}</span>
               </span>
+              <FavoriteStar inst={i} className="relative" />
               <IconButton label={t('instance.edit')} onClick={() => openEdit(i.id)} className="relative"><Pencil size={16} /></IconButton>
               <IconButton label={t('nav.mods')} disabled={i.loader === 'vanilla'} onClick={() => void openMods(i.id)} className="relative"><Blocks size={16} /></IconButton>
               <ChevronRight size={18} className="pointer-events-none relative ml-1 shrink-0 text-muted" aria-hidden />
@@ -333,6 +335,8 @@ export function Home() {
         </div>
       ) : (
         <div className="flex flex-col gap-9">
+          <FavoritesSection />
+          <RecentSection />
           {layout.sections.map((id) => (
             <div key={id}>{section(id)}</div>
           ))}

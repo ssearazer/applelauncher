@@ -105,7 +105,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setLaunch(s)
       if (s.phase === 'idle' || s.phase === 'error') void reloadInstances()
       // joining a server remembers it as the last one; the list shows it once the game is up
-      if (s.phase === 'running') void reloadServers()
+      if (s.phase === 'running') {
+        void reloadServers()
+        // the main process has just written the launch to the history ("Recent")
+        void api.settings.get().then(setLocal)
+      }
     })
     const offJob = api.app.onJob((j) => setJobs((all) => ({ ...all, [j.id]: j })))
     // a new version found at startup: ask the player instead of installing anything by itself

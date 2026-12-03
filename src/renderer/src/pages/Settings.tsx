@@ -302,6 +302,14 @@ function Launcher() {
           <Button size="sm" disabled={sameHome(s.home, defaultHome())} onClick={async () => { await setSettings({ home: defaultHome() }); toast(t('settings.homeResetDone')) }}>{t('common.reset')}</Button>
         </Row>
       </Group>
+      <Group title={t('settings.history')}>
+        <Row label={t('settings.historyOn')} hint={t('settings.historyOnHint')}>
+          <Toggle label={t('settings.historyOn')} checked={s.recentEnabled} onChange={set('recentEnabled')} />
+        </Row>
+        <Row label={t('settings.historyClear')} hint={t('settings.historyClearHint')}>
+          <Button size="sm" disabled={s.recent.length === 0} onClick={async () => { await setSettings({ recent: [] }); toast(t('settings.historyCleared')) }}>{t('common.clear')}</Button>
+        </Row>
+      </Group>
       <Group title={t('settings.updates')}>
         <Row label={t('settings.autoUpdate')} hint={t('settings.autoUpdateHint')}>
           <Toggle label={t('settings.autoUpdate')} checked={s.checkUpdates} onChange={set('checkUpdates')} />

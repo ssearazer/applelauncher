@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, formatBytes, useApp, type Page } from '../state'
 import { Button, IconButton, Input, Modal, Progress, cx } from '../ui'
 import { Avatar } from './Avatar'
+import { SearchButton } from './Library'
 import iconUrl from '../assets/icon.svg'
 
 export function AppIcon({ size = 22 }: { size?: number }) {
@@ -78,7 +79,8 @@ export function TitleBar() {
   }, [open])
 
   return (
-    <div className="drag flex h-11 shrink-0 items-center justify-end pr-[150px]">
+    <div className="drag flex h-11 shrink-0 items-center justify-between gap-4 pr-[150px] pl-10">
+      <SearchButton />
       <AnimatePresence>
         {label && (
           <motion.div ref={root} initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="no-drag relative z-50 w-64">

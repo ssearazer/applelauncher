@@ -23,6 +23,9 @@ export async function removeInstance(id: string, deleteFiles: boolean): Promise<
   getInstance(id)
   saveInstances(getInstances().filter((i) => i.id !== id))
   if (getSettings().selectedInstance === id) setSettings({ selectedInstance: getInstances()[0]?.id })
+  // a deleted profile leaves the history and the favourites too
+  const s = getSettings()
+  setSettings({ recent: s.recent.filter((r) => r.id !== id), favorites: s.favorites.filter((f) => f !== id) })
   if (deleteFiles) await rm(instanceDir(id), { recursive: true, force: true })
 }
 

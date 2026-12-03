@@ -376,8 +376,8 @@ export async function start(id: string, emit: Emit, log: Log, hooks: { started()
       else e({ phase: 'idle' })
       hooks.exited()
     })
-    e({ phase: 'running', detail: 'Загрузка игры' })
     hooks.started()
+    e({ phase: 'running', detail: 'Загрузка игры' })
   } catch (err) {
     proc = undefined
     if (me.cancelled || err instanceof LaunchCancelled) {

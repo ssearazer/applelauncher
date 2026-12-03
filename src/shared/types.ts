@@ -1,4 +1,5 @@
 import type { HomeLayout } from './home-layout'
+import type { RecentEntry } from './library'
 import type { Backdrop, Theme } from './themes'
 
 /** Icons a profile can wear (see renderer/pack-icons.ts for the pictures). 'block' is the launcher's own pixel block. */
@@ -68,6 +69,12 @@ export interface Settings {
   aiKey: string
   /** what the home page shows and in which order */
   home: HomeLayout
+  /** profiles launched last, newest first (see shared/library.ts) */
+  recent: RecentEntry[]
+  /** false: new launches are not written to the history */
+  recentEnabled: boolean
+  /** profiles pinned to the top of the home page, in the player's order */
+  favorites: string[]
   selectedInstance?: string
   selectedAccount?: string
 }

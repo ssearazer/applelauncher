@@ -5,8 +5,11 @@ on:
     paths:
       - '.github/workflows/linux.yml'
   workflow_dispatch:
+  # a published release gets its AppImage and .deb attached automatically
+  release:
+    types: [published]
 permissions:
-  contents: read
+  contents: write
 jobs:
   package:
     runs-on: ubuntu-24.04
@@ -31,3 +34,8 @@ jobs:
           path: |
             dist/*.AppImage
             dist/*.deb
+      - name: Attach to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" dist/*.AppImage dist/*.deb --clobber

@@ -1,16 +1,20 @@
-## 🍎 AppleLauncher v1.3.2
+## 🍎 AppleLauncher v1.3.3
 
 ### ✨ New
-- **🎨 Launcher themes.** Open Settings and choose from 36 appearance options, including system, OLED, high contrast, seasonal palettes, Minecraft worlds and editor themes. Glass and Mica use native effects on supported Windows versions and a solid background elsewhere.
-
-### 🐛 Fixed
-- **🔄 Verified updates.** The launcher requires a SHA-256 digest before downloading an installer and checks the downloaded file before running it.
+- **🕘 Recent.** The home page now shows the last five profiles you played, with their icon, name and when you launched them ("Today at 14:30", "Yesterday"). One click starts the game again. A profile moves to the front after a successful launch and never appears twice. **⋯ → Remove from recent** takes it out of the row without touching the profile.
+- **⭐ Favorites.** Every profile has a star, both on the home page and in **Profiles**. Starred profiles appear in **Favorites** at the top of the home page. Drag the cards to put them in your own order: it is kept after a restart, and new launches never reshuffle it.
+- **🔎 Quick search.** Press **Ctrl+K** (or click the magnifier at the top) and start typing: the whole library is searched as you type, ignoring case. **↑ ↓** move the selection, **Enter** launches, **Esc** closes. With an empty line the list shows your recent launches, so **Ctrl+K → Enter** repeats the last one.
 
 ### 🔧 Improved
-- **🔐 Gemini proxy support.** This release contains no embedded API key. To use the AI assistant with your own HTTPS proxy, set the APPLELAUNCHER_AI_PROXY environment variable and restart the launcher.
+- ⚙️ **Settings → Launcher → Launch history:** turn off recording of new launches or clear the history at any time.
+- 🎨 Everything new follows the theme you picked.
+- 🗑️ Deleting a profile also takes it out of Recent and Favorites.
 
 ### 📥 Installation
-Download **AppleLauncher-Installer-1.3.2.exe** below, or use the update prompt in AppleLauncher v1.3.1.
+Download **AppleLauncher-Installer-1.3.3.exe** below, or use the update prompt in AppleLauncher 1.3.1 or newer. Your profiles, worlds, settings and servers are kept.
+
+### 🐧 Linux x86_64
+Download **AppleLauncher-1.3.3.AppImage** and mark it executable, or install **AppleLauncher-1.3.3.deb** on Debian, Ubuntu or Linux Mint.
 
 ### 💬 Need help?
 Questions, bugs or ideas? Write to [@applelaunchersupport](https://t.me/applelaunchersupport) or follow the news in the [Telegram channel](https://t.me/applelauncher).
