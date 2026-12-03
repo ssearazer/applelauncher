@@ -1,0 +1,6 @@
+# Local Windows builds use the gnullvm target with llvm-mingw (github.com/mstorsjo/llvm-mingw):
+#   rustup target add x86_64-pc-windows-gnullvm
+#   cargo build --release --target x86_64-pc-windows-gnullvm
+# CI builds the release with the MSVC target instead (see .github/workflows/fast.yml).
+[target.x86_64-pc-windows-gnullvm]
+linker = "x86_64-w64-mingw32-clang"
