@@ -1,12 +1,14 @@
-import { Blocks, Boxes, Download, FileArchive, FileDown, FolderInput, FileUp, FolderOpen, Pencil, Play, Plus, Sparkles, Trash2 } from 'lucide-react'
+import { Blocks, Boxes, ClipboardPaste, Copy, Download, FileArchive, FileDown, FolderInput, FileUp, FolderOpen, Package, Pencil, Play, Plus, Share2, Sparkles, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import type { Instance } from '../../../shared/types'
+import type { Instance, ShareExport, ShareImportResult } from '../../../shared/types'
 import { InstanceDialog, LOADER_NAME } from '../components/InstanceDialog'
+import { PackTile } from '../components/PackIcon'
+import { ModDetailsDialog, type DetailsTarget } from '../components/ModDetailsDialog'
 import { useAi } from '../ai-session'
-import { api, useApp } from '../state'
-import { Button, Empty, IconButton, Modal, PageHeader, SearchField, Segmented, Skeleton } from '../ui'
+import { api, shareSummary, useApp } from '../state'
+import { Button, Empty, IconButton, Input, Modal, PageHeader, SearchField, Segmented, Skeleton } from '../ui'
 import { AiBuilder } from './AiBuilder'
-import { InstalledMods, ModIcon, compact, useModrinth } from './Mods'
+import { CatalogFilters, InstalledMods, ModIcon, compact, useCatalogFilters, useModrinth } from './Mods'
 
 export function Packs() {
   const { t, attempt, reloadInstances, setSettings, toast } = useApp()
@@ -21,15 +23,35 @@ export function Packs() {
   }, [pendingOpen, clearOpen])
   const [creating, setCreating] = useState(false)
   const [importing, setImporting] = useState(false)
+  const [codeOpen, setCodeOpen] = useState(false)
+  const [code, setCode] = useState('')
+  const [busy, setBusy] = useState(false)
 
-  const importPack = async (kind: 'archive' | 'prism' | 'tlauncher') => {
+  const importPack = async (kind: 'archive' | 'prism' | 'tlauncher' | 'applepack' | 'code') => {
     setImporting(false)
+    if (kind === 'code') return setCodeOpen(true)
+    if (kind === 'applepack') return finishShared(await attempt(() => api.share.importFile()))
     const inst = await attempt(() => api.instances.importPack(kind))
     if (inst) {
       await reloadInstances()
       await setSettings({ selectedInstance: inst.id })
       toast(t('packs.imported', { name: inst.name }))
     }
+  }
+  const finishShared = async (r: ShareImportResult | undefined) => {
+    if (!r) return
+    await reloadInstances()
+    await setSettings({ selectedInstance: r.instance.id })
+    toast(shareSummary(t, r))
+  }
+  const installCode = async () => {
+    setBusy(true)
+    const r = await attempt(() => api.share.importCode(code))
+    setBusy(false)
+    if (!r) return
+    setCodeOpen(false)
+    setCode('')
+    await finishShared(r)
   }
   return (
     <div>
@@ -48,6 +70,8 @@ export function Packs() {
       <Modal open={importing} onClose={() => setImporting(false)} title={t('packs.importTitle')}>
         <div className="flex flex-col gap-1.5">
           {([
+            ['code', <ClipboardPaste key="c" size={18} />, t('packs.fromCode'), t('packs.fromCodeHint')],
+            ['applepack', <Package key="ap" size={18} />, t('packs.fromApplepack'), t('packs.fromApplepackHint')],
             ['archive', <FileArchive key="a" size={18} />, t('packs.fromFile'), t('packs.fromFileHint')],
             ['prism', <FolderInput key="p" size={18} />, 'Prism Launcher', t('packs.fromPrismHint')],
             ['tlauncher', <FolderInput key="t" size={18} />, 'TLauncher', t('packs.fromTlHint')]
@@ -63,16 +87,26 @@ export function Packs() {
         </div>
         <p className="mt-3 text-[12px] text-muted">{t('packs.importNote')}</p>
       </Modal>
+      <Modal
+        open={codeOpen}
+        onClose={() => !busy && setCodeOpen(false)}
+        title={t('share.importTitle')}
+        footer={<><Button onClick={() => setCodeOpen(false)} disabled={busy}>{t('common.cancel')}</Button><Button variant="primary" onClick={installCode} disabled={busy || !code.trim()}>{t('share.install')}</Button></>}
+      >
+        <p className="mb-3 text-[13px] text-muted">{t('share.importText')}</p>
+        <Input autoFocus value={code} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && code.trim() && !busy && void installCode()} placeholder={t('share.placeholder')} spellCheck={false} className="w-full font-mono" />
+      </Modal>
     </div>
   )
 }
 
 function MyPacks({ onCreate }: { onCreate: () => void }) {
-  const { t, instances, selected, attempt, reloadInstances, setSettings, go, toast } = useApp()
+  const { t, instances, selected, attempt, reloadInstances, setSettings, launch, account, dialogs, toast } = useApp()
   const ai = useAi()
   const [edit, setEdit] = useState<Instance>()
   const [mods, setMods] = useState<Instance>()
   const [removing, setRemoving] = useState<Instance>()
+  const [sharing, setSharing] = useState<Instance>()
 
   if (!instances.length) return <Empty icon={<Boxes size={20} />} title={t('packs.empty')} text={t('packs.emptyText')} action={<Button variant="primary" onClick={onCreate}>{t('instance.new')}</Button>} />
 
@@ -82,13 +116,19 @@ function MyPacks({ onCreate }: { onCreate: () => void }) {
     await reloadInstances()
     setRemoving(undefined)
   }
+  const gameBusy = ['preparing', 'downloading', 'verifying', 'launching', 'running'].includes(launch.phase)
+  const play = async (i: Instance) => {
+    if (!account) return dialogs.setAccounts(true)
+    await setSettings({ selectedInstance: i.id })
+    await attempt(() => api.launch.start(i.id))
+  }
   return (
     <>
       <ul className="grid grid-cols-2 gap-3">
         {instances.map((i) => (
           <li key={i.id} className="flex flex-col rounded-[16px] border border-line bg-card p-4">
             <div className="flex items-start gap-3">
-              <div className="grid size-11 shrink-0 place-items-center rounded-[12px] border border-line bg-hover text-muted"><Boxes size={18} /></div>
+              <PackTile icon={i.icon} />
               <div className="min-w-0 flex-1">
                 <h3 className="truncate text-[14px] font-semibold">{i.name}</h3>
                 <p className="text-[12px] text-muted">{i.loader === 'vanilla' ? `Minecraft ${i.minecraft}` : `${LOADER_NAME[i.loader]} ${i.loaderVersion ?? ''}, Minecraft ${i.minecraft}`}</p>
@@ -99,7 +139,7 @@ function MyPacks({ onCreate }: { onCreate: () => void }) {
               {[i.memory ? `${(i.memory / 1024).toFixed(1)} ${t('settings.gb')} RAM` : t('packs.globalRam'), i.javaPath ? t('home.javaCustom') : t('packs.autoJava')].join(', ')}
             </p>
             <div className="mt-4 flex items-center gap-1">
-              <Button size="sm" variant="primary" onClick={async () => { await setSettings({ selectedInstance: i.id }); go('home') }}><Play size={12} /> {t('packs.open')}</Button>
+              <Button size="sm" variant="primary" disabled={gameBusy} onClick={() => play(i)}><Play size={12} /> {launch.instanceId === i.id && gameBusy ? t(`phase.${launch.phase}`) : t('packs.open')}</Button>
               <span className="flex-1" />
               {i.loader !== 'vanilla' && <>
                 <IconButton label={t('ai.addToPack')} onClick={() => { ai.setBaseId(i.id); ai.openBuilder() }}><Sparkles size={15} /></IconButton>
@@ -107,6 +147,7 @@ function MyPacks({ onCreate }: { onCreate: () => void }) {
               </>}
               <IconButton label={t('instance.edit')} onClick={() => setEdit(i)}><Pencil size={15} /></IconButton>
               <IconButton label={t('common.openFolder')} onClick={() => attempt(() => api.instances.open(i.id))}><FolderOpen size={15} /></IconButton>
+              <IconButton label={t('share.button')} onClick={() => setSharing(i)}><Share2 size={15} /></IconButton>
               <IconButton label={t('packs.export')} onClick={async () => { if (await attempt(() => api.instances.exportPack(i.id))) toast(t('packs.exported')) }}><FileDown size={15} /></IconButton>
               <IconButton label={t('common.remove')} onClick={() => setRemoving(i)}><Trash2 size={15} /></IconButton>
             </div>
@@ -114,6 +155,7 @@ function MyPacks({ onCreate }: { onCreate: () => void }) {
         ))}
       </ul>
       <InstanceDialog open={!!edit} edit={edit} onClose={() => setEdit(undefined)} />
+      <ShareDialog inst={sharing} onClose={() => setSharing(undefined)} />
       <Modal open={!!mods} onClose={() => setMods(undefined)} title={mods ? t('packs.modsOf', { name: mods.name }) : ''} width={720}>
         {mods && <div className="max-h-[60vh]"><InstalledMods inst={mods} /></div>}
       </Modal>
@@ -129,9 +171,55 @@ function MyPacks({ onCreate }: { onCreate: () => void }) {
   )
 }
 
+/** "Share": the code to copy and the .applepack file; both describe the same pack. */
+function ShareDialog({ inst, onClose }: { inst?: Instance; onClose: () => void }) {
+  const { t, attempt, toast } = useApp()
+  const [data, setData] = useState<ShareExport>()
+  const id = inst?.id
+  useEffect(() => {
+    setData(undefined)
+    if (!id) return
+    let alive = true
+    void attempt(() => api.share.code(id)).then((d) => alive && (d ? setData(d) : onClose()))
+    return () => { alive = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id])
+  const copy = async () => {
+    if (data && (await attempt(async () => api.share.copy(data.code)))) toast(t('share.copied'))
+  }
+  const save = async () => {
+    if (id && (await attempt(() => api.share.saveFile(id)))) toast(t('share.fileSaved'))
+  }
+  return (
+    <Modal
+      open={!!inst}
+      onClose={onClose}
+      title={t('share.title', { name: inst?.name ?? '' })}
+      width={520}
+      footer={<><Button onClick={save} disabled={!data}><FileDown size={14} /> {t('share.saveFile')}</Button><Button variant="primary" onClick={copy} disabled={!data}><Copy size={14} /> {t('share.copy')}</Button></>}
+    >
+      <p className="text-[13px] text-muted">{t('share.text')}</p>
+      <textarea
+        readOnly
+        rows={4}
+        value={data?.code ?? t('share.preparing')}
+        onFocus={(e) => e.currentTarget.select()}
+        spellCheck={false}
+        aria-label={t('share.copy')}
+        className="mt-3 w-full resize-none rounded-[10px] border border-line bg-card p-2.5 font-mono text-[11px] break-all text-fg outline-none focus:border-accent/60"
+      />
+      {data && <p className="mt-2 text-[12px] text-muted">{data.mods ? t('share.mods', { n: data.mods }) : t('share.noMods')}</p>}
+      {!!data?.skipped.length && <p className="mt-1 text-[12px] text-muted">{t('share.left', { n: data.skipped.length, names: data.skipped.slice(0, 4).join(', ') })}</p>}
+      <p className="mt-2 text-[12px] text-muted">{t('share.note')}</p>
+    </Modal>
+  )
+}
+
 function BrowsePacks({ onInstalled }: { onInstalled: () => void }) {
   const { t, attempt, jobs, reloadInstances, setSettings, toast } = useApp()
-  const { q, setQ, hits, total, error, more } = useModrinth('modpack', undefined, false)
+  const [detailsOf, setDetailsOf] = useState<DetailsTarget>()
+  const f = useCatalogFilters('modpack', 'modrinth')
+  const { q, setQ, hits, total, error, more } = useModrinth('modpack', undefined, false, 'modrinth', true, f.filters)
   const install = async (id: string) => {
     const inst = await attempt(() => api.instances.installPack(id))
     if (!inst) return
@@ -143,6 +231,7 @@ function BrowsePacks({ onInstalled }: { onInstalled: () => void }) {
   return (
     <>
       <SearchField value={q} onChange={setQ} placeholder={t('packs.search')} className="mb-3" />
+      <CatalogFilters f={f} />
       {error && <p role="alert" className="mb-3 text-[13px]">{t('mods.searchError', { error })}</p>}
       {!hits ? (
         <div className="grid grid-cols-2 gap-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[104px] rounded-[14px]" />)}</div>
@@ -155,7 +244,15 @@ function BrowsePacks({ onInstalled }: { onInstalled: () => void }) {
               const job = jobs[`pack:${h.project_id}`]
               const running = job && !job.done
               return (
-                <li key={h.project_id} className="flex gap-3 rounded-[14px] border border-line bg-card p-3">
+                <li
+                  key={h.project_id}
+                  tabIndex={0}
+                  role="button"
+                  aria-label={t('details.open', { name: h.title })}
+                  onClick={() => setDetailsOf({ source: 'modrinth', projectId: h.project_id, type: 'modpack', title: h.title, iconUrl: h.icon_url })}
+                  onKeyDown={(e) => e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setDetailsOf({ source: 'modrinth', projectId: h.project_id, type: 'modpack', title: h.title, iconUrl: h.icon_url }))}
+                  className="flex cursor-pointer gap-3 rounded-[14px] border border-line bg-card p-3 transition-colors hover:bg-hover"
+                >
                   <ModIcon url={h.icon_url} size={48} />
                   <div className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate text-[13px] font-medium">{h.title}</span>
@@ -164,9 +261,11 @@ function BrowsePacks({ onInstalled }: { onInstalled: () => void }) {
                       <span className="inline-flex items-center gap-1"><Download size={12} aria-hidden />{compact(h.downloads)}</span>
                       <span className="truncate">{h.versions.at(-1)}</span>
                       <span className="flex-1" />
-                      <Button size="sm" disabled={running} onClick={() => install(h.project_id)}>
-                        {running ? `${Math.round((job.progress ?? 0) * 100)}%` : t('versions.install')}
-                      </Button>
+                      <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                        <Button size="sm" disabled={running} onClick={() => install(h.project_id)}>
+                          {running ? `${Math.round((job.progress ?? 0) * 100)}%` : t('versions.install')}
+                        </Button>
+                      </span>
                     </div>
                   </div>
                 </li>
@@ -176,6 +275,11 @@ function BrowsePacks({ onInstalled }: { onInstalled: () => void }) {
           {hits.length < total && <div className="mt-4 flex justify-center"><Button onClick={more}>{t('mods.more')}</Button></div>}
         </>
       )}
+      <ModDetailsDialog
+        target={detailsOf}
+        onClose={() => setDetailsOf(undefined)}
+        action={detailsOf && <Button variant="primary" disabled={!!jobs[`pack:${detailsOf.projectId}`] && !jobs[`pack:${detailsOf.projectId}`].done} onClick={() => install(detailsOf.projectId)}>{t('versions.install')}</Button>}
+      />
     </>
   )
 }

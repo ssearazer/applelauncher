@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { Blocks, Boxes, Home, Layers, LogIn, Plus, Settings, Shirt, Trash2, UserRound } from 'lucide-react'
+import { Blocks, Boxes, Copy, ExternalLink, Home, Layers, LogIn, Plus, Server, Settings, Shirt, Trash2, UserRound, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { api, formatBytes, useApp, type Page } from '../state'
 import { Button, IconButton, Input, Modal, Progress, cx } from '../ui'
@@ -12,31 +12,31 @@ export function AppIcon({ size = 22 }: { size?: number }) {
 
 const NAV: { id: Page; icon: typeof Home }[] = [
   { id: 'home', icon: Home },
-  { id: 'versions', icon: Layers },
-  { id: 'mods', icon: Blocks },
-  { id: 'packs', icon: Boxes },
+  { id: 'packs', icon: Layers },
+  { id: 'servers', icon: Server },
+  { id: 'mods', icon: Boxes },
+  { id: 'versions', icon: Blocks },
   { id: 'skins', icon: Shirt },
   { id: 'settings', icon: Settings }
 ]
-
 export function Sidebar() {
   const { page, go, t, account, dialogs } = useApp()
   return (
     <aside className="flex w-[228px] shrink-0 flex-col border-r border-line bg-surface">
-      <div className="drag flex h-[52px] items-center gap-2.5 px-5">
-        <AppIcon />
-        <span className="text-[14px] font-semibold tracking-[-0.01em]">AppleLauncher</span>
+      <div className="drag flex h-[60px] items-center gap-3 px-5">
+        <AppIcon size={26} />
+        <span className="text-[15px] font-semibold tracking-[-0.01em]">AppleLauncher</span>
       </div>
-      <nav aria-label={t('nav')} className="flex flex-1 flex-col gap-0.5 px-3 pt-2">
+      <nav aria-label={t('nav')} className="flex flex-1 flex-col gap-1 px-3 pt-3">
         {NAV.map(({ id, icon: Icon }) => (
           <button
             key={id}
             onClick={() => go(id)}
             aria-current={page === id ? 'page' : undefined}
-            className={cx('relative flex h-9 items-center gap-3 rounded-[10px] px-3 text-[13px] transition-colors duration-150', page === id ? 'text-fg' : 'text-muted hover:bg-hover hover:text-fg')}
+            className={cx('relative flex h-11 items-center gap-3.5 rounded-[12px] px-4 text-[14px] transition-colors duration-150', page === id ? 'text-fg' : 'text-muted hover:bg-hover hover:text-fg')}
           >
-            {page === id && <motion.span layoutId="nav" transition={{ type: 'spring', stiffness: 550, damping: 45 }} className="absolute inset-0 rounded-[10px] bg-press" />}
-            <Icon size={16} strokeWidth={1.75} className="relative" aria-hidden />
+            {page === id && <motion.span layoutId="nav" transition={{ type: 'spring', stiffness: 550, damping: 45 }} className="absolute inset-0 rounded-[12px] bg-press" />}
+            <Icon size={18} strokeWidth={1.6} className="relative" aria-hidden />
             <span className="relative">{t(`nav.${id}`)}</span>
           </button>
         ))}
@@ -44,7 +44,7 @@ export function Sidebar() {
       <button onClick={() => dialogs.setAccounts(true)} className="m-3 flex items-center gap-3 rounded-[14px] p-2.5 text-left transition-colors hover:bg-hover" aria-label={t('accounts.manage')}>
         {account ? <Avatar accountId={account.id} skinUrl={account.skinUrl} name={account.name} size={34} /> : <div className="grid size-[34px] place-items-center rounded-[8px] border border-line text-muted"><UserRound size={16} /></div>}
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[13px] font-medium">{account?.name ?? t('accounts.none')}</div>
+          <div className="truncate text-[14px] font-semibold">{account?.name ?? t('accounts.none')}</div>
           <div className="truncate text-[12px] text-muted">{account ? t(account.offline ? 'accounts.offline' : account.valid ? 'accounts.licensed' : 'accounts.expired') : t('accounts.signInHint')}</div>
         </div>
       </button>
@@ -172,7 +172,7 @@ export function AccountsDialog() {
     <Modal open={dialogs.accounts} onClose={() => dialogs.setAccounts(false)} title={t('accounts.title')}>
       <div className="flex flex-col gap-1.5">
         {accounts.map((a) => (
-          <div key={a.id} className={cx('flex items-center gap-3 rounded-[14px] border p-2.5 transition-colors', a.id === account?.id ? 'border-fg/30 bg-hover' : 'border-line')}>
+          <div key={a.id} className={cx('flex items-center gap-3 rounded-[14px] border p-2.5 transition-colors', a.id === account?.id ? 'border-accent/50 bg-hover' : 'border-line')}>
             <button className="flex flex-1 items-center gap-3 text-left" onClick={() => setSettings({ selectedAccount: a.id })} aria-pressed={a.id === account?.id}>
               <Avatar accountId={a.id} skinUrl={a.skinUrl} name={a.name} size={36} />
               <div>
@@ -190,6 +190,16 @@ export function AccountsDialog() {
       <Button variant="primary" className="mt-4 w-full" onClick={login} disabled={waiting}>
         {waiting ? t('accounts.waiting') : <><LogIn size={14} /> {accounts.length ? t('accounts.add') : t('accounts.signIn')}</>}
       </Button>
+      {waiting && (
+        <div className="mt-2">
+          <div className="flex gap-2">
+            <Button className="flex-1" onClick={async () => { if (await attempt(() => api.accounts.copyLoginLink())) toast(t('accounts.linkCopied')) }}><Copy size={14} /> {t('accounts.copyLink')}</Button>
+            <Button className="flex-1" onClick={() => attempt(() => api.accounts.openLoginLink())}><ExternalLink size={14} /> {t('accounts.openLink')}</Button>
+            <Button className="flex-1" onClick={() => attempt(() => api.accounts.cancelLogin())}><X size={14} /> {t('common.cancel')}</Button>
+          </div>
+          <p className="mt-2 text-[12px] text-muted">{t('accounts.linkHint')}</p>
+        </div>
+      )}
       <p className="mt-3 text-[12px] text-muted">{t('accounts.privacy')}</p>
       <div className="mt-5 border-t border-line pt-4">
         <div className="text-[13px] font-medium">{t('accounts.offlineTitle')}</div>

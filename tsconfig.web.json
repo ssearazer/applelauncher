@@ -3,5 +3,6 @@
     "target": "ES2023", "module": "ESNext", "moduleResolution": "Bundler", "strict": true, "jsx": "react-jsx",
     "lib": ["ES2023", "DOM", "DOM.Iterable"], "skipLibCheck": true, "noEmit": true, "types": []
   },
-  "include": ["src/renderer/src/**/*", "src/shared/**/*", "src/preload/index.ts"]
+  "include": ["src/renderer/src/**/*", "src/shared/**/*", "src/preload/index.ts"],
+  "exclude": ["src/shared/pack-share.ts"]
 }

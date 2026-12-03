@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react'
 import type { AiFixResult, Instance } from '../../../shared/types'
 import { api, useApp } from '../state'
 import { Button, Progress } from '../ui'
-import { AiKeyHint } from './AiKeyHint'
 
 /**
  * Appears under the Play row after the game crashed. One click: the assistant reads the game log and the crash report,
@@ -53,7 +52,6 @@ export function CrashFix({ inst, crashed }: { inst: Instance; crashed: boolean }
           <div className="min-w-0 flex-1">
             <p className="text-[13px] font-medium">{t('fix.title')}</p>
             <p className="text-[12px] text-muted">{error ?? t('fix.hint')}</p>
-            <AiKeyHint error={error} />
           </div>
           <Button variant="primary" onClick={() => void run()}><Wrench size={14} /> {t('fix.button')}</Button>
         </div>

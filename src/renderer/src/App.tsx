@@ -1,22 +1,29 @@
 import { AnimatePresence, motion } from 'framer-motion'
+import { useLayoutEffect } from 'react'
 import { AiDock } from './components/AiDock'
 import { Intro } from './components/Intro'
+import { JoinServerDialog } from './components/JoinServerDialog'
+import { Seasons } from './components/Seasons'
+import { ChangelogDialog, UpdateDialog } from './components/UpdateDialogs'
 import { AccountsDialog, LogDialog, Sidebar, TitleBar, Toasts } from './components/Shell'
 import { Home } from './pages/Home'
 import { Mods } from './pages/Mods'
 import { Packs } from './pages/Packs'
+import { Servers } from './pages/Servers'
 import { Settings } from './pages/Settings'
 import { Skins } from './pages/Skins'
 import { Versions } from './pages/Versions'
 import { useApp } from './state'
+import { applyThemeVars } from './theme'
 
-const PAGES = { home: Home, versions: Versions, mods: Mods, packs: Packs, skins: Skins, settings: Settings }
+const PAGES = { home: Home, versions: Versions, mods: Mods, packs: Packs, servers: Servers, skins: Skins, settings: Settings }
 
 export function App() {
   const { page, settings } = useApp()
   const Page = PAGES[page]
+  useLayoutEffect(() => applyThemeVars(settings.theme, settings.transparency), [settings.theme, settings.transparency])
   return (
-    <div className="flex h-screen bg-bg text-fg">
+    <div className="app-shell flex h-screen bg-bg text-fg" style={{ backgroundImage: 'var(--bg-image)' }}>
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
         <TitleBar />
@@ -30,7 +37,11 @@ export function App() {
       </div>
       <AccountsDialog />
       <LogDialog />
+      <JoinServerDialog />
       <AiDock />
+      <UpdateDialog />
+      <ChangelogDialog />
+      <Seasons />
       <Toasts />
       {settings.animations && <Intro sound />}
     </div>

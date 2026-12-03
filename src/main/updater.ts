@@ -1,43 +1,58 @@
 import { app } from 'electron'
-import electronUpdater from 'electron-updater'
 import { spawn } from 'node:child_process'
 import { mkdir } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { isNewer } from '../shared/pure'
-import type { UpdateInfo } from '../shared/types'
+import { isNewer, sha256FromDigest, versionFromTag } from '../shared/pure'
+import type { ChangelogEntry, UpdateInfo } from '../shared/types'
 import { HttpError, download, getJson } from './net'
 
-const { autoUpdater } = electronUpdater
 const REPO = 'ssearazer/applelauncher'
 
-// electron-updater emits 'error' besides rejecting; without a listener Node treats that emit as an uncaught exception
-autoUpdater.on('error', () => undefined)
+// The release carries only AppleLauncher-Installer-<version>.exe (see `npm run installer`), so updates are taken from the
+// release assets through the GitHub API. latest.yml / electron-updater are not used: latest.yml points to AppleLauncher-Setup-*.exe,
+// which is not published.
 
 interface GhAsset { name: string; browser_download_url: string; size: number; digest?: string }
-interface GhRelease { tag_name: string; html_url: string; assets: GhAsset[] }
+interface GhRelease { tag_name: string; name?: string; body?: string | null; published_at?: string | null; html_url: string; draft?: boolean; prerelease?: boolean; assets: GhAsset[] }
 
-/** Set when the release has no latest.yml and the new version was found through the GitHub API instead. */
+/** Set by check(): the release found through the GitHub API. */
 let fallback: { version: string; asset: GhAsset } | undefined
-
-/** electron-updater reads latest.yml from the release. A release published without it ends in a 404. */
-const feedMissing = (e: unknown) => /latest\.yml|\b404\b|No published versions/i.test(e instanceof Error ? e.message : String(e))
 
 /** First line of an error, without the dump of HTTP headers electron-updater appends. */
 const brief = (e: unknown) => (e instanceof Error ? e.message : String(e)).split(/\s+Headers:|\n/)[0].slice(0, 200)
 
+// AppleLauncher-Installer-1.3.0.exe is what gets published; the plain AppleLauncher-Setup-*.exe is accepted too (both run with /S)
+const INSTALLER = /^AppleLauncher[-.\s](Installer|Setup)[-.\s].*\.exe$/i
+const findInstaller = (assets: GhAsset[]) => assets.find((a) => /Installer/i.test(a.name) && INSTALLER.test(a.name)) ?? assets.find((a) => INSTALLER.test(a.name))
+
+/** Version of a release: from the tag, or from the title / installer name when the tag has no number. */
+const releaseVersion = (r: GhRelease) =>
+  versionFromTag(r.tag_name) || versionFromTag(r.name ?? '') || versionFromTag(findInstaller(r.assets)?.name ?? '')
+
 async function checkGithub(): Promise<UpdateInfo> {
-  let rel: GhRelease
+  let list: GhRelease[]
   try {
-    rel = await getJson<GhRelease>(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } })
+    list = await getJson<GhRelease[]>(`https://api.github.com/repos/${REPO}/releases?per_page=15`, { headers: { Accept: 'application/vnd.github+json' } })
   } catch (e) {
     if (e instanceof HttpError && e.status === 404) return { status: 'latest' } // nothing published yet
     throw e
   }
-  const version = rel.tag_name.replace(/^v/i, '')
-  if (!isNewer(version, app.getVersion())) return { status: 'latest' }
-  const asset = rel.assets.find((a) => /^AppleLauncher-Setup-.+\.exe$/i.test(a.name))
+  // The newest published release by version number, whatever its tag is called
+  let best: { rel: GhRelease; version: string } | undefined
+  for (const rel of list) {
+    if (rel.draft || rel.prerelease) continue
+    const version = releaseVersion(rel)
+    if (version && (!best || isNewer(version, best.version))) best = { rel, version }
+  }
+  if (!best || !isNewer(best.version, app.getVersion())) return { status: 'latest' }
+  const { rel, version } = best
+  const asset = findInstaller(rel.assets)
   if (!asset || !asset.browser_download_url.startsWith(`https://github.com/${REPO}/releases/download/`)) {
-    throw new Error(`В релизе ${rel.tag_name} нет установщика AppleLauncher-Setup-${version}.exe`)
+    throw new Error(`В релизе ${rel.tag_name} нет установщика AppleLauncher-Installer-${version}.exe`)
+  }
+  // the installer is run without a window, so an unverified file is never accepted: GitHub publishes a sha256 digest for every asset
+  if (!sha256FromDigest(asset.digest)) {
+    throw new Error(`В релизе ${rel.tag_name} у установщика нет контрольной суммы sha256: обновление отменено ради безопасности`)
   }
   fallback = { version, asset }
   return { status: 'available', version, via: 'github' }
@@ -47,36 +62,67 @@ export async function check(): Promise<UpdateInfo> {
   if (!app.isPackaged) return { status: 'dev' }
   fallback = undefined
   try {
-    const r = await autoUpdater.checkForUpdates()
-    const version = r?.updateInfo.version
-    return version && isNewer(version, app.getVersion()) ? { status: 'available', version, via: 'feed' } : { status: 'latest' }
-  } catch (e) {
-    if (!feedMissing(e)) throw new Error(`Не удалось проверить обновления: ${brief(e)}`)
-  }
-  // The release exists but was published without latest.yml: look at its files through the GitHub API instead
-  try {
     return await checkGithub()
   } catch (e) {
-    throw new Error(e instanceof Error && e.message.startsWith('В релизе') ? e.message : `Не удалось проверить обновления: ${brief(e)}`)
+    if (e instanceof Error && e.message.startsWith('В релизе')) throw e
+    throw new Error(`Не удалось проверить обновления: ${brief(e)}`)
   }
 }
 
-/** Downloads the installer of the release found by check() (only when latest.yml was missing) and starts it. */
+/** Downloads the installer of the release found by check() and runs it silently. */
 export async function installFromGithub(onProgress: (p: number, detail?: string) => void): Promise<void> {
   if (!fallback) throw new Error('Сначала проверьте обновления')
   const { asset, version } = fallback
   const dir = join(app.getPath('temp'), 'applelauncher-update')
   await mkdir(dir, { recursive: true })
   const dest = join(dir, basename(asset.name))
-  const sha256 = asset.digest?.startsWith('sha256:') ? asset.digest.slice('sha256:'.length) : undefined
+  const sha256 = sha256FromDigest(asset.digest)
+  if (!sha256) throw new Error('У установщика нет контрольной суммы sha256: обновление отменено ради безопасности')
   let got = 0
   onProgress(0, `Загрузка версии ${version}`)
-  await download(asset.browser_download_url, dest, sha256 ? { sha256 } : {}, (n) => {
+  await download(asset.browser_download_url, dest, { sha256 }, (n) => {
     got += n
     onProgress(Math.min(0.99, got / Math.max(asset.size, 1)), `Загрузка версии ${version}`)
   })
-  spawn(dest, [], { detached: true, stdio: 'ignore' }).unref()
+  // no wizard (/S), keep the install folder, start the launcher again when done; AppleLauncher-Installer-*.exe understands these switches too
+  spawn(dest, ['/S', '--updated', '--force-run'], { detached: true, stdio: 'ignore' }).unref()
   app.quit()
+}
+
+/** Downloads the update found by check() and installs it. Called only after the player agreed. */
+export async function installUpdate(onProgress: (p: number, detail?: string) => void): Promise<void> {
+  return installFromGithub(onProgress)
+}
+
+/** Release notes of the versions after `after` up to and including `upTo`, newest first. Empty `after` means only `upTo` itself. */
+export async function releaseNotes(after: string, upTo: string): Promise<ChangelogEntry[]> {
+  const list = await getJson<GhRelease[]>(`https://api.github.com/repos/${REPO}/releases?per_page=50`, { headers: { Accept: 'application/vnd.github+json' } })
+  const out: (ChangelogEntry & { rel: GhRelease })[] = []
+  for (const rel of list) {
+    if (rel.draft || rel.prerelease) continue
+    const version = releaseVersion(rel)
+    if (!version || isNewer(version, upTo)) continue
+    if (after ? !isNewer(version, after) : isNewer(upTo, version)) continue
+    out.push({ version, title: rel.name?.trim() || rel.tag_name, date: rel.published_at ?? '', body: (rel.body ?? '').replace(/\r\n/g, '\n').slice(0, 8000), rel })
+  }
+  out.sort((a, b) => (isNewer(a.version, b.version) ? -1 : isNewer(b.version, a.version) ? 1 : 0))
+  return out.map(({ rel: _rel, ...e }) => e)
+}
+
+let newsCache: { at: number; list: ChangelogEntry[] } | undefined
+/** The latest published releases (the launcher's news on the home page). Cached for ten minutes so GitHub's anonymous rate limit is never an issue. */
+export async function latestReleases(limit: number): Promise<ChangelogEntry[]> {
+  if (newsCache && Date.now() - newsCache.at < 600_000) return newsCache.list.slice(0, limit)
+  const list = await getJson<GhRelease[]>(`https://api.github.com/repos/${REPO}/releases?per_page=10`, { headers: { Accept: 'application/vnd.github+json' } })
+  const out: ChangelogEntry[] = []
+  for (const rel of list) {
+    if (rel.draft || rel.prerelease) continue
+    const version = releaseVersion(rel)
+    if (!version) continue
+    out.push({ version, title: rel.name?.trim() || rel.tag_name, date: rel.published_at ?? '', body: (rel.body ?? '').replace(/\r\n/g, '\n').slice(0, 3000) })
+  }
+  newsCache = { at: Date.now(), list: out }
+  return out.slice(0, limit)
 }
 
 /** Silent check at startup; calls back only when there is something new. */

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { cleanText, extractJson, completionText, interleaveHits } from '../src/shared/pure.ts'
+import { cleanText, extractJson, geminiText, interleaveHits } from '../src/shared/pure.ts'
 import { AI_CATEGORIES } from '../src/renderer/src/ai-categories.ts'
 import { makeT } from '../src/renderer/src/i18n.ts'
 
@@ -41,16 +41,18 @@ test('cleanText strips control characters and angle brackets, collapses spaces a
   assert.ok(long.endsWith('…'))
 })
 
-test('completionText reads a string answer and joins list-style content parts', () => {
-  assert.equal(completionText({ choices: [{ message: { content: '{"action":"final"}' } }] }), '{"action":"final"}')
-  assert.equal(completionText({ choices: [{ message: { content: [{ type: 'text', text: '{"a":' }, { type: 'text', text: '1}' }] } }] }), '{"a":1}')
+test('geminiText joins the text parts of the first candidate and skips thought parts', () => {
+  assert.equal(geminiText({ candidates: [{ content: { parts: [{ text: '{"action":"final"}' }] } }] }), '{"action":"final"}')
+  assert.equal(geminiText({ candidates: [{ content: { parts: [{ text: '{"a":' }, { text: '1}' }] } }] }), '{"a":1}')
+  assert.equal(geminiText({ candidates: [{ content: { parts: [{ text: 'thinking…', thought: true }, { text: '{"a":1}' }] } }] }), '{"a":1}')
 })
 
-test('completionText returns an empty string when there is no usable answer', () => {
-  assert.equal(completionText({}), '')
-  assert.equal(completionText({ choices: [] }), '')
-  assert.equal(completionText({ choices: [{ message: { content: null } }] }), '')
-  assert.equal(completionText(null), '')
+test('geminiText returns an empty string when there is no usable answer', () => {
+  assert.equal(geminiText({}), '')
+  assert.equal(geminiText({ candidates: [] }), '')
+  assert.equal(geminiText({ candidates: [{ finishReason: 'SAFETY' }] }), '')
+  assert.equal(geminiText({ candidates: [{ content: { parts: [{}] } }] }), '')
+  assert.equal(geminiText(null), '')
 })
 
 test('interleaveHits takes results from every query in turn and drops duplicates', () => {

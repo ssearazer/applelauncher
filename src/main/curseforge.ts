@@ -1,48 +1,21 @@
-import { safeStorage } from 'electron'
-import type { CurseForgeStatus, Instance, ModrinthHit, ModVersion } from '../shared/types'
+import type { CatalogCategory, Instance, ModDetails, ModrinthHit, ModVersion, SearchFilters } from '../shared/types'
 import { HttpError, getJson, type Hashes } from './net'
-import { readStore, writeJson } from './store'
+import { CURSEFORGE_API_KEY } from './curseforge-config'
 
 /** CurseForge's public API (https://docs.curseforge.com). It needs a free key from console.curseforge.com. */
 const API = 'https://api.curseforge.com/v1'
 const MINECRAFT = 432
 const CLASS_MODS = 6
 
-/* ---------- API key: encrypted with the OS (DPAPI on Windows), never sent to the renderer ---------- */
-
-interface Stored { key?: string }
-const readKey = (): string | undefined => {
-  const k = readStore<Stored>('curseforge.json', {}).key
-  if (!k) return undefined
-  try {
-    return safeStorage.decryptString(Buffer.from(k, 'base64'))
-  } catch {
-    return undefined // stored under another Windows user or corrupted: treat as no key
-  }
-}
-const envKey = () => process.env.CURSEFORGE_API_KEY?.trim() || undefined
-
-export function status(): CurseForgeStatus {
-  const source = readKey() ? 'stored' : envKey() ? 'env' : 'none'
-  return { hasKey: source !== 'none', source }
-}
-export function setKey(key: string): CurseForgeStatus {
-  if (!safeStorage.isEncryptionAvailable()) throw new Error('Шифрование ОС недоступно — ключ не может быть сохранён безопасно')
-  writeJson('curseforge.json', { key: safeStorage.encryptString(key.trim()).toString('base64') } satisfies Stored)
-  return status()
-}
-export function clearKey(): CurseForgeStatus {
-  writeJson('curseforge.json', {})
-  return status()
-}
+/* ---------- API key: built in, see curseforge-config.ts ---------- */
 
 async function api<T>(path: string): Promise<T> {
-  const key = readKey() ?? envKey()
-  if (!key) throw new Error('Для CurseForge нужен API-ключ: Настройки → Дополнительно → CurseForge (или вкладка «CurseForge» в каталоге модов)')
+  const key = CURSEFORGE_API_KEY
+  if (!key) throw new Error('Каталог CurseForge не настроен в этой сборке лаунчера')
   try {
     return await getJson<T>(`${API}${path}`, { headers: { 'x-api-key': key, Accept: 'application/json' } })
   } catch (e) {
-    if (e instanceof HttpError && (e.status === 401 || e.status === 403)) throw new Error('CurseForge отклонил API-ключ. Проверьте ключ на console.curseforge.com')
+    if (e instanceof HttpError && (e.status === 401 || e.status === 403)) throw new Error(`CurseForge отклонил встроенный API-ключ (HTTP ${e.status}). Ключ неверный, не активирован или отозван: проверьте его на console.curseforge.com`)
     throw e
   }
 }
@@ -89,8 +62,24 @@ const channel = (t: number): ModVersion['channel'] => (t === 1 ? 'release' : t =
 
 /* ---------- search ---------- */
 
-export async function search(query: string, inst: Instance | undefined, offset: number, compatibleOnly: boolean): Promise<{ hits: ModrinthHit[]; total: number }> {
-  const q = new URLSearchParams({ gameId: String(MINECRAFT), classId: String(CLASS_MODS), pageSize: '24', index: String(offset), sortField: query ? '1' : '2', sortOrder: 'desc' })
+/** ModsSearchSortField: 1 Featured, 2 Popularity, 3 LastUpdated, 6 TotalDownloads, 11 ReleasedDate. */
+const SORT_FIELD = { downloads: '6', updated: '3', newest: '11' } as const
+
+let categoryCache: Promise<CatalogCategory[]> | undefined
+export function categories(): Promise<CatalogCategory[]> {
+  categoryCache ??= api<{ data: { id: number; name: string; classId?: number; isClass?: boolean }[] }>(`/categories?gameId=${MINECRAFT}&classId=${CLASS_MODS}`)
+    .then((r) => r.data.filter((c) => !c.isClass).map((c) => ({ id: String(c.id), label: c.name })).sort((a, b) => a.label.localeCompare(b.label)))
+    .catch((e) => {
+      categoryCache = undefined // retry next time instead of caching a failure
+      throw e
+    })
+  return categoryCache
+}
+
+export async function search(query: string, inst: Instance | undefined, offset: number, compatibleOnly: boolean, filters: SearchFilters = {}): Promise<{ hits: ModrinthHit[]; total: number }> {
+  const sortField = filters.sort && filters.sort !== 'relevance' ? SORT_FIELD[filters.sort] : query ? '1' : '2'
+  const q = new URLSearchParams({ gameId: String(MINECRAFT), classId: String(CLASS_MODS), pageSize: '24', index: String(offset), sortField, sortOrder: 'desc' })
+  if (filters.category && /^\d{1,10}$/.test(filters.category)) q.set('categoryId', filters.category)
   if (query) q.set('searchFilter', query)
   const filtered = !!inst && compatibleOnly && inst.loader !== 'vanilla'
   if (inst && filtered) {
@@ -196,5 +185,73 @@ export async function resolve(inst: Instance, modId: string, fileId?: string): P
       description: mod?.summary,
       iconUrl: mod?.logo?.thumbnailUrl ?? mod?.logo?.url ?? null
     }
+  }
+}
+
+/* ---------- details window ---------- */
+
+const entities: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }
+
+/** CurseForge descriptions are HTML: turn them into the same plain markdown the details window renders for Modrinth. */
+function htmlToMarkdown(html: string): string {
+  return html
+    .replace(/<(script|style|iframe)[\s\S]*?<\/\1>/gi, '')
+    .replace(/<h[1-6][^>]*>/gi, '\n\n## ')
+    .replace(/<li[^>]*>/gi, '\n- ')
+    .replace(/<(br|\/p|\/div|\/h[1-6]|\/ul|\/ol|\/tr)[^>]*>/gi, '\n')
+    .replace(/<(strong|b)>([\s\S]*?)<\/\1>/gi, '**$2**')
+    .replace(/<a\s[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi, (_m, href, text) => {
+      const t = String(text).replace(/<[^>]+>/g, '').trim()
+      return t ? `[${t}](${href})` : ''
+    })
+    .replace(/<[^>]+>/g, '')
+    .replace(/&(#\d+|#x[0-9a-f]+|[a-z]+);/gi, (m, e: string) => {
+      if (e[0] === '#') {
+        const n = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)
+        return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : ''
+      }
+      return entities[e.toLowerCase()] ?? m
+    })
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+    .slice(0, 20000)
+}
+
+const LOADER_NAME_BY_ID: Record<number, string> = { 1: 'forge', 4: 'fabric', 5: 'quilt', 6: 'neoforge' }
+const https = (u: unknown): string | undefined => (typeof u === 'string' && /^https:\/\//i.test(u) && u.length < 500 ? u : undefined)
+
+export async function details(modId: string): Promise<ModDetails> {
+  if (!/^\d{1,10}$/.test(modId)) throw new Error('Некорректный идентификатор мода')
+  const [m, d] = await Promise.all([
+    api<{ data: CfMod & { dateModified?: string; thumbsUpCount?: number; screenshots?: { url: string; title?: string }[]; links?: { websiteUrl?: string; wikiUrl?: string; issuesUrl?: string; sourceUrl?: string } } }>(`/mods/${modId}`),
+    api<{ data: string }>(`/mods/${modId}/description`).catch(() => ({ data: '' }))
+  ])
+  const x = m.data
+  const idx = x.latestFilesIndexes ?? []
+  const links: ModDetails['links'] = []
+  const add = (kind: ModDetails['links'][number]['kind'], u: unknown) => {
+    const url = https(u)
+    if (url) links.push({ kind, url })
+  }
+  add('website', x.links?.websiteUrl); add('source', x.links?.sourceUrl); add('issues', x.links?.issuesUrl); add('wiki', x.links?.wikiUrl)
+  const versions = [...new Set(idx.map((i) => i.gameVersion))].sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))
+  return {
+    source: 'curseforge',
+    id: String(x.id),
+    title: x.name,
+    summary: x.summary,
+    body: htmlToMarkdown(d.data ?? ''),
+    iconUrl: x.logo?.thumbnailUrl ?? x.logo?.url ?? null,
+    authors: x.authors?.map((a) => a.name) ?? [],
+    downloads: x.downloadCount,
+    followers: x.thumbsUpCount,
+    categories: x.categories?.map((c) => c.name) ?? [],
+    loaders: [...new Set(idx.flatMap((i) => (i.modLoader && LOADER_NAME_BY_ID[i.modLoader] ? [LOADER_NAME_BY_ID[i.modLoader]] : [])))],
+    gameVersions: versions,
+    updated: x.dateModified,
+    links,
+    gallery: (x.screenshots ?? []).filter((g) => https(g.url)).slice(0, 10).map((g) => ({ url: g.url, title: g.title })),
+    pageUrl: https(x.links?.websiteUrl)
   }
 }

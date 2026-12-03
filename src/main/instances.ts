@@ -1,17 +1,18 @@
 import { randomUUID } from 'node:crypto'
 import { createWriteStream, existsSync } from 'node:fs'
-import { cp, mkdir, readFile, readdir, rm, stat } from 'node:fs/promises'
+import { cp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, relative } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import yauzl from 'yauzl'
 import yazl from 'yazl'
-import type { Instance, Loader } from '../shared/types'
+import type { Instance, Loader, ShareExport, ShareImportResult } from '../shared/types'
+import { MAX_SHARE_BYTES, buildSharedPack, encodeShareCode, parsePackFile, serializePack, type SharedPack } from '../shared/pack-share'
 import { fromMmcPack, fromVersionJson, type PackTarget } from '../shared/pure'
 import { download, fileHash } from './net'
 import { getInstance, getInstances, getSettings, instanceDir, safeJoin, saveInstances, setSettings } from './store'
-import { projectVersions, versionFiles, type MrVersion } from './mods'
+import { installMod, listMods, projectVersions, versionFiles, type MrVersion } from './mods'
 
-export function createInstance(input: Pick<Instance, 'name' | 'minecraft' | 'loader' | 'loaderVersion'>): Instance {
+export function createInstance(input: Pick<Instance, 'name' | 'minecraft' | 'loader' | 'loaderVersion' | 'icon'>): Instance {
   const inst: Instance = { ...input, id: randomUUID(), created: Date.now() }
   saveInstances([...getInstances(), inst])
   if (!getSettings().selectedInstance) setSettings({ selectedInstance: inst.id })
@@ -228,6 +229,66 @@ export async function exportMrpack(id: string, target: string): Promise<void> {
   zip.addBuffer(Buffer.from(JSON.stringify(index, null, 2)), 'modrinth.index.json')
   zip.end()
   await pipeline(zip.outputStream, createWriteStream(target))
+}
+
+/* ---------- share code / .applepack ---------- */
+
+/** The shareable description of a profile: game, loader and the exact version of every identified, enabled mod. */
+export async function sharedPackOf(id: string): Promise<{ pack: SharedPack; skipped: string[] }> {
+  const inst = getInstance(id)
+  const list = inst.loader === 'vanilla' ? [] : await listMods(id)
+  return buildSharedPack(inst, list)
+}
+
+export async function shareExport(id: string): Promise<ShareExport> {
+  const { pack, skipped } = await sharedPackOf(id)
+  return { code: encodeShareCode(pack), name: pack.name, mods: pack.mods.length, skipped }
+}
+
+export async function exportApplepack(id: string, target: string): Promise<void> {
+  const { pack } = await sharedPackOf(id)
+  await writeFile(target, serializePack(pack), 'utf8')
+}
+
+const MAX_FILE = MAX_SHARE_BYTES
+
+/** Reads an .applepack file; refuses anything big before reading it. */
+export async function readApplepack(file: string): Promise<SharedPack> {
+  if ((await stat(file)).size > MAX_FILE) throw new Error('Файл слишком большой для сборки')
+  return parsePackFile(await readFile(file, 'utf8'))
+}
+
+/** Creates the profile and installs every mod in the version the author had. One broken mod never sinks the pack. */
+export async function importShared(pack: SharedPack, onProgress: Progress): Promise<ShareImportResult> {
+  const inst = createInstance({ name: pack.name, minecraft: pack.minecraft, loader: pack.loader, loaderVersion: pack.loaderVersion, icon: pack.icon })
+  const substituted: string[] = []
+  const skipped: string[] = []
+  let installed = 0
+  try {
+    await mkdir(instanceDir(inst.id), { recursive: true })
+    for (const [i, m] of pack.mods.entries()) {
+      onProgress(i / Math.max(pack.mods.length, 1), `${m.title} (${i + 1}/${pack.mods.length})`)
+      try {
+        await installMod(inst.id, m.projectId, new Set<string>(), { source: m.source, versionId: m.versionId })
+        installed++
+      } catch {
+        try {
+          // the exact version was removed by its author: take the newest one that fits this game and loader
+          await installMod(inst.id, m.projectId, new Set<string>(), { source: m.source })
+          substituted.push(m.title)
+          installed++
+        } catch {
+          skipped.push(m.title)
+        }
+      }
+    }
+    if (pack.mods.length && !installed) throw new Error('Не удалось установить ни одного мода. Проверьте подключение и повторите')
+  } catch (e) {
+    await removeInstance(inst.id, true)
+    throw e
+  }
+  onProgress(1, pack.name)
+  return { instance: inst, mods: installed, substituted, skipped }
 }
 
 export async function instanceSize(id: string): Promise<number> {

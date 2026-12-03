@@ -1,7 +1,9 @@
 import { app } from 'electron'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join, resolve, sep } from 'node:path'
+import { defaultHome, normalizeHome } from '../shared/home-layout'
 import type { Instance, Settings } from '../shared/types'
+import { isThemeId } from '../shared/themes'
 
 const dataDir = () => app.getPath('userData')
 
@@ -27,7 +29,10 @@ export function readStore<T>(name: string, fallback: T): T {
 
 const defaults = (): Settings => ({
   theme: 'dark',
+  transparency: 0.7,
+  backdrop: 'auto',
   animations: true,
+  season: 'summer',
   scale: 1,
   memory: 4096,
   javaPath: '',
@@ -39,15 +44,22 @@ const defaults = (): Settings => ({
   autostart: false,
   closeOnLaunch: false,
   checkUpdates: true,
+  lastSeenVersion: '',
   downloadsDir: app.getPath('downloads'),
   language: 'ru',
   msClientId: '',
-  aiKey: ''
+  aiKey: '',
+  home: defaultHome()
 })
 
 let settings: Settings | undefined
 export function getSettings(): Settings {
-  settings ??= { ...defaults(), ...readJson<Partial<Settings>>('settings.json', {}) }
+  settings ??= (() => {
+    const s = { ...defaults(), ...readJson<Partial<Settings>>('settings.json', {}) }
+    if (!isThemeId(s.theme)) s.theme = 'dark' // a theme from a newer/older build that no longer exists
+    s.home = normalizeHome(s.home) // a file from an older version has no layout yet; a damaged one is repaired
+    return s
+  })()
   return settings
 }
 export function setSettings(patch: Partial<Settings>): Settings {
