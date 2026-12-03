@@ -11,6 +11,7 @@ import { BACKDROPS, THEME_IDS, nativePalette } from '../shared/themes'
 import { LOADERS, MOD_SORTS, PACK_ICONS, type JobState, type LaunchState, type Settings } from '../shared/types'
 import { autostartEntry, importStartDir, looksLikeJava, xdgConfigHome } from '../shared/platform'
 import { HOME_SECTIONS, PRIMARY_ACTIONS, QUICK_ACTIONS, SECONDARY_ACTIONS, normalizeHome } from '../shared/home-layout'
+import { FAVORITES_MAX, RECENT_MAX, pushRecent } from '../shared/library'
 import { MAX_SHARE_BYTES, SHARE_EXT, parseShareInput } from '../shared/pack-share'
 import * as accounts from './accounts'
 import * as ai from './ai'
@@ -216,6 +217,10 @@ const settingsPatch = z
         secondary: z.enum(SECONDARY_ACTIONS)
       })
       .strict(),
+    // the window only removes or reorders entries; new launches are recorded here in the main process
+    recent: z.array(z.object({ id: z.string().uuid(), at: z.number().int().nonnegative() }).strict()).max(RECENT_MAX),
+    recentEnabled: z.boolean(),
+    favorites: z.array(z.string().uuid()).max(FAVORITES_MAX),
     selectedInstance: z.string().uuid(),
     selectedAccount: z.string().regex(/^[0-9a-f]{32}$/)
   })
@@ -322,6 +327,8 @@ function registerIpc() {
       {
         started: () => {
           if (serverId) servers.markPlayed(serverId, i)
+          // a successful launch moves the profile to the front of "Recent" (one card per profile)
+          if (getSettings().recentEnabled) setSettings({ recent: pushRecent(getSettings().recent, i, Date.now()) })
           if (getSettings().closeOnLaunch) hideToTray()
         },
         exited: () => {

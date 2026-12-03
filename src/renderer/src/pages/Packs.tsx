@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import type { Instance, ShareExport, ShareImportResult } from '../../../shared/types'
 import { InstanceDialog, LOADER_NAME } from '../components/InstanceDialog'
 import { PackTile } from '../components/PackIcon'
+import { FavoriteStar } from '../components/Library'
 import { ModDetailsDialog, type DetailsTarget } from '../components/ModDetailsDialog'
 import { useAi } from '../ai-session'
 import { api, shareSummary, useApp } from '../state'
@@ -134,6 +135,7 @@ function MyPacks({ onCreate }: { onCreate: () => void }) {
                 <p className="text-[12px] text-muted">{i.loader === 'vanilla' ? `Minecraft ${i.minecraft}` : `${LOADER_NAME[i.loader]} ${i.loaderVersion ?? ''}, Minecraft ${i.minecraft}`}</p>
               </div>
               {i.id === selected?.id && <span className="rounded-full border border-line px-2 py-0.5 text-[11px] text-muted">{t('packs.selected')}</span>}
+              <FavoriteStar inst={i} className="-mt-1 -mr-1" />
             </div>
             <p className="mt-3 text-[12px] text-muted">
               {[i.memory ? `${(i.memory / 1024).toFixed(1)} ${t('settings.gb')} RAM` : t('packs.globalRam'), i.javaPath ? t('home.javaCustom') : t('packs.autoJava')].join(', ')}
