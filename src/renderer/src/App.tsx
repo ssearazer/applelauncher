@@ -1,6 +1,6 @@
 import { CosmeticsDialog, SupportDialog } from './components/SupportDialogs'
 import { AnimatePresence, motion } from 'framer-motion'
-import { useLayoutEffect } from 'react'
+import { useEffect, useLayoutEffect } from 'react'
 import { AiDock } from './components/AiDock'
 import { Intro } from './components/Intro'
 import { JoinServerDialog } from './components/JoinServerDialog'
@@ -14,15 +14,29 @@ import { Packs } from './pages/Packs'
 import { Servers } from './pages/Servers'
 import { Settings } from './pages/Settings'
 import { Skins } from './pages/Skins'
+import { Screenshots } from './pages/Screenshots'
 import { Versions } from './pages/Versions'
 import { useApp } from './state'
 import { applyThemeVars } from './theme'
-import { SUPPORTER_THEMES } from '../../shared/themes'
+import { SUPPORTER_THEMES, themeDef } from '../../shared/themes'
+import { calendarTheme } from '../../shared/season-auto'
+import { LaunchSplash } from './components/LaunchSplash'
+import { setSoundTheme } from './sounds'
 
-const PAGES = { home: Home, versions: Versions, mods: Mods, packs: Packs, servers: Servers, skins: Skins, settings: Settings }
+const PAGES = { home: Home, versions: Versions, mods: Mods, packs: Packs, servers: Servers, skins: Skins, screenshots: Screenshots, settings: Settings }
 
 export function App() {
-  const { page, settings, supporter } = useApp()
+  const { page, settings, supporter, setSettings } = useApp()
+  useEffect(() => setSoundTheme(supporter.active ? settings.sounds : 'off'), [supporter.active, settings.sounds])
+  // «тема по календарю»: checked at start and when switched on; a theme picked by hand stays until the next start
+  useEffect(() => {
+    if (!supporter.active || !settings.autoSeason) return
+    // «как в системе» has no colours of its own: ask Windows whether it is dark
+    const dark = settings.theme === 'system' ? matchMedia('(prefers-color-scheme: dark)').matches : themeDef(settings.theme).dark
+    const want = calendarTheme(new Date(), dark)
+    if (want.theme !== settings.theme || want.season !== settings.season) void setSettings(want)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [supporter.active, settings.autoSeason])
   // a supporter theme falls back to dark once the code is gone or expired
   const theme = SUPPORTER_THEMES.has(settings.theme) && !supporter.active ? 'dark' : settings.theme
   const Page = PAGES[page]
@@ -50,6 +64,7 @@ export function App() {
       <UpdateDialog />
       <ChangelogDialog />
       <Seasons />
+      <LaunchSplash />
       <Toasts />
       {settings.animations && <Intro sound />}
     </div>

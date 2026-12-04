@@ -1,0 +1,145 @@
+import { safeStorage } from 'electron'
+import type { Poll, SiteAccount } from '../shared/types'
+import { HttpError, request } from './net'
+import { readStore, writeJson } from './store'
+import * as supporter from './supporter'
+
+/*
+ * The applelauncher.site account inside the launcher: e-mail + password, then the code from the e-mail.
+ * The session token is kept encrypted with the OS keychain when it is available.
+ * Signing in brings the account's supporter code into the launcher, and a code entered in the launcher is saved to the account.
+ */
+
+export const SITE = 'https://applelauncher.site'
+const API = `${SITE}/api/acc`
+const FILE = 'site-account.json'
+
+interface Saved { token?: string; enc?: boolean; email?: string }
+
+let saved: Saved = readStore<Saved>(FILE, {})
+let cached: SiteAccount | undefined
+
+function token(): string | undefined {
+  if (!saved.token) return undefined
+  if (!saved.enc) return saved.token
+  try {
+    return safeStorage.decryptString(Buffer.from(saved.token, 'base64'))
+  } catch {
+    return undefined
+  }
+}
+
+function keep(t: string | undefined, email?: string) {
+  if (!t) saved = {}
+  else if (safeStorage.isEncryptionAvailable()) saved = { token: safeStorage.encryptString(t).toString('base64'), enc: true, email }
+  else saved = { token: t, enc: false, email }
+  writeJson(FILE, saved)
+}
+
+const ERRORS: Record<string, string> = {
+  bad_login: 'Неверная почта или пароль',
+  bad_code: 'Неверный код из письма',
+  code_expired: 'Код устарел. Запросите новый',
+  too_many: 'Слишком много попыток. Попробуйте через час',
+  bad_email: 'Проверьте адрес почты',
+  supporters_only: 'Голосовать могут поддерживающие проект',
+  poll_closed: 'Голосование уже закончилось',
+  no_tg: 'Привяжите Telegram в кабинете на сайте',
+  tg_blocked: 'Бот не может написать вам: откройте @applelauncherbot и нажмите «Старт»',
+  tg_failed: 'Telegram не принял картинку. Попробуйте ещё раз',
+  bad_image: 'Не получилось отправить эту картинку',
+  unauth: 'Сессия закончилась. Войдите снова',
+  mail_down: 'Не удалось отправить письмо. Попробуйте позже'
+}
+
+/** Calls the site API; the server's error codes become readable messages. */
+export async function api<T>(path: string, body?: unknown, auth = true): Promise<T> {
+  const t = auth ? token() : undefined
+  try {
+    const r = await request(`${API}/${path}`, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(t ? { Authorization: `Bearer ${t}` } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body)
+    })
+    return (await r.json()) as T
+  } catch (e) {
+    if (e instanceof HttpError) {
+      let code = ''
+      try {
+        code = String(JSON.parse(e.body).error ?? '')
+      } catch {
+        /* not json */
+      }
+      if (e.status === 401 && auth) {
+        keep(undefined)
+        cached = undefined
+      }
+      throw new Error(ERRORS[code] ?? (e.status >= 500 ? 'Сервер не отвечает. Попробуйте позже' : `Ошибка ${e.status}`))
+    }
+    throw new Error('Нет связи с applelauncher.site')
+  }
+}
+
+export const signedIn = () => !!token()
+export const email = () => saved.email
+
+export async function login(mail: string, password: string, lang: string): Promise<void> {
+  await api('login', { email: mail, password, lang }, false)
+}
+
+export async function verify(mail: string, code: string): Promise<SiteAccount> {
+  const r = await api<{ token: string }>('verify', { email: mail, code }, false)
+  keep(r.token, mail.trim().toLowerCase())
+  return refresh()
+}
+
+/** Reads the account and keeps the supporter code in step with it. */
+export async function refresh(): Promise<SiteAccount> {
+  const me = await api<SiteAccount>('me')
+  cached = me
+  await syncCode(me)
+  return me
+}
+
+export async function account(): Promise<SiteAccount | undefined> {
+  if (!signedIn()) return undefined
+  try {
+    return await refresh()
+  } catch {
+    return cached
+  }
+}
+
+async function syncCode(me: SiteAccount) {
+  const local = supporter.status()
+  const best = me.subs
+    .filter((s) => s.code && !s.revoked && (!s.expires || s.expires > Date.now()))
+    .sort((a, b) => (a.expires === 0 ? Infinity : a.expires ?? 0) - (b.expires === 0 ? Infinity : b.expires ?? 0))
+    .pop()
+  const localCode = supporter.currentCode()
+  if (best?.code && (!local.active || (local.expires && best.expires !== undefined && (best.expires === 0 || best.expires > local.expires)))) {
+    await supporter.activate(best.code).catch(() => undefined)
+  } else if (local.active && localCode && !me.subs.some((s) => s.id === local.id)) {
+    // a code typed into the launcher is remembered by the account too
+    const r = await api<SiteAccount>('code', { code: localCode }).catch(() => undefined)
+    if (r) cached = r
+  }
+}
+
+export async function logout(): Promise<void> {
+  if (signedIn()) await api('logout', {}).catch(() => undefined)
+  keep(undefined)
+  cached = undefined
+}
+
+export const polls = () => api<{ canVote: boolean; polls: Poll[] }>('polls')
+export const vote = (poll: number, option: number) => api<Poll>('polls/vote', { poll, option })
+
+export interface SiteProfile { id: number | null; nick: string | null; tenure: number; cape: string; supporter: boolean; credits: boolean; creditsEligible: boolean }
+export const profile = () => api<SiteProfile>('profile')
+/** the cape chosen in the launcher goes to the forum profile too (needs a forum nickname) */
+export async function setCape(cape: string): Promise<void> {
+  const p = await profile()
+  if (p.nick) await api('profile/cosmetics', { cape })
+}
+export const credits = () => api<{ people: { id: number; nick: string; avatar: number; months: number }[] }>('credits', undefined, false)

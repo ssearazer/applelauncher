@@ -25,7 +25,7 @@ export const THEME_IDS = [
   // code editors
   'nord', 'dracula', 'gruvbox', 'tokyo-night', 'catppuccin',
   // for supporters (unlocked by a supporter code)
-  'aurora', 'gold', 'amethyst', 'crimson', 'sakura'
+  'aurora', 'gold', 'amethyst', 'crimson', 'sakura', 'newyear', 'halloween'
 ] as const
 export type Theme = (typeof THEME_IDS)[number]
 
@@ -172,7 +172,9 @@ const SPECS: Spec[] = [
   { id: 'gold', group: 'supporter', dark: true, bg: '#15120a', surface: '#0f0c06', card: '#201b10', border: '#3a3120', text: '#f5ecd6', muted: '#bfae86', accent: '#e8b84a', accentFg: '#1a1204', image: glow('85% -15%', '#e8b84a', 0.14) },
   { id: 'amethyst', group: 'supporter', dark: true, bg: '#140f1f', surface: '#0e0a17', card: '#1e1630', border: '#33274d', text: '#efe9ff', muted: '#b1a4d6', accent: '#c084fc', accentFg: '#1a0b2e', image: glow('80% -10%', '#c084fc', 0.16) },
   { id: 'crimson', group: 'supporter', dark: true, bg: '#160a0c', surface: '#0f0608', card: '#221014', border: '#3d1c22', text: '#f7e6e8', muted: '#c49aa1', accent: '#f43f5e', accentFg: '#22040a', image: glow('50% 120%', '#f43f5e', 0.14, '1100px 520px') },
-  { id: 'sakura', group: 'supporter', dark: false, bg: '#fff6f8', surface: '#fdecf1', card: '#ffffff', border: '#f3d2dd', text: '#3b1d28', muted: '#8a5d6c', accent: '#c42d65', accentFg: '#ffffff', image: glow('90% -10%', '#ffb7d0', 0.45) }
+  { id: 'sakura', group: 'supporter', dark: false, bg: '#fff6f8', surface: '#fdecf1', card: '#ffffff', border: '#f3d2dd', text: '#3b1d28', muted: '#8a5d6c', accent: '#c42d65', accentFg: '#ffffff', image: glow('90% -10%', '#ffb7d0', 0.45) },
+  { id: 'newyear', group: 'supporter', dark: true, bg: '#0c1712', surface: '#08110d', card: '#13241c', border: '#24402f', text: '#f2f7ef', muted: '#a6bfae', accent: '#e8b84a', accentFg: '#1a1204', image: `${glow('85% -15%', '#e8b84a', 0.16)}, ${glow('5% 110%', '#d83a3a', 0.16)}` },
+  { id: 'halloween', group: 'supporter', dark: true, bg: '#120d16', surface: '#0c0810', card: '#1d1522', border: '#35263d', text: '#f6ecf8', muted: '#b9a6c0', accent: '#ff8a1f', accentFg: '#1f0d00', image: `${glow('90% -10%', '#ff8a1f', 0.18)}, ${glow('0% 110%', '#8b3fd6', 0.16)}` }
 ]
 
 export const THEMES: ThemeDef[] = [
@@ -215,7 +217,7 @@ export function themeVars(id: string, transparency: number): ThemeVars | undefin
 
 /** The seasonal effect (falling snow, leaves…) that goes with a seasonal theme. */
 export const THEME_SEASON: Partial<Record<Theme, 'winter' | 'autumn' | 'spring' | 'summer'>> = {
-  spring: 'spring', summer: 'summer', autumn: 'autumn', winter: 'winter', 'winter-night': 'winter'
+  spring: 'spring', summer: 'summer', autumn: 'autumn', winter: 'winter', 'winter-night': 'winter', newyear: 'winter', halloween: 'autumn'
 }
 
 /** What the native window needs: Electron's colour scheme, a solid colour for the title bar symbols and the window fill. */

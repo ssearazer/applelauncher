@@ -1,4 +1,6 @@
 import { MinecraftFolder, Version, launch, createMinecraftProcessWatcher, type ResolvedVersion } from '@xmcl/core'
+import { autoBackup } from './worlds'
+import { perfPlan } from './perf'
 import {
   getVersionList, installTask, installDependenciesTask, installFabric, installQuiltVersion, getForgeVersionList,
   installForgeTask, installNeoForgedTask, getLoaderArtifactListFor, getQuiltLoaderVersionsByMinecraft,
@@ -304,6 +306,9 @@ export async function start(id: string, emit: Emit, log: Log, hooks: { started()
     e({ phase: 'preparing', detail: 'Проверка аккаунта' })
     const account = await Promise.race([ensureFresh(s.selectedAccount), aborted])
     const { version, java } = await Promise.race([prepare(inst, e, () => me.cancelled), aborted])
+    // supporters: worlds played since their last copy are zipped before the game can touch them
+    e({ phase: 'preparing', detail: 'Бэкап миров' })
+    await Promise.race([autoBackup(inst.id, log), aborted])
 
     e({ phase: 'launching' })
     // quick play does not add the server to the game's list; do it here so it is in "Multiplayer" once the player leaves it
@@ -314,7 +319,8 @@ export async function start(id: string, emit: Emit, log: Log, hooks: { started()
         log(`Не удалось добавить сервер в список игры: ${err instanceof Error ? err.message : String(err)}`)
       }
     }
-    const memory = inst.memory || s.memory
+    const perf = await perfPlan(inst, s.perf, s.memory, inst.jvmArgs || s.jvmArgs)
+    if (perf.note) log(perf.note)
     logFile = createWriteStream(join(logsDir(), 'latest-game.log'))
     proc = await launch({
       gamePath: instanceDir(inst.id),
@@ -327,12 +333,12 @@ export async function start(id: string, emit: Emit, log: Log, hooks: { started()
       properties: {},
       launcherName: 'AppleLauncher',
       launcherBrand: 'AppleLauncher',
-      maxMemory: memory,
-      minMemory: Math.min(1024, memory),
+      maxMemory: perf.memory,
+      minMemory: perf.minMemory,
       resolution: { width: s.width, height: s.height, fullscreen: s.fullscreen },
       // joins the server right after the game starts
       ...(server ? { server: { ip: server.ip, ...(server.port ? { port: server.port } : {}) } } : {}),
-      extraJVMArgs: splitArgs(inst.jvmArgs || s.jvmArgs),
+      extraJVMArgs: perf.jvmArgs,
       extraExecOption: { detached: false }
     })
     if (me.cancelled) {

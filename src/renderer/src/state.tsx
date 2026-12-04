@@ -3,6 +3,7 @@ import type { Api } from '../../preload/index'
 import type { Server } from '../../shared/servers'
 import type { Account, ChangelogEntry, Instance, JobState, LaunchState, Settings, ShareImportResult } from '../../shared/types'
 import { makeT, type T } from './i18n'
+import { cue } from './sounds'
 import type { SupporterState } from '../../shared/supporter'
 
 declare global {
@@ -18,7 +19,7 @@ export function shareSummary(t: T, r: ShareImportResult): string {
   return parts.join(' ')
 }
 
-export type Page = 'home' | 'versions' | 'mods' | 'packs' | 'servers' | 'skins' | 'settings'
+export type Page = 'home' | 'versions' | 'mods' | 'packs' | 'servers' | 'skins' | 'screenshots' | 'settings'
 export interface Toast { id: number; text: string; kind: 'info' | 'error' }
 
 interface Ctx {
@@ -83,6 +84,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const toast = useCallback((text: string, kind: Toast['kind'] = 'info') => {
     const id = ++seq.current
     setToasts((t) => [...t, { id, text, kind }])
+    if (kind === 'error') cue('error')
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === 'error' ? 7000 : 3500)
   }, [])
   const attempt = useCallback(
@@ -108,8 +110,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     void reloadAccounts()
     void reloadServers()
     void api.launch.state().then(setLaunch)
+    let prev: LaunchState['phase'] = 'idle'
     const offState = api.launch.onState((s) => {
       setLaunch(s)
+      if ((prev === 'idle' || prev === 'error') && s.phase !== 'idle' && s.phase !== 'error' && s.phase !== 'running') cue('start')
+      if (s.phase === 'running' && prev !== 'running') cue('ready')
+      if (s.phase === 'error' && prev !== 'error') cue('error')
+      prev = s.phase
       if (s.phase === 'idle' || s.phase === 'error') void reloadInstances()
       // joining a server remembers it as the last one; the list shows it once the game is up
       if (s.phase === 'running') {
@@ -118,7 +125,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         void api.settings.get().then(setLocal)
       }
     })
-    const offJob = api.app.onJob((j) => setJobs((all) => ({ ...all, [j.id]: j })))
+    const offJob = api.app.onJob((j) => {
+      if (j.done && !j.error) cue('done')
+      setJobs((all) => ({ ...all, [j.id]: j }))
+    })
     // a new version found at startup: ask the player instead of installing anything by itself
     const offUpdate = api.app.onUpdate((u) => u.status === 'available' && setOffer({ version: u.version }))
     // first launch after an update: show what changed (a failed or empty answer simply shows nothing)

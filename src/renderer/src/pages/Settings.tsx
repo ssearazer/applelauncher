@@ -1,14 +1,17 @@
-import { Check, Cpu, Lock, Gamepad2, Paintbrush, Wrench } from 'lucide-react'
+import { Check, Cpu, Lock, Gamepad2, Paintbrush, UserRound, Wrench } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { defaultHome, sameHome } from '../../../shared/home-layout'
-import { HERO_STYLES, SEASONS, type Settings as S } from '../../../shared/types'
+import { HERO_STYLES, PERF_PROFILES, SEASONS, SOUND_THEMES, type Settings as S } from '../../../shared/types'
 import { BACKDROPS, SUPPORTER_THEMES, THEMES, THEME_GROUPS, THEME_SEASON, themeDef, type Theme } from '../../../shared/themes'
+import { AccountSettings } from '../components/AccountSettings'
 import { api, useApp } from '../state'
 import { applyThemeVars } from '../theme'
+import { cue } from '../sounds'
 import { Button, Group, Input, PageHeader, Row, Segmented, Select, Toggle, cx } from '../ui'
 
-type Section = 'appearance' | 'minecraft' | 'launcher' | 'advanced'
+type Section = 'site' | 'appearance' | 'minecraft' | 'launcher' | 'advanced'
 const SECTIONS: { id: Section; icon: typeof Cpu }[] = [
+  { id: 'site', icon: UserRound },
   { id: 'appearance', icon: Paintbrush },
   { id: 'minecraft', icon: Gamepad2 },
   { id: 'launcher', icon: Cpu },
@@ -72,6 +75,7 @@ export function Settings() {
         ))}
       </nav>
       <div className="min-w-0 flex-1 pt-1">
+        {section === 'site' && <AccountSettings />}
         {section === 'appearance' && <Appearance />}
         {section === 'minecraft' && <Minecraft />}
         {section === 'launcher' && <Launcher />}
@@ -126,7 +130,7 @@ function ThemePicker() {
     if (SUPPORTER_THEMES.has(id) && !supporter.active) return toast(t('sup.locked'))
     // a seasonal theme brings its seasonal effect along; the effect can still be changed separately
     const season = THEME_SEASON[id]
-    void setSettings({ theme: id, ...(season ? { season } : {}) })
+    void setSettings({ theme: id, ...(season ? { season } : {}), ...(s.autoSeason ? { autoSeason: false } : {}) })
   }
   return (
     <div className="mb-2">
@@ -239,6 +243,7 @@ function Appearance() {
         <Row label={t('settings.season')} hint={t('settings.seasonHint')}>
           <Segmented label={t('settings.season')} value={s.season} onChange={set('season')} options={SEASONS.map((v) => ({ value: v, label: t(`season.${v}`) }))} />
         </Row>
+        <SupporterExtras />
         <Row label={t('settings.scale')}>
           <Select className="w-28" label={t('settings.scale')} value={String(s.scale)} onChange={(v) => set('scale')(Number(v))} options={[0.8, 0.9, 1, 1.1, 1.25, 1.5].map((n) => ({ value: String(n), label: `${Math.round(n * 100)}%` }))} />
         </Row>
@@ -248,7 +253,7 @@ function Appearance() {
 }
 
 function Minecraft() {
-  const { t, settings: s, attempt } = useApp()
+  const { t, settings: s, attempt, supporter, toast } = useApp()
   const set = useSet()
   const [ram, setRam] = useState<number>()
   const [mem, setMem] = useState(s.memory)
@@ -261,7 +266,15 @@ function Minecraft() {
     <>
       <PageHeader title={t('settings.minecraft')} />
       <Group title={t('settings.performance')}>
-        <Row label={t('settings.memory')} hint={t('settings.memoryHint')}>
+        <Row label={t('perf.title')} hint={supporter.active ? t(`perf.hint.${s.perf || 'off'}`) : t('sup.locked')}>
+          <Segmented
+            label={t('perf.title')}
+            value={supporter.active ? s.perf : ''}
+            onChange={(v) => (v && !supporter.active ? toast(t('sup.locked')) : void set('perf')(v))}
+            options={PERF_PROFILES.map((v) => ({ value: v, label: t(`perf.${v || 'off'}`) }))}
+          />
+        </Row>
+        {(!s.perf || !supporter.active) && <Row label={t('settings.memory')} hint={t('settings.memoryHint')}>
           <input
             type="range"
             min={1024}
@@ -275,7 +288,7 @@ function Minecraft() {
             className="w-48 accent-[var(--fg)]"
           />
           <span className="w-16 text-right text-[13px] tabular-nums">{(mem / 1024).toFixed(1)} {t('settings.gb')}</span>
-        </Row>
+        </Row>}
         <PathRow label={t('settings.java')} hint={t('settings.javaHint')} value={s.javaPath} pick={async () => { const p = await attempt(() => api.app.pickJava()); if (p) await set('javaPath')(p) }} onReset={() => set('javaPath')('')} />
         <Row label={t('settings.jvmArgs')} hint={t('settings.jvmHint')}>
           <TextField value={s.jvmArgs} onSave={set('jvmArgs')} placeholder="-XX:+UseG1GC" />
@@ -476,6 +489,32 @@ function Advanced() {
         {info && <Row label="Electron" hint={`Electron ${info.electron}, Chromium ${info.chrome}, Node ${info.node}`} />}
         <Row label={t('settings.disclaimer')} hint={t('settings.disclaimerText')} />
       </Group>
+    </>
+  )
+}
+
+/** Sounds, the launch splash and the calendar theme: for supporters. */
+function SupporterExtras() {
+  const { t, settings: s, supporter, toast } = useApp()
+  const set = useSet()
+  const guard = <V,>(fn: (v: V) => unknown, free: (v: V) => boolean) => (v: V) => (!supporter.active && !free(v) ? toast(t('sup.locked')) : void fn(v))
+  const locked = supporter.active ? undefined : t('sup.locked')
+  return (
+    <>
+      <Row label={t('sound.title')} hint={locked ?? t('sound.hint')}>
+        <Segmented
+          label={t('sound.title')}
+          value={supporter.active ? s.sounds : 'off'}
+          onChange={guard((v: S['sounds']) => { void set('sounds')(v); cue('ready', v) }, (v) => v === 'off')}
+          options={SOUND_THEMES.map((v) => ({ value: v, label: t(`sound.${v}`) }))}
+        />
+      </Row>
+      <Row label={t('splash.title')} hint={locked ?? t('splash.hint')}>
+        <Toggle label={t('splash.title')} checked={supporter.active && s.splash} onChange={guard(set('splash'), (v) => !v)} />
+      </Row>
+      <Row label={t('autoSeason.title')} hint={locked ?? t('autoSeason.hint')}>
+        <Toggle label={t('autoSeason.title')} checked={supporter.active && s.autoSeason} onChange={guard(set('autoSeason'), (v) => !v)} />
+      </Row>
     </>
   )
 }

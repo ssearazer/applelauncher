@@ -8,7 +8,7 @@ import { homedir, release } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { BACKDROPS, SUPPORTER_THEMES, THEME_IDS, nativePalette } from '../shared/themes'
-import { HERO_STYLES, LOADERS, MOD_SORTS, PACK_ICONS, type JobState, type LaunchState, type Settings } from '../shared/types'
+import { HERO_STYLES, LOADERS, PERF_PROFILES, SOUND_THEMES, MOD_SORTS, PACK_ICONS, type JobState, type LaunchState, type Settings } from '../shared/types'
 import { autostartEntry, importStartDir, looksLikeJava, xdgConfigHome } from '../shared/platform'
 import { HOME_SECTIONS, PRIMARY_ACTIONS, QUICK_ACTIONS, SECONDARY_ACTIONS, normalizeHome } from '../shared/home-layout'
 import { FAVORITES_MAX, RECENT_MAX, pushRecent } from '../shared/library'
@@ -23,7 +23,10 @@ import * as mods from './mods'
 import * as crash from './crash'
 import * as snapshots from './snapshots'
 import * as supporter from './supporter'
+import * as siteAccount from './site-account'
+import { CAPES } from '../shared/capes'
 import * as screenshots from './screenshots'
+import * as worlds from './worlds'
 import * as servers from './servers'
 import * as updater from './updater'
 import { handle, setAllowedOrigin, z } from './ipc'
@@ -226,6 +229,12 @@ const settingsPatch = z
     favorites: z.array(z.string().uuid()).max(FAVORITES_MAX),
     betaUpdates: z.boolean(),
     heroStyle: z.enum(HERO_STYLES),
+    cape: z.enum(['', ...CAPES]),
+    perf: z.enum(PERF_PROFILES),
+    sounds: z.enum(SOUND_THEMES),
+    splash: z.boolean(),
+    autoSeason: z.boolean(),
+    worldBackups: z.boolean(),
     selectedInstance: z.string().uuid(),
     selectedAccount: z.string().regex(/^[0-9a-f]{32}$/)
   })
@@ -259,11 +268,13 @@ function registerIpc() {
   handle('settings:get', [], () => getSettings())
   handle('settings:set', [settingsPatch], (patch) => {
     // supporter-only choices are checked here too, not only in the window
-    const locked = (patch.theme && SUPPORTER_THEMES.has(patch.theme)) || patch.betaUpdates === true || (patch.heroStyle && patch.heroStyle !== 'classic')
+    const locked = (patch.theme && SUPPORTER_THEMES.has(patch.theme)) || patch.betaUpdates === true || (patch.heroStyle && patch.heroStyle !== 'classic') || !!patch.cape || !!patch.perf || (patch.sounds && patch.sounds !== 'off') || patch.splash === true || patch.autoSeason === true
     if (locked && !supporter.isSupporter()) throw new Error('Это доступно поддерживающим проект')
     // the layout is repaired on the way in (duplicates, a missing launch card), so a bad file can never break the home page
     const s = setSettings({ ...(patch as Partial<Settings>), ...('home' in patch ? { home: normalizeHome(patch.home) } : {}) })
     if ('theme' in patch || 'backdrop' in patch) applyTheme()
+    // the forum profile shows the same cape
+    if ('cape' in patch && siteAccount.signedIn()) void siteAccount.setCape(s.cape).catch(() => undefined)
     if ('scale' in patch) win?.webContents.setZoomFactor(s.scale)
     if ('autostart' in patch && app.isPackaged) void setAutostart(s.autostart)
     // switching the beta channel on looks for a beta right away
@@ -314,6 +325,7 @@ function registerIpc() {
     const pack = parseShareInput(text) // validated before anything is created
     return withJob('import', 'Импорт сборки', (p) => instances.importShared(pack, p))
   })
+  handle('instances:importLink', [z.string().url().max(500)], (link) => withJob('import', 'Импорт сборки', (p) => instances.importLink(link, p)))
   handle('share:importFile', [], async () => {
     const r = await dialog.showOpenDialog(win!, { filters: [{ name: 'AppleLauncher', extensions: [SHARE_EXT] }], properties: ['openFile'] })
     if (r.canceled || !r.filePaths[0]) return undefined
@@ -375,6 +387,21 @@ function registerIpc() {
   handle('screenshots:list', [z.number().int().min(1).max(12)], (n) => screenshots.listScreenshots(n))
   handle('screenshots:open', [id, fileName], (i, f) => shell.openPath(screenshots.screenshotPath(i, f)))
   handle('screenshots:folder', [id], async (i) => shell.openPath(await screenshots.screenshotsDir(i)))
+  const world = z.string().min(1).max(128).regex(/^[^\\/:*?"<>|]+$/).refine((w) => w !== '.' && w !== '..', 'Неверное имя мира')
+  const backupId = z.string().regex(/^\d{13}-(auto|manual|restore)\.zip$/)
+  handle('worlds:list', [id], (i) => worlds.listWorlds(i))
+  handle('worlds:backup', [id, world], (i, w) => worlds.backupNow(i, w))
+  handle('worlds:restore', [id, world, backupId], (i, w, b) => {
+    if (mc.isRunning()) throw new Error('Закройте игру, прежде чем возвращать мир')
+    return worlds.restore(i, w, b)
+  })
+  handle('worlds:remove', [id, world, backupId], (i, w, b) => worlds.removeBackup(i, w, b))
+  handle('gallery:list', [], () => screenshots.gallery())
+  handle('gallery:thumb', [id, fileName], (i, f) => screenshots.thumb(i, f))
+  handle('gallery:full', [id, fileName], (i, f) => screenshots.full(i, f))
+  handle('gallery:tags', [id, fileName, z.array(z.string().max(40)).max(20)], (i, f, t) => screenshots.setTags(i, f, t))
+  handle('gallery:remove', [id, fileName], (i, f) => screenshots.remove(i, f))
+  handle('gallery:telegram', [id, fileName, z.string().max(900)], (i, f, c) => screenshots.sendToTelegram(i, f, c))
 
   handle('accounts:list', [], () => accounts.listAccounts())
   handle('accounts:login', [], () => accounts.login())
@@ -414,9 +441,25 @@ function registerIpc() {
   handle('snapshots:remove', [id, z.string().uuid()], (i, s) => snapshots.removeSnapshot(i, s))
   handle('crash:diagnose', [id], (i) => crash.diagnose(i))
   handle('supporter:status', [], () => supporter.status())
-  handle('supporter:activate', [z.string().trim().min(1, 'Вставьте код').max(400, 'Слишком длинный код')], (code) => {
-    return supporter.activate(code)
+  handle('supporter:activate', [z.string().trim().min(1, 'Вставьте код').max(400, 'Слишком длинный код')], async (code) => {
+    const s = await supporter.activate(code)
+    // the account on the site remembers the code too
+    if (siteAccount.signedIn()) await siteAccount.refresh().catch(() => undefined)
+    return s
   })
+  const mail = z.string().trim().min(3, 'Введите почту').max(254)
+  handle('account:get', [], () => siteAccount.account())
+  handle('account:login', [mail, z.string().min(1, 'Введите пароль').max(200)], (m, pw) => siteAccount.login(m, pw, getSettings().language))
+  handle('account:verify', [mail, z.string().trim().regex(/^\d{6}$/, 'Код — 6 цифр из письма')], async (m, c) => {
+    const a = await siteAccount.verify(m, c)
+    applyTheme()
+    return a
+  })
+  handle('account:logout', [], () => siteAccount.logout())
+  handle('account:polls', [], () => siteAccount.polls())
+  handle('account:profile', [], () => siteAccount.profile())
+  handle('account:credits', [], () => siteAccount.credits())
+  handle('account:vote', [z.number().int().positive(), z.number().int().min(0).max(7)], (p, o) => siteAccount.vote(p, o))
   handle('supporter:remove', [], () => {
     supporter.removeCode()
     applyTheme()

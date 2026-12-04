@@ -55,6 +55,7 @@ export function status(): SupporterState {
 }
 
 export const isSupporter = () => status().active
+export const currentCode = () => getSettings().supporterCode
 
 export async function activate(code: string): Promise<SupporterState> {
   await refreshRevoked(true)
@@ -70,7 +71,7 @@ export async function activate(code: string): Promise<SupporterState> {
 
 /** Removes the code; supporter-only choices fall back to the free ones. */
 export function removeCode(): void {
-  setSettings({ supporterCode: '', betaUpdates: false, heroStyle: 'classic', ...(SUPPORTER_THEMES.has(getSettings().theme) ? { theme: 'dark' } : {}) })
+  setSettings({ supporterCode: '', betaUpdates: false, heroStyle: 'classic', cape: '', ...(SUPPORTER_THEMES.has(getSettings().theme) ? { theme: 'dark' } : {}) })
 }
 
 /** The theme the window really uses: a supporter theme falls back to dark when the code ended. */

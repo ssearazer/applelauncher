@@ -2,11 +2,13 @@ import { RotateCcw, Shirt, Upload } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { IdleAnimation, SkinViewer, WalkingAnimation } from 'skinview3d'
 import { useSkin } from '../components/Avatar'
+import { CAPE_URLS } from '../capes'
+import { isCape } from '../../../shared/capes'
 import { api, useApp } from '../state'
 import { Button, Empty, Group, PageHeader, Row, Segmented, Toggle } from '../ui'
 
 export function Skins() {
-  const { t, account, attempt, reloadAccounts, toast, dialogs, settings } = useApp()
+  const { t, account, attempt, reloadAccounts, toast, dialogs, settings, supporter } = useApp()
   const skin = useSkin(account?.id, account?.skinUrl)
   const canvas = useRef<HTMLCanvasElement>(null)
   const viewer = useRef<SkinViewer>(null)
@@ -37,6 +39,14 @@ export function Skins() {
   useEffect(() => {
     if (viewer.current && skin) void viewer.current.loadSkin(skin, { model: variant === 'slim' ? 'slim' : 'default' })
   }, [skin, variant, account, settings.animations])
+
+  // supporter cape: drawn on the model here; other players don't see it in the game
+  useEffect(() => {
+    const v = viewer.current
+    if (!v) return
+    if (supporter.active && isCape(settings.cape)) void v.loadCape(CAPE_URLS[settings.cape])
+    else v.loadCape(null)
+  }, [settings.cape, supporter.active, account, settings.animations])
 
   if (account?.offline)
     return (
