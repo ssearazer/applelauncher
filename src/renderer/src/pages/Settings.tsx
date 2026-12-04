@@ -19,6 +19,9 @@ const CHANNEL_URL = 'https://t.me/applelauncher'
 const SUPPORT_TG = '@applelaunchersupport'
 const SUPPORT_URL = 'https://t.me/applelaunchersupport'
 const SUPPORT_MAIL = 'applelaunchersupport@gmail.com'
+const BOT_URL = 'https://t.me/applelauncherbot'
+/** opens the bot straight on the supporter screen with the «Купить код» button */
+export const BOT_BUY_URL = `${BOT_URL}?start=buy`
 
 /** Number field that saves on blur/Enter, so typing "4" on the way to "4096" doesn't hit validation. */
 function NumberField({ value, onSave, min, max, step = 1, width = 'w-24', suffix }: { value: number; onSave: (n: number) => void; min: number; max: number; step?: number; width?: string; suffix?: string }) {
@@ -341,6 +344,7 @@ function Launcher() {
         </Row>
       </Group>
       <SupporterGroup />
+      <TelegramGroup />
       <Group title={t('settings.updates')}>
         <Row label={t('settings.autoUpdate')} hint={t('settings.autoUpdateHint')}>
           <Toggle label={t('settings.autoUpdate')} checked={s.checkUpdates} onChange={set('checkUpdates')} />
@@ -353,6 +357,25 @@ function Launcher() {
         <PathRow label={t('settings.downloads')} hint={t('settings.downloadsHint')} value={s.downloadsDir} pick={async () => { const p = await attempt(() => api.app.pickDir()); if (p) await set('downloadsDir')(p) }} />
       </Group>
     </>
+  )
+}
+
+/** The bot, the channel and the support chat, one click each. */
+function TelegramGroup() {
+  const { t, attempt } = useApp()
+  const open = (url: string) => () => attempt(() => api.app.openLink(url))
+  return (
+    <Group title={t('tg.title')}>
+      <Row label={t('tg.bot')} hint={`@applelauncherbot · ${t('tg.botHint')}`}>
+        <Button size="sm" variant="primary" onClick={open(BOT_URL)}>{t('contacts.open')}</Button>
+      </Row>
+      <Row label={t('contacts.channel')} hint={t('contacts.channelHint')}>
+        <Button size="sm" onClick={open(CHANNEL_URL)}>{t('contacts.open')}</Button>
+      </Row>
+      <Row label={t('contacts.support')} hint={`${SUPPORT_TG} · ${t('contacts.supportHint')}`}>
+        <Button size="sm" onClick={open(SUPPORT_URL)}>{t('contacts.open')}</Button>
+      </Row>
+    </Group>
   )
 }
 
@@ -393,7 +416,7 @@ function SupporterGroup() {
             {status && <p className="mt-2 text-[12px] text-accent">{status}</p>}
           </div>
           <Row label={t('sup.buy')}>
-            <Button size="sm" onClick={() => attempt(() => api.app.openLink(SUPPORT_URL))}>{t('contacts.open')}</Button>
+            <Button size="sm" onClick={() => attempt(() => api.app.openLink(BOT_BUY_URL))}>{t('contacts.open')}</Button>
           </Row>
           <Row label={t('sup.code')}>
             <Input className="w-64 font-mono text-[12px]" value={code} placeholder="ALS1-…" aria-label={t('sup.code')} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && code.trim() && !busy && void activate()} />
@@ -443,12 +466,6 @@ function Advanced() {
         </Row>
       </Group>
       <Group title={t('contacts.title')}>
-        <Row label={t('contacts.channel')} hint={t('contacts.channelHint')}>
-          <Button size="sm" onClick={() => attempt(() => api.app.openLink(CHANNEL_URL))}>{t('contacts.open')}</Button>
-        </Row>
-        <Row label={t('contacts.support')} hint={`${SUPPORT_TG} · ${t('contacts.supportHint')}`}>
-          <Button size="sm" onClick={() => attempt(() => api.app.openLink(SUPPORT_URL))}>{t('contacts.open')}</Button>
-        </Row>
         <Row label={t('contacts.mail')} hint={SUPPORT_MAIL}>
           <Button size="sm" onClick={() => attempt(() => api.app.mailSupport())}>{t('contacts.write')}</Button>
           <Button size="sm" variant="ghost" onClick={async () => { if (await attempt(async () => (await navigator.clipboard.writeText(SUPPORT_MAIL), true))) toast(t('contacts.copied')) }}>{t('contacts.copy')}</Button>
