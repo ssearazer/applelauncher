@@ -11,6 +11,10 @@ export const PACK_ICONS = [
 export type PackIcon = (typeof PACK_ICONS)[number]
 
 export type Season = 'winter' | 'autumn' | 'spring' | 'summer'
+
+/** Backgrounds of the launch card; everything but 'classic' is for supporters. */
+export const HERO_STYLES = ['classic', 'pan', 'aurora', 'stars', 'custom'] as const
+export type HeroStyle = (typeof HERO_STYLES)[number]
 export const SEASONS: Season[] = ['winter', 'autumn', 'spring', 'summer']
 
 export type Loader = 'vanilla' | 'fabric' | 'forge' | 'neoforge' | 'quilt'
@@ -75,6 +79,14 @@ export interface Settings {
   recentEnabled: boolean
   /** profiles pinned to the top of the home page, in the player's order */
   favorites: string[]
+  /** supporter code (set only by the main process after it checked the signature) */
+  supporterCode: string
+  /** supporters can get beta versions of the launcher */
+  betaUpdates: boolean
+  /** what the launch card on the home page shows behind the title */
+  heroStyle: HeroStyle
+  /** file name of the own picture in the data folder (main process only) */
+  heroImage: string
   selectedInstance?: string
   selectedAccount?: string
 }

@@ -4,6 +4,7 @@ import { copyFile, cp, link, mkdir, readFile, readdir, rename, rm, stat, writeFi
 import { join } from 'node:path'
 import type { Snapshot, SnapshotReason } from '../shared/types'
 import { getInstance, instanceDir } from './store'
+import { isSupporter } from './supporter'
 
 /*
  * Snapshots of a profile: its mods, their metadata and the config folder, so an update that breaks the pack can be undone.
@@ -11,7 +12,8 @@ import { getInstance, instanceDir } from './store'
  * Configs are copied because mods rewrite them in place. Worlds are not part of a snapshot.
  */
 
-const MAX_SNAPSHOTS = 10
+/** Snapshots kept per profile: supporters keep three times more. */
+const maxSnapshots = () => (isSupporter() ? 30 : 10)
 const ITEMS = ['mods', 'config'] as const
 const FILES = ['applelauncher-mods.json'] as const
 
@@ -67,7 +69,7 @@ export async function listSnapshots(instanceId: string): Promise<Snapshot[]> {
 async function prune(instanceId: string, keep?: string): Promise<void> {
   const dir = root(instanceId)
   if (!existsSync(dir)) return
-  const valid = new Set((await listSnapshots(instanceId)).slice(0, MAX_SNAPSHOTS).map((s) => s.id))
+  const valid = new Set((await listSnapshots(instanceId)).slice(0, maxSnapshots()).map((s) => s.id))
   if (keep) valid.add(keep)
   for (const id of await readdir(dir)) if (!valid.has(id)) await rm(join(dir, id), { recursive: true, force: true })
 }

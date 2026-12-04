@@ -16,13 +16,16 @@ import { Skins } from './pages/Skins'
 import { Versions } from './pages/Versions'
 import { useApp } from './state'
 import { applyThemeVars } from './theme'
+import { SUPPORTER_THEMES } from '../../shared/themes'
 
 const PAGES = { home: Home, versions: Versions, mods: Mods, packs: Packs, servers: Servers, skins: Skins, settings: Settings }
 
 export function App() {
-  const { page, settings } = useApp()
+  const { page, settings, supporter } = useApp()
+  // a supporter theme falls back to dark once the code is gone or expired
+  const theme = SUPPORTER_THEMES.has(settings.theme) && !supporter.active ? 'dark' : settings.theme
   const Page = PAGES[page]
-  useLayoutEffect(() => applyThemeVars(settings.theme, settings.transparency), [settings.theme, settings.transparency])
+  useLayoutEffect(() => applyThemeVars(theme, settings.transparency), [theme, settings.transparency])
   return (
     <div className="app-shell flex h-screen bg-bg text-fg" style={{ backgroundImage: 'var(--bg-image)' }}>
       <Sidebar />

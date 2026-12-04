@@ -103,3 +103,29 @@ html[data-intro] .app-shell > *:not([data-intro-layer]) { opacity: 0; pointer-ev
 
 /* glass themes: the app shell already carries the translucent colour; the page behind it stays clear so the opacity isn't applied twice */
 html[data-glass], html[data-glass] body { background: transparent; }
+
+/* ---------- live backgrounds of the launch card (supporters) ---------- */
+@keyframes hero-pan {
+  from { transform: scale(1.04) translateX(0); }
+  to { transform: scale(1.14) translateX(-4%); }
+}
+.hero-pan { animation: hero-pan 38s ease-in-out infinite alternate; transform-origin: 60% 50%; }
+
+.hero-aurora {
+  background:
+    radial-gradient(40% 55% at 30% 40%, color-mix(in srgb, var(--accent) 55%, transparent), transparent 70%),
+    radial-gradient(35% 50% at 70% 60%, color-mix(in srgb, var(--accent) 35%, #6ee7b7 25%), transparent 70%),
+    radial-gradient(30% 45% at 55% 25%, color-mix(in srgb, var(--accent) 30%, #818cf8 35%), transparent 70%);
+  filter: blur(28px);
+  opacity: 0.85;
+}
+@keyframes hero-aurora {
+  0% { transform: translate(0, 0) rotate(0deg) scale(1); }
+  50% { transform: translate(-6%, 4%) rotate(8deg) scale(1.08); }
+  100% { transform: translate(4%, -3%) rotate(-6deg) scale(1.02); }
+}
+.hero-aurora-move { animation: hero-aurora 22s ease-in-out infinite alternate; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-pan, .hero-aurora-move { animation: none; }
+}

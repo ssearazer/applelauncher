@@ -2,10 +2,10 @@ import { AnimatePresence, Reorder, motion } from 'framer-motion'
 import { Blocks, ChevronRight, ChevronsDown, MoreHorizontal, Pencil, Plus, Power, SquareX, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { type HomeLayout, type HomeSectionId, type QuickActionId } from '../../../shared/home-layout'
-import heroUrl from '../assets/hero.jpg'
 import { useAi } from '../ai-session'
 import { Block } from '../components/Block'
 import { CrashFix } from '../components/CrashFix'
+import { HeroBackground } from '../components/HeroBackground'
 import { FavoriteStar, FavoritesSection, RecentSection } from '../components/Library'
 import { DropZone, EditItem, HomePanel, type EditorTab } from '../components/HomeEditor'
 import { NewsSection, QuickSection, ScreenshotsSection, ServersSection, StatsSection, type HomeAction } from '../components/HomeWidgets'
@@ -122,7 +122,7 @@ export function Home() {
     <div>
       <section className="relative z-10 min-h-[236px] shrink-0 rounded-[24px] border border-line bg-card">
         <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[24px]" aria-hidden>
-          <img src={heroUrl} alt="" draggable={false} className="absolute inset-y-0 right-0 h-full w-[68%] object-cover object-left [mask-image:linear-gradient(to_right,transparent,black_42%)]" />
+          <HeroBackground />
         </div>
         <div className="relative flex min-h-[236px] flex-col justify-center px-10 py-8">
           <h2 className="text-[46px] leading-none font-bold tracking-[-0.035em]">Minecraft</h2>

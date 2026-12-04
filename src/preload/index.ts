@@ -3,6 +3,7 @@ import type {
   Account, AiBuildResult, ChangelogEntry, AiFixResult, AiPlan, AiStep, InstalledVersion, Instance, JobState, LaunchState, Loader, McVersion, ModFile, ModrinthHit, ModSource, ModDetails, ModVersion, ModUpdate, ModUpdateResult, Snapshot, CrashDiagnosis, PackIcon, SearchFilters, CatalogCategory, Settings, UpdateInfo, ShareExport, ShareImportResult, ScreenshotItem
 } from '../shared/types'
 import type { Server, ServerStatus } from '../shared/servers'
+import type { SupporterState } from '../shared/supporter'
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string }
 async function call<T>(channel: string, ...args: unknown[]): Promise<T> {
@@ -105,6 +106,13 @@ const api = {
   },
   crash: {
     diagnose: (id: string) => call<CrashDiagnosis>('crash:diagnose', id)
+  },
+  supporter: {
+    status: () => call<SupporterState>('supporter:status'),
+    activate: (code: string) => call<SupporterState>('supporter:activate', code),
+    remove: () => call<void>('supporter:remove'),
+    pickHero: () => call<boolean>('supporter:pickHero'),
+    heroImage: () => call<string | undefined>('supporter:heroImage')
   },
   ai: {
     plan: (request: string, instanceId?: string) => call<AiPlan>('ai:plan', request, ...(instanceId ? [instanceId] : [])),

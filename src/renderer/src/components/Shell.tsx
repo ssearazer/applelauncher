@@ -21,7 +21,7 @@ const NAV: { id: Page; icon: typeof Home }[] = [
   { id: 'settings', icon: Settings }
 ]
 export function Sidebar() {
-  const { page, go, t, account, dialogs } = useApp()
+  const { page, go, t, account, dialogs, supporter } = useApp()
   return (
     <aside className="flex w-[228px] shrink-0 flex-col border-r border-line bg-surface">
       <div className="drag flex h-[60px] items-center gap-3 px-5">
@@ -49,7 +49,10 @@ export function Sidebar() {
       <button onClick={() => dialogs.setAccounts(true)} className="m-3 flex items-center gap-3 rounded-[14px] p-2.5 text-left transition-colors hover:bg-hover" aria-label={t('accounts.manage')}>
         {account ? <Avatar accountId={account.id} skinUrl={account.skinUrl} name={account.name} size={34} /> : <div className="grid size-[34px] place-items-center rounded-[8px] border border-line text-muted"><UserRound size={16} /></div>}
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[14px] font-semibold">{account?.name ?? t('accounts.none')}</div>
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate text-[14px] font-semibold">{account?.name ?? t('accounts.none')}</span>
+            {supporter.active && <span title={t('sup.active')} className="shrink-0 rounded-full border border-accent/50 px-1.5 py-px text-[10px] font-semibold tracking-[0.02em] text-accent">{t('sup.badge')}</span>}
+          </div>
           <div className="truncate text-[12px] text-muted">{account ? t(account.offline ? 'accounts.offline' : account.valid ? 'accounts.licensed' : 'accounts.expired') : t('accounts.signInHint')}</div>
         </div>
       </button>

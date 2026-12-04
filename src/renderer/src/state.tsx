@@ -3,6 +3,7 @@ import type { Api } from '../../preload/index'
 import type { Server } from '../../shared/servers'
 import type { Account, ChangelogEntry, Instance, JobState, LaunchState, Settings, ShareImportResult } from '../../shared/types'
 import { makeT, type T } from './i18n'
+import type { SupporterState } from '../../shared/supporter'
 
 declare global {
   interface Window { api: Api }
@@ -43,6 +44,8 @@ interface Ctx {
   /** a found update the player is being asked about, and the release notes shown after an update */
   update: { offer?: { version: string }; setOffer: (o?: { version: string }) => void; changelog: ChangelogEntry[]; closeChangelog: () => void }
   dialogs: { accounts: boolean; logs: boolean; setAccounts: (v: boolean) => void; setLogs: (v: boolean) => void }
+  /** whether a valid supporter code is active (checked in the main process) */
+  supporter: SupporterState & { reload: () => Promise<void> }
   /** the window that asks which profile to join a server with (rendered once, opened from the Servers page and the home page) */
   join: { serverId?: string; open: (serverId: string) => void; close: () => void }
   /** home page edit mode: started from Settings, left with Save or Cancel */
@@ -72,6 +75,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [logsOpen, setLogsOpen] = useState(false)
   const [offer, setOffer] = useState<{ version: string }>()
   const [changelog, setChangelog] = useState<ChangelogEntry[]>([])
+  const [supporter, setSupporter] = useState<SupporterState>({ active: false, reason: 'none' })
+  const reloadSupporter = useCallback(async () => setSupporter(await api.supporter.status()), [])
   const seq = useRef(0)
 
   const toast = useCallback((text: string, kind: Toast['kind'] = 'info') => {
@@ -97,6 +102,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void api.settings.get().then(setLocal)
+    void reloadSupporter()
     void reloadInstances()
     void reloadAccounts()
     void reloadServers()
@@ -121,7 +127,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       offJob()
       offUpdate()
     }
-  }, [reloadInstances, reloadAccounts, reloadServers, toast])
+  }, [reloadInstances, reloadAccounts, reloadServers, reloadSupporter, toast])
 
   const setSettings = useCallback(
     async (p: Partial<Settings>) => {
@@ -159,6 +165,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         page, go, toast, toasts, attempt, t,
         update: { offer, setOffer, changelog, closeChangelog: () => setChangelog([]) },
         dialogs: { accounts: accountsOpen, logs: logsOpen, setAccounts: setAccountsOpen, setLogs: setLogsOpen },
+        supporter: { ...supporter, reload: async () => { await reloadSupporter(); setLocal(await api.settings.get()) } },
         join: { serverId: joinId, open: setJoinId, close: () => setJoinId(undefined) },
         homeEdit: { active: homeEditing, set: setHomeEditing }
       }}
