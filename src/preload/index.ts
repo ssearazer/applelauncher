@@ -1,4 +1,3 @@
-import type { AdminOverview, AdminSub, AdminUser, AdminUserCard } from '../shared/admin'
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import type {
   Account, AiBuildResult, ChangelogEntry, AiFixResult, AiPlan, AiStep, InstalledVersion, Instance, JobState, LaunchState, Loader, McVersion, ModFile, ModrinthHit, ModSource, ModDetails, ModVersion, ModUpdate, ModUpdateResult, Snapshot, CrashDiagnosis, PackIcon, SearchFilters, CatalogCategory, Settings, UpdateInfo, ShareExport, ShareImportResult, ScreenshotItem
@@ -107,23 +106,6 @@ const api = {
   },
   crash: {
     diagnose: (id: string) => call<CrashDiagnosis>('crash:diagnose', id)
-  },
-  admin: {
-    status: () => call<{ available: boolean; signedIn: boolean; bot?: string }>('admin:status'),
-    loginStart: () => call<{ request: string; code: string }>('admin:loginStart'),
-    loginWait: (id: string) => call<void>('admin:loginWait', id),
-    logout: () => call<void>('admin:logout'),
-    overview: () => call<AdminOverview>('admin:get', '/overview'),
-    users: () => call<AdminUser[]>('admin:get', '/users'),
-    subs: () => call<AdminSub[]>('admin:get', '/subs'),
-    user: (id: number) => call<AdminUserCard>('admin:get', `/user/${id}`),
-    revoke: (id: string) => call<void>('admin:post', 'revoke', { id }),
-    refund: (order: number) => call<void>('admin:post', 'refund', { id: order }),
-    issue: (user: number, tier: string) => call<{ id: string }>('admin:post', 'issue', { user, tier }),
-    order: (id: number, action: 'ok' | 'no') => call<void>('admin:post', 'order', { id, action }),
-    message: (user: number, text: string) => call<void>('admin:post', 'message', { user, text }),
-    broadcast: (text: string) => call<{ to: number }>('admin:post', 'broadcast', { text }),
-    beta: (notes: string) => call<{ version: string }>('admin:post', 'beta', { notes })
   },
   supporter: {
     status: () => call<SupporterState>('supporter:status'),

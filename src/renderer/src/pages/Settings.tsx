@@ -5,7 +5,6 @@ import { HERO_STYLES, SEASONS, type Settings as S } from '../../../shared/types'
 import { BACKDROPS, SUPPORTER_THEMES, THEMES, THEME_GROUPS, THEME_SEASON, themeDef, type Theme } from '../../../shared/themes'
 import { api, useApp } from '../state'
 import { applyThemeVars } from '../theme'
-import { useDevLogin } from './Admin'
 import { Button, Group, Input, PageHeader, Row, Segmented, Select, Toggle, cx } from '../ui'
 
 type Section = 'appearance' | 'minecraft' | 'launcher' | 'advanced'
@@ -363,10 +362,8 @@ function Launcher() {
 
 /** The bot, the channel and the support chat, one click each. */
 function TelegramGroup() {
-  const { t, attempt, admin } = useApp()
+  const { t, attempt } = useApp()
   const open = (url: string) => () => attempt(() => api.app.openLink(url))
-  // the developer signs in here once: the bot asks to pick the code shown here, then the admin page appears in the sidebar
-  const dev = useDevLogin()
   return (
     <Group title={t('tg.title')}>
       <Row label={t('tg.bot')} hint={`@applelauncherbot · ${t('tg.botHint')}`}>
@@ -378,11 +375,6 @@ function TelegramGroup() {
       <Row label={t('contacts.support')} hint={`${SUPPORT_TG} · ${t('contacts.supportHint')}`}>
         <Button size="sm" onClick={open(SUPPORT_URL)}>{t('contacts.open')}</Button>
       </Row>
-      {!admin.available && (
-        <Row label={t('tg.dev')} hint={dev.code ? t('tg.devCode', { code: dev.code }) : t('tg.devHint')}>
-          <Button size="sm" variant="ghost" disabled={dev.busy} onClick={dev.start}>{dev.busy ? t('tg.devWaiting') : t('tg.devSignIn')}</Button>
-        </Row>
-      )}
     </Group>
   )
 }
