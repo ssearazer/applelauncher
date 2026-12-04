@@ -74,6 +74,7 @@ test('isNewer compares release versions numerically', () => {
   assert.equal(isNewer('applelauncherv1.2.3', '1.2.0'), true)
   assert.equal(isNewer('applelauncherv1.2.3', '1.2.3'), false)
   assert.equal(versionFromTag('applelauncherv1.2.3'), '1.2.3')
+  assert.equal(versionFromTag('v1.4.2-beta.3'), '1.4.2-beta.3')
   assert.equal(versionFromTag('v1.10'), '1.10')
 })
 
@@ -185,4 +186,14 @@ test('aiEndpoint goes to Google by default and to an https proxy when one is set
   assert.equal(aiEndpoint('gemini-2.5-flash', 'http://ai.example.com'), google)
   assert.equal(aiEndpoint('gemini-2.5-flash', 'not a url'), google)
   assert.equal(aiEndpoint('a/b'), 'https://generativelanguage.googleapis.com/v1beta/models/a%2Fb:generateContent')
+})
+
+test('isNewer puts a beta before its release and after the previous one', () => {
+  assert.equal(isNewer('1.4.2-beta.1', '1.4.1'), true)
+  assert.equal(isNewer('1.4.2-beta.2', '1.4.2-beta.1'), true)
+  assert.equal(isNewer('1.4.2-beta.10', '1.4.2-beta.9'), true)
+  assert.equal(isNewer('1.4.2', '1.4.2-beta.5'), true)
+  assert.equal(isNewer('1.4.2-beta.5', '1.4.2'), false)
+  assert.equal(isNewer('1.4.2-beta.1', '1.4.2-beta.1'), false)
+  assert.equal(isNewer('v1.4.1', 'v1.4.1'), false)
 })
