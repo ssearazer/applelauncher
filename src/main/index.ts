@@ -23,6 +23,7 @@ import * as mods from './mods'
 import * as crash from './crash'
 import * as snapshots from './snapshots'
 import * as supporter from './supporter'
+import * as admin from './admin'
 import * as screenshots from './screenshots'
 import * as servers from './servers'
 import * as updater from './updater'
@@ -451,6 +452,12 @@ function registerIpc() {
   handle('app:openLogs', [], () => shell.openPath(logsDir()))
   handle('app:openGameDir', [], () => shell.openPath(gameRoot()))
   // links inside mod descriptions: any https page, opened in the system browser (never inside the launcher)
+  // admin panel: only reachable when the developer's bot runs on this computer (see main/admin.ts)
+  handle('admin:status', [], () => admin.status())
+  handle('admin:login', [], () => admin.login())
+  handle('admin:logout', [], () => admin.logout())
+  handle('admin:get', [z.string().regex(/^\/(overview|users|subs|user\/\d{1,15})$/)], (path) => admin.get(path))
+  handle('admin:post', [z.enum(['revoke', 'refund', 'issue', 'order', 'message', 'broadcast', 'beta']), z.record(z.string(), z.union([z.string().max(4000), z.number()]))], (action, body) => admin.post(action, body))
   handle('app:openLink', [z.string().url().max(500).refine((u) => u.startsWith('https://'), 'Только https-ссылки')], (url) => shell.openExternal(url))
   // fixed address, nothing from the UI goes into the link
   handle('app:mailSupport', [], () => shell.openExternal('mailto:applelaunchersupport@gmail.com?subject=AppleLauncher'))

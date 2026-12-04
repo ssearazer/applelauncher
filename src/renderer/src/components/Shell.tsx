@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { Blocks, Boxes, Heart, Sparkles, Copy, ExternalLink, Home, Layers, LogIn, Plus, Server, Settings, Shirt, Trash2, UserRound, X } from 'lucide-react'
+import { Blocks, Boxes, Heart, ShieldCheck, Sparkles, Copy, ExternalLink, Home, Layers, LogIn, Plus, Server, Settings, Shirt, Trash2, UserRound, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { api, formatBytes, useApp, type Page } from '../state'
 import { Button, IconButton, Input, Modal, Progress, cx } from '../ui'
@@ -21,7 +21,9 @@ const NAV: { id: Page; icon: typeof Home }[] = [
   { id: 'settings', icon: Settings }
 ]
 export function Sidebar() {
-  const { page, go, t, account, dialogs, supporter } = useApp()
+  const { page, go, t, account, dialogs, supporter, admin } = useApp()
+  // the admin entry shows only where the developer has signed in (Settings → Telegram)
+  const nav = admin.available ? [...NAV, { id: 'admin' as Page, icon: ShieldCheck }] : NAV
   return (
     <aside className="flex w-[228px] shrink-0 flex-col border-r border-line bg-surface">
       <div className="drag flex h-[60px] items-center gap-3 px-5">
@@ -33,7 +35,7 @@ export function Sidebar() {
         <div className="mx-4 mt-2 border-t border-line" />
       </div>
       <nav aria-label={t('nav')} className="flex flex-1 flex-col gap-1 px-3 pt-2">
-        {NAV.map(({ id, icon: Icon }) => (
+        {nav.map(({ id, icon: Icon }) => (
           <button
             key={id}
             onClick={() => go(id)}

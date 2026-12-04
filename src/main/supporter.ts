@@ -17,7 +17,8 @@ const PUBLIC_KEY = 'qyvCOfbBDVLgWX/mAI37IXFTVmOOfWjL64ioCT3ztsM='
 const SPKI_ED25519 = Buffer.from('302a300506032b6570032100', 'hex')
 const publicKey = createPublicKey({ key: Buffer.concat([SPKI_ED25519, Buffer.from(PUBLIC_KEY, 'base64')]), format: 'der', type: 'spki' })
 
-const REVOKED_URL = 'https://applelauncher.site/revoked-codes.json'
+/** the bot server answers at once after a cancellation; the website copy is the fallback */
+const REVOKED_URLS = ['https://applelauncher-bot.jjwjwjdx-c92.workers.dev/revoked-codes.json', 'https://applelauncher.site/revoked-codes.json']
 const REVOKED_FILE = 'revoked-codes.json'
 const DAY = 86_400_000
 
@@ -27,15 +28,14 @@ let revokedAt = readStore<{ at?: number }>(REVOKED_FILE, {}).at ?? 0
 /** Re-reads the list of revoked codes from the website at most once a day. Offline the saved list is kept. */
 export async function refreshRevoked(force = false): Promise<void> {
   if (!force && Date.now() - revokedAt < DAY) return
-  try {
-    const r = await getJson<{ revoked?: unknown }>(REVOKED_URL)
-    const ids = Array.isArray(r.revoked) ? r.revoked.filter((x): x is string => typeof x === 'string' && /^[0-9a-f]{16}$/.test(x)) : []
-    revoked = new Set(ids)
-    revokedAt = Date.now()
-    writeJson(REVOKED_FILE, { at: revokedAt, ids })
-  } catch {
-    // no file yet or no internet: nothing is revoked beyond what was saved before
-  }
+  const lists = await Promise.allSettled(REVOKED_URLS.map((u) => getJson<{ revoked?: unknown }>(u)))
+  const got = lists.flatMap((r) => (r.status === 'fulfilled' && Array.isArray(r.value.revoked) ? [r.value.revoked] : []))
+  // no internet or neither list answered: nothing is revoked beyond what was saved before
+  if (!got.length) return
+  const ids = [...new Set(got.flat().filter((x): x is string => typeof x === 'string' && /^[0-9a-f]{16}$/.test(x)))]
+  revoked = new Set(ids)
+  revokedAt = Date.now()
+  writeJson(REVOKED_FILE, { at: revokedAt, ids })
 }
 
 export function checkCode(code: string): SupporterState {

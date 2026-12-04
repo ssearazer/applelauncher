@@ -8,6 +8,7 @@ import { QuickSearch } from './components/Library'
 import { Seasons } from './components/Seasons'
 import { ChangelogDialog, UpdateDialog } from './components/UpdateDialogs'
 import { AccountsDialog, LogDialog, Sidebar, TitleBar, Toasts } from './components/Shell'
+import { Admin } from './pages/Admin'
 import { Home } from './pages/Home'
 import { Mods } from './pages/Mods'
 import { Packs } from './pages/Packs'
@@ -19,7 +20,7 @@ import { useApp } from './state'
 import { applyThemeVars } from './theme'
 import { SUPPORTER_THEMES } from '../../shared/themes'
 
-const PAGES = { home: Home, versions: Versions, mods: Mods, packs: Packs, servers: Servers, skins: Skins, settings: Settings }
+const PAGES = { admin: Admin, home: Home, versions: Versions, mods: Mods, packs: Packs, servers: Servers, skins: Skins, settings: Settings }
 
 export function App() {
   const { page, settings, supporter } = useApp()
