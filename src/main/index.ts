@@ -20,6 +20,8 @@ import * as instances from './instances'
 import * as mc from './minecraft'
 import * as curseforge from './curseforge'
 import * as mods from './mods'
+import * as crash from './crash'
+import * as snapshots from './snapshots'
 import * as screenshots from './screenshots'
 import * as servers from './servers'
 import * as updater from './updater'
@@ -390,6 +392,19 @@ function registerIpc() {
   handle('mods:categories', [z.enum(['mod', 'modpack']), modSource], (t, s) => mods.categories(t, s))
   handle('mods:versions', [id, modSource, projectId, z.boolean()], (i, s, p, all) => mods.listVersions(i, s, p, all))
   handle('mods:install', [id, projectId, modSource, projectId.optional()], (i, p, s, v) => withJob(`mod:${p}`, 'Установка мода', () => mods.installMod(i, p, undefined, { source: s, versionId: v, replace: true })))
+  handle('mods:checkUpdates', [id], (i) => mods.checkUpdates(i))
+  handle('mods:update', [id, z.array(z.object({ file: fileName, title: z.string().max(200), source: modSource, projectId, versionId: projectId }).strict()).min(1).max(500)], (i, items) => {
+    if (mc.isRunning()) throw new Error('Закройте игру, прежде чем обновлять моды')
+    return withJob(`mod:update:${i}`, 'Обновление модов', (p) => mods.updateMods(i, items, p))
+  })
+  handle('snapshots:list', [id], (i) => snapshots.listSnapshots(i))
+  handle('snapshots:create', [id], (i) => snapshots.createSnapshot(i, 'manual', 'Вручную'))
+  handle('snapshots:restore', [id, z.string().uuid()], (i, s) => {
+    if (mc.isRunning()) throw new Error('Закройте игру, прежде чем возвращать снимок')
+    return snapshots.restoreSnapshot(i, s)
+  })
+  handle('snapshots:remove', [id, z.string().uuid()], (i, s) => snapshots.removeSnapshot(i, s))
+  handle('crash:diagnose', [id], (i) => crash.diagnose(i))
   handle('mods:changeVersion', [id, fileName, modSource, projectId, projectId], (i, f, s, p, v) => withJob(`mod:${p}`, 'Смена версии мода', () => mods.changeVersion(i, f, s, p, v)))
 
 

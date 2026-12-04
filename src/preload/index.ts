@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import type {
-  Account, AiBuildResult, ChangelogEntry, AiFixResult, AiPlan, AiStep, InstalledVersion, Instance, JobState, LaunchState, Loader, McVersion, ModFile, ModrinthHit, ModSource, ModDetails, ModVersion, PackIcon, SearchFilters, CatalogCategory, Settings, UpdateInfo, ShareExport, ShareImportResult, ScreenshotItem
+  Account, AiBuildResult, ChangelogEntry, AiFixResult, AiPlan, AiStep, InstalledVersion, Instance, JobState, LaunchState, Loader, McVersion, ModFile, ModrinthHit, ModSource, ModDetails, ModVersion, ModUpdate, ModUpdateResult, Snapshot, CrashDiagnosis, PackIcon, SearchFilters, CatalogCategory, Settings, UpdateInfo, ShareExport, ShareImportResult, ScreenshotItem
 } from '../shared/types'
 import type { Server, ServerStatus } from '../shared/servers'
 
@@ -93,7 +93,18 @@ const api = {
     categories: (type: 'mod' | 'modpack', source: ModSource = 'modrinth') => call<CatalogCategory[]>('mods:categories', type, source),
     versions: (id: string, source: ModSource, projectId: string, all: boolean) => call<ModVersion[]>('mods:versions', id, source, projectId, all),
     install: (id: string, projectId: string, source: ModSource = 'modrinth', versionId?: string) => call<string[]>('mods:install', id, projectId, source, versionId),
-    changeVersion: (id: string, file: string, source: ModSource, projectId: string, versionId: string) => call<string[]>('mods:changeVersion', id, file, source, projectId, versionId)
+    changeVersion: (id: string, file: string, source: ModSource, projectId: string, versionId: string) => call<string[]>('mods:changeVersion', id, file, source, projectId, versionId),
+    checkUpdates: (id: string) => call<ModUpdate[]>('mods:checkUpdates', id),
+    update: (id: string, items: Pick<ModUpdate, 'file' | 'title' | 'source' | 'projectId' | 'versionId'>[]) => call<ModUpdateResult>('mods:update', id, items)
+  },
+  snapshots: {
+    list: (id: string) => call<Snapshot[]>('snapshots:list', id),
+    create: (id: string) => call<Snapshot>('snapshots:create', id),
+    restore: (id: string, snapshotId: string) => call<Snapshot>('snapshots:restore', id, snapshotId),
+    remove: (id: string, snapshotId: string) => call<void>('snapshots:remove', id, snapshotId)
+  },
+  crash: {
+    diagnose: (id: string) => call<CrashDiagnosis>('crash:diagnose', id)
   },
   ai: {
     plan: (request: string, instanceId?: string) => call<AiPlan>('ai:plan', request, ...(instanceId ? [instanceId] : [])),

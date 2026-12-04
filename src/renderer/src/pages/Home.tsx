@@ -229,7 +229,7 @@ export function Home() {
         </div>
       </section>
 
-      {!running && !editing && <CrashFix inst={selected} crashed={mine && launch.phase === 'error'} />}
+      {!running && !editing && <CrashFix inst={selected} crashed={mine && launch.phase === 'error'} onEdit={openEdit} />}
     </div>
   )
 
