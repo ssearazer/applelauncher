@@ -266,6 +266,8 @@ function registerIpc() {
     if ('theme' in patch || 'backdrop' in patch) applyTheme()
     if ('scale' in patch) win?.webContents.setZoomFactor(s.scale)
     if ('autostart' in patch && app.isPackaged) void setAutostart(s.autostart)
+    // switching the beta channel on looks for a beta right away
+    if (patch.betaUpdates === true && app.isPackaged) updater.checkOnStartup((info) => send('update', info))
     return s
   })
 
@@ -529,6 +531,7 @@ app.whenReady().then(() => {
   // a revoked supporter code stops working within a day; offline the last list is used
   void supporter.refreshRevoked().then(applyTheme)
   if (app.isPackaged && getSettings().checkUpdates) updater.checkOnStartup((info) => send('update', info))
+  if (app.isPackaged) updater.watchBetas((info) => send('update', info))
 })
 app.on('second-instance', (_e, argv) => {
   showWindow()

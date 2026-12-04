@@ -141,6 +141,21 @@ export async function latestReleases(limit: number): Promise<ChangelogEntry[]> {
 }
 
 /** Silent check at startup; calls back only when there is something new. */
+/** The version already offered, so a dismissed offer is not repeated every few hours. */
+let offered = ''
+
 export function checkOnStartup(notify: (info: UpdateInfo) => void): void {
-  check().then((info) => info.status === 'available' && notify(info), () => undefined)
+  check().then((info) => {
+    if (info.status !== 'available' || info.version === offered) return
+    offered = info.version
+    notify(info)
+  }, () => undefined)
+}
+
+/** Betas come out more often than releases: supporters on the beta channel are checked every three hours while the launcher runs. */
+export function watchBetas(notify: (info: UpdateInfo) => void): void {
+  setInterval(() => {
+    const s = getSettings()
+    if (s.checkUpdates && s.betaUpdates && isSupporter()) checkOnStartup(notify)
+  }, 3 * 3_600_000).unref()
 }

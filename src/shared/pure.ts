@@ -105,20 +105,29 @@ export function cleanText(s: unknown, max: number): string {
 
 /** Pulls the version out of a release tag or version string: "v1.2.3", "applelauncherv1.2.3", "release-1.2" -> "1.2.3" / "1.2". */
 export function versionFromTag(tag: string): string {
-  const m = /(\d+(?:\.\d+){0,2})/.exec(tag)
-  return m ? m[1] : ''
+  const m = /(\d+(?:\.\d+){0,2})(-beta\.\d+)?/i.exec(tag)
+  return m ? m[1] + (m[2]?.toLowerCase() ?? '') : ''
 }
 
-/** True when version `a` (e.g. "v1.2.0" or "applelauncherv1.2.3") is newer than `b`. Compares numeric parts; a missing part counts as 0. */
+/**
+ * True when version `a` (e.g. "v1.2.0" or "applelauncherv1.2.3") is newer than `b`. Compares numeric parts; a missing part counts as 0.
+ * A beta comes before its release: 1.4.2-beta.1 < 1.4.2-beta.2 < 1.4.2.
+ */
 export function isNewer(a: string, b: string): boolean {
-  const parts = (v: string) => versionFromTag(v).split('.').map((n) => Number.parseInt(n, 10) || 0)
+  const parts = (v: string) => {
+    const [num, beta] = versionFromTag(v).split('-beta.')
+    return [...num.split('.').map((n) => Number.parseInt(n, 10) || 0), beta === undefined ? Infinity : Number(beta)]
+  }
   const x = parts(a), y = parts(b)
-  for (let i = 0; i < 3; i++) {
+  for (const i of [0, 1, 2]) {
     const d = (x[i] ?? 0) - (y[i] ?? 0)
     if (d) return d > 0
   }
-  return false
+  return x[x.length - 1] > y[y.length - 1]
 }
+
+/** True for a beta version such as 1.4.2-beta.1. */
+export const isBeta = (v: string) => /-beta\.\d+$/.test(versionFromTag(v))
 
 /** Text of a generateContent answer: the text parts of the first candidate, joined (empty when there is none). */
 export function geminiText(data: unknown): string {
