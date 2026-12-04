@@ -261,3 +261,29 @@ export interface AiFixResult {
   added: { title: string; reason: string }[]
   skipped: string[]
 }
+
+/* ---------- snapshots, mod updates, crash help ---------- */
+
+export type SnapshotReason = 'manual' | 'update' | 'restore'
+/** A saved copy of a profile's mods and configs (main/snapshots.ts). */
+export interface Snapshot { id: string; created: number; reason: SnapshotReason; label: string; mods: number; bytes: number }
+
+/** A newer release of an installed mod for the profile's game version and loader. */
+export interface ModUpdate { file: string; title: string; iconUrl?: string | null; source: ModSource; projectId: string; versionId: string; from: string; to: string }
+export interface ModUpdateResult { updated: number; failed: { title: string; error: string }[]; snapshot: Snapshot }
+
+/** One finding about a crash, with what the window can offer to fix it. */
+export interface CrashHelp {
+  kind: import('./crash').CrashKind
+  /** installed jars the finding is about (enabled or not) */
+  files: { file: string; title: string; enabled: boolean }[]
+  /** the needed mod is there but switched off: these files only need switching on */
+  enable?: { file: string; title: string }[]
+  /** the mod to install or update, resolved on Modrinth */
+  install?: { projectId: string; title: string }
+  /** names of the mods the log mentions, for the text */
+  names: string[]
+  detail?: string
+  line: string
+}
+export interface CrashDiagnosis { findings: CrashHelp[]; /** the snapshot made before the last mod update, if any */ updateSnapshot?: Snapshot; aiAvailable: boolean }

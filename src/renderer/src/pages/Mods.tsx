@@ -1,10 +1,11 @@
-import { Blocks, Check, Download, History, Package, Trash2 } from 'lucide-react'
+import { Blocks, Camera, Check, Download, History, Package, RefreshCw, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { categoryLabel } from '../mod-categories'
 import { CURSEFORGE_ENABLED } from '../../../shared/features'
 import { MOD_SORTS, type CatalogCategory, type Instance, type ModFile, type ModrinthHit, type ModSort, type ModSource, type ModVersion, type SearchFilters } from '../../../shared/types'
 import { LOADER_NAME } from '../components/InstanceDialog'
 import { ModDetailsDialog, type DetailsTarget } from '../components/ModDetailsDialog'
+import { SnapshotsDialog, UpdatesDialog } from '../components/ModTools'
 import { api, formatBytes, useApp } from '../state'
 import { Button, Empty, IconButton, Input, Modal, PageHeader, SearchField, Segmented, Select, Skeleton, Toggle, cx } from '../ui'
 
@@ -83,6 +84,7 @@ export function InstalledMods({ inst, onBrowse }: { inst: Instance; onBrowse?: (
   const [mods, setMods] = useState<ModFile[]>()
   const [q, setQ] = useState('')
   const [versionsOf, setVersionsOf] = useState<VersionTarget>()
+  const [tool, setTool] = useState<'updates' | 'snapshots'>()
   const reload = useCallback(async () => setMods(await attempt(() => api.mods.list(inst.id)) ?? []), [inst.id, attempt])
   const doneJobs = Object.values(jobs).filter((j) => j.id.startsWith('mod:') && j.done).length
   useEffect(() => {
@@ -90,14 +92,26 @@ export function InstalledMods({ inst, onBrowse }: { inst: Instance; onBrowse?: (
     void reload()
   }, [reload, doneJobs])
 
-  if (!mods) return <div className="space-y-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[68px] rounded-[14px]" />)}</div>
-  if (!mods.length) return <Empty icon={<Blocks size={20} />} title={t('mods.empty')} text={t('mods.emptyText')} action={onBrowse && <Button variant="primary" onClick={onBrowse}>{t('mods.browse')}</Button>} />
+  // the dialogs stay mounted while the list reloads (a finished update reloads it), so they keep their own state
+  const tools = (
+    <>
+      <UpdatesDialog inst={inst} open={tool === 'updates'} onClose={() => setTool(undefined)} onDone={() => void reload()} />
+      <SnapshotsDialog inst={inst} open={tool === 'snapshots'} onClose={() => setTool(undefined)} onChanged={() => void reload()} />
+    </>
+  )
+  if (!mods) return <>{tools}<div className="space-y-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[68px] rounded-[14px]" />)}</div></>
+  if (!mods.length) return <>{tools}<Empty icon={<Blocks size={20} />} title={t('mods.empty')} text={t('mods.emptyText')} action={onBrowse && <Button variant="primary" onClick={onBrowse}>{t('mods.browse')}</Button>} /></>
   const shown = mods.filter((m) => m.title.toLowerCase().includes(q.toLowerCase()))
   return (
     <>
+      {tools}
       <div className="mb-3 flex items-center justify-between gap-3">
         <SearchField value={q} onChange={setQ} placeholder={t('mods.filter')} className="w-64" />
-        <span className="text-[12px] text-muted">{t('mods.count', { on: mods.filter((m) => m.enabled).length, all: mods.length })}</span>
+        <div className="flex items-center gap-2">
+          <span className="mr-1 text-[12px] text-muted">{t('mods.count', { on: mods.filter((m) => m.enabled).length, all: mods.length })}</span>
+          <Button size="sm" onClick={() => setTool('updates')}><RefreshCw size={13} /> {t('upd.button')}</Button>
+          <Button size="sm" onClick={() => setTool('snapshots')}><Camera size={13} /> {t('snap.button')}</Button>
+        </div>
       </div>
       <ul className="flex flex-col gap-2">
         {shown.map((m) => (

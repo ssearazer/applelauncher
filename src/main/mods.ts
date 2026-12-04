@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import type { Instance, ModDetails, ModFile, ModrinthHit, ModSource, ModVersion, CatalogCategory, SearchFilters } from '../shared/types'
+import type { Instance, ModDetails, ModFile, ModrinthHit, ModSource, ModUpdate, ModUpdateResult, ModVersion, CatalogCategory, SearchFilters } from '../shared/types'
+import { createSnapshot } from './snapshots'
 import * as cf from './curseforge'
 import type { MetaEntry, Resolved } from './curseforge'
 import { download, fileHash, getJson, postJson } from './net'
@@ -302,6 +303,79 @@ export async function changeVersion(instanceId: string, file: string, source: Mo
     m[name] = r.entry
   })
   return [name, ...(await installDeps(inst, source, r.deps, new Set([`${source}:${projectId}`])))]
+}
+
+/* ---------- updating mods ---------- */
+
+/**
+ * Newer releases of the installed mods for this profile's game version and loader. Modrinth mods are checked in one request
+ * by file hash; CurseForge mods by their newest compatible release file. Betas and alphas are never offered.
+ */
+export async function checkUpdates(instanceId: string): Promise<ModUpdate[]> {
+  const inst = getInstance(instanceId)
+  if (inst.loader === 'vanilla') return []
+  const found = (await identify(inst)).filter((f) => f.entry)
+  const out: ModUpdate[] = []
+  const mr = found.filter((f) => f.entry!.source === 'modrinth')
+  if (mr.length) {
+    const hashes = await Promise.all(mr.map((f) => fileHash(join(f.dir, f.file), 'sha1')))
+    const latest = await postJson<Record<string, MrVersion>>(`${MODRINTH}/version_files/update`, {
+      hashes,
+      algorithm: 'sha1',
+      loaders: loaderFacets(inst),
+      game_versions: [inst.minecraft],
+      version_types: ['release']
+    })
+    mr.forEach((f, i) => {
+      const v = latest[hashes[i]]
+      const e = f.entry!
+      if (v && v.id !== e.versionId && v.project_id === e.projectId) {
+        out.push({ file: f.file, title: e.title, iconUrl: e.iconUrl, source: 'modrinth', projectId: e.projectId, versionId: v.id, from: e.version, to: v.version_number })
+      }
+    })
+  }
+  for (const f of found.filter((x) => x.entry!.source === 'curseforge')) {
+    const e = f.entry!
+    try {
+      const v = (await cf.versions(inst, e.projectId, false)).find((x) => x.channel === 'release')
+      if (v && v.id !== e.versionId) out.push({ file: f.file, title: e.title, iconUrl: e.iconUrl, source: 'curseforge', projectId: e.projectId, versionId: v.id, from: e.version, to: v.version })
+    } catch {
+      // CurseForge is unreachable or the key is missing: those mods are simply not checked
+    }
+  }
+  return out.sort((a, b) => a.title.localeCompare(b.title))
+}
+
+/** Saves a snapshot, then swaps each mod for the chosen version. One mod that fails does not stop the others. */
+export async function updateMods(instanceId: string, items: Pick<ModUpdate, 'file' | 'title' | 'source' | 'projectId' | 'versionId'>[], onProgress: (p: number, detail?: string) => void): Promise<ModUpdateResult> {
+  getInstance(instanceId)
+  const snapshot = await createSnapshot(instanceId, 'update', 'Перед обновлением модов')
+  let updated = 0
+  const failed: ModUpdateResult['failed'] = []
+  for (const [i, it] of items.entries()) {
+    onProgress(i / items.length, `Обновление: ${it.title}`)
+    try {
+      await changeVersion(instanceId, it.file, it.source, it.projectId, it.versionId)
+      updated++
+    } catch (e) {
+      failed.push({ title: it.title, error: e instanceof Error ? e.message : String(e) })
+    }
+  }
+  onProgress(1)
+  return { updated, failed, snapshot }
+}
+
+/** A Modrinth project for a mod id from a game log (ids and slugs often differ: cloth_config / cloth-config, architectury / architectury-api). */
+export async function findProjectForModId(instanceId: string, modId: string): Promise<{ projectId: string; title: string } | undefined> {
+  const inst = getInstance(instanceId)
+  for (const slug of [...new Set([modId, modId.replace(/_/g, '-')])]) {
+    const p = await getJson<MrProject & { project_type?: string }>(`${MODRINTH}/project/${encodeURIComponent(slug)}`).catch(() => undefined)
+    if (p && (p.project_type ?? 'mod') === 'mod') return { projectId: p.id, title: p.title }
+  }
+  const r = await search(modId.replace(/[_-]/g, ' '), inst.id, 'mod', 0, true).catch(() => undefined)
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
+  const hit = r?.hits.find((h) => norm(h.slug).startsWith(norm(modId)) || norm(h.title) === norm(modId))
+  return hit ? { projectId: hit.project_id, title: hit.title } : undefined
 }
 
 export const versionFiles = (hashes: string[]) => postJson<Record<string, MrVersion>>(`${MODRINTH}/version_files`, { hashes, algorithm: 'sha1' })
