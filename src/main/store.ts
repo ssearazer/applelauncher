@@ -4,7 +4,7 @@ import { homedir } from 'node:os'
 import { isAbsolute, join, resolve, sep } from 'node:path'
 import { defaultHome, normalizeHome } from '../shared/home-layout'
 import { defaultGameDir } from '../shared/platform'
-import type { Instance, Settings } from '../shared/types'
+import { HERO_STYLES, type Instance, type Settings } from '../shared/types'
 import { isThemeId } from '../shared/themes'
 import { normalizeFavorites, normalizeRecent } from '../shared/library'
 
@@ -55,7 +55,11 @@ const defaults = (): Settings => ({
   home: defaultHome(),
   recent: [],
   recentEnabled: true,
-  favorites: []
+  favorites: [],
+  supporterCode: '',
+  betaUpdates: false,
+  heroStyle: 'classic',
+  heroImage: ''
 })
 
 let settings: Settings | undefined
@@ -66,6 +70,7 @@ export function getSettings(): Settings {
     s.home = normalizeHome(s.home) // a file from an older version has no layout yet; a damaged one is repaired
     s.recent = normalizeRecent(s.recent)
     s.favorites = normalizeFavorites(s.favorites)
+    if (!(HERO_STYLES as readonly string[]).includes(s.heroStyle)) s.heroStyle = 'classic'
     return s
   })()
   return settings

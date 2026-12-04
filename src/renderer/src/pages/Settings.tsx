@@ -1,8 +1,8 @@
-import { Check, Cpu, Gamepad2, Paintbrush, Wrench } from 'lucide-react'
+import { Check, Cpu, Lock, Gamepad2, Paintbrush, Wrench } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { defaultHome, sameHome } from '../../../shared/home-layout'
-import { SEASONS, type Settings as S } from '../../../shared/types'
-import { BACKDROPS, THEMES, THEME_GROUPS, THEME_SEASON, themeDef, type Theme } from '../../../shared/themes'
+import { HERO_STYLES, SEASONS, type Settings as S } from '../../../shared/types'
+import { BACKDROPS, SUPPORTER_THEMES, THEMES, THEME_GROUPS, THEME_SEASON, themeDef, type Theme } from '../../../shared/themes'
 import { api, useApp } from '../state'
 import { applyThemeVars } from '../theme'
 import { Button, Group, Input, PageHeader, Row, Segmented, Select, Toggle, cx } from '../ui'
@@ -118,8 +118,9 @@ function ThemePreview({ id }: { id: Theme }) {
 }
 
 function ThemePicker() {
-  const { t, settings: s, setSettings } = useApp()
+  const { t, settings: s, setSettings, supporter, toast } = useApp()
   const pick = (id: Theme) => {
+    if (SUPPORTER_THEMES.has(id) && !supporter.active) return toast(t('sup.locked'))
     // a seasonal theme brings its seasonal effect along; the effect can still be changed separately
     const season = THEME_SEASON[id]
     void setSettings({ theme: id, ...(season ? { season } : {}) })
@@ -134,6 +135,7 @@ function ThemePicker() {
           <div role="radiogroup" aria-label={t(`theme.group.${g}`)} className="grid grid-cols-[repeat(auto-fill,minmax(132px,1fr))] gap-2">
             {THEMES.filter((d) => d.group === g).map((d) => {
               const on = s.theme === d.id
+              const locked = SUPPORTER_THEMES.has(d.id) && !supporter.active
               return (
                 <button
                   key={d.id}
@@ -146,6 +148,7 @@ function ThemePicker() {
                   <span className="flex items-center justify-between gap-1 px-1 pb-0.5 text-[12px] font-medium">
                     <span className="truncate">{t(`theme.${d.id}`)}</span>
                     {on && <Check size={13} aria-hidden className="shrink-0" />}
+                    {locked && !on && <Lock size={12} aria-label={t('sup.badge')} className="shrink-0 text-muted" />}
                   </span>
                 </button>
               )
@@ -181,6 +184,32 @@ function Transparency() {
   )
 }
 
+/** Background of the launch card on the home screen. Everything but the classic picture is for supporters. */
+function HeroPicker() {
+  const { t, settings: s, setSettings, supporter, toast, attempt } = useApp()
+  const choose = async (v: S['heroStyle']) => {
+    if (v !== 'classic' && !supporter.active) return toast(t('sup.locked'))
+    if (v === 'custom' && !s.heroImage) return pickImage()
+    await setSettings({ heroStyle: v })
+  }
+  const pickImage = async () => {
+    if (!supporter.active) return toast(t('sup.locked'))
+    if (await attempt(async () => (await api.supporter.pickHero(), true))) await supporter.reload()
+  }
+  return (
+    <Group title={t('hero.title')}>
+      <Row label={t('hero.title')} hint={t('hero.hint')}>
+        <Segmented label={t('hero.title')} value={supporter.active ? s.heroStyle : 'classic'} onChange={(v) => void choose(v)} options={HERO_STYLES.map((v) => ({ value: v, label: t(`hero.${v}`) }))} />
+      </Row>
+      {supporter.active && s.heroStyle === 'custom' && (
+        <Row label={t('hero.pick')}>
+          <Button size="sm" onClick={pickImage}>{t('hero.pick')}</Button>
+        </Row>
+      )}
+    </Group>
+  )
+}
+
 function Appearance() {
   const { t, settings: s } = useApp()
   const set = useSet()
@@ -189,6 +218,7 @@ function Appearance() {
       <PageHeader title={t('settings.appearance')} />
       <h2 className="mb-3 px-1 text-[15px] font-semibold">{t('settings.theme')}</h2>
       <ThemePicker />
+      <HeroPicker />
       <Group>
         {themeDef(s.theme).material && (
           <Row label={t('settings.transparency')} hint={t('settings.transparencyHint')}>
@@ -310,6 +340,7 @@ function Launcher() {
           <Button size="sm" disabled={s.recent.length === 0} onClick={async () => { await setSettings({ recent: [] }); toast(t('settings.historyCleared')) }}>{t('common.clear')}</Button>
         </Row>
       </Group>
+      <SupporterGroup />
       <Group title={t('settings.updates')}>
         <Row label={t('settings.autoUpdate')} hint={t('settings.autoUpdateHint')}>
           <Toggle label={t('settings.autoUpdate')} checked={s.checkUpdates} onChange={set('checkUpdates')} />
@@ -322,6 +353,62 @@ function Launcher() {
         <PathRow label={t('settings.downloads')} hint={t('settings.downloadsHint')} value={s.downloadsDir} pick={async () => { const p = await attempt(() => api.app.pickDir()); if (p) await set('downloadsDir')(p) }} />
       </Group>
     </>
+  )
+}
+
+/** Codes are bought from the developer in Telegram; the launcher only checks their signature. */
+function SupporterGroup() {
+  const { t, settings: s, attempt, toast, supporter, setSettings } = useApp()
+  const [code, setCode] = useState('')
+  const [busy, setBusy] = useState(false)
+  const date = (ms: number) => new Date(ms).toLocaleDateString(s.language === 'en' ? 'en-GB' : 'ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
+  const activate = async () => {
+    setBusy(true)
+    const ok = await attempt(async () => (await api.supporter.activate(code.trim()), true))
+    setBusy(false)
+    if (!ok) return
+    setCode('')
+    await supporter.reload()
+    toast(t('sup.activated'))
+  }
+  const status = supporter.active
+    ? supporter.expires ? t('sup.until', { date: date(supporter.expires) }) : t('sup.forever')
+    : supporter.reason === 'expired' ? t('sup.expired', { date: date(supporter.expires ?? 0) })
+    : supporter.reason === 'revoked' ? t('sup.revoked')
+    : supporter.reason === 'invalid' ? t('sup.invalid') : undefined
+  return (
+    <Group title={t('sup.title')}>
+      {supporter.active ? (
+        <Row label={t('sup.active')} hint={status}>
+          <Button size="sm" variant="ghost" onClick={async () => { if (await attempt(async () => (await api.supporter.remove(), true))) { await supporter.reload(); toast(t('sup.removed')) } }}>{t('sup.remove')}</Button>
+        </Row>
+      ) : (
+        <>
+          <div className="px-4 py-3 text-[13px]">
+            <p className="mb-1.5">{t('sup.pitch')}</p>
+            <ul className="list-disc space-y-0.5 pl-5 text-muted">
+              {(['themes', 'hero', 'badge', 'beta', 'snapshots', 'priority'] as const).map((k) => <li key={k}>{t(`sup.perk.${k}`)}</li>)}
+            </ul>
+            {status && <p className="mt-2 text-[12px] text-accent">{status}</p>}
+          </div>
+          <Row label={t('sup.buy')}>
+            <Button size="sm" onClick={() => attempt(() => api.app.openLink(SUPPORT_URL))}>{t('contacts.open')}</Button>
+          </Row>
+          <Row label={t('sup.code')}>
+            <Input className="w-64 font-mono text-[12px]" value={code} placeholder="ALS1-…" aria-label={t('sup.code')} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && code.trim() && !busy && void activate()} />
+            <Button size="sm" disabled={!code.trim() || busy} onClick={activate}>{t('sup.activate')}</Button>
+          </Row>
+        </>
+      )}
+      {supporter.active && (
+        <>
+          <Row label={t('sup.beta')} hint={t('sup.betaHint')}>
+            <Toggle label={t('sup.beta')} checked={s.betaUpdates} onChange={(v) => void setSettings({ betaUpdates: v })} />
+          </Row>
+          <p className="px-4 py-3 text-[12px] text-muted">{t('sup.priority')}</p>
+        </>
+      )}
+    </Group>
   )
 }
 

@@ -5,6 +5,8 @@ import { basename, join } from 'node:path'
 import { isNewer, sha256FromDigest, versionFromTag } from '../shared/pure'
 import type { ChangelogEntry, UpdateInfo } from '../shared/types'
 import { HttpError, download, getJson } from './net'
+import { getSettings } from './store'
+import { isSupporter } from './supporter'
 
 const REPO = 'ssearazer/applelauncher'
 
@@ -44,8 +46,10 @@ async function checkGithub(): Promise<UpdateInfo> {
   }
   // The newest published release by version number, whatever its tag is called
   let best: { rel: GhRelease; version: string } | undefined
+  // supporters who opted in also get pre-releases (beta versions)
+  const betas = getSettings().betaUpdates && isSupporter()
   for (const rel of list) {
-    if (rel.draft || rel.prerelease) continue
+    if (rel.draft || (rel.prerelease && !betas)) continue
     const version = releaseVersion(rel)
     if (version && (!best || isNewer(version, best.version))) best = { rel, version }
   }

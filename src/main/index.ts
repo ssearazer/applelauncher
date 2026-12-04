@@ -7,8 +7,8 @@ import { mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 import { homedir, release } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { BACKDROPS, THEME_IDS, nativePalette } from '../shared/themes'
-import { LOADERS, MOD_SORTS, PACK_ICONS, type JobState, type LaunchState, type Settings } from '../shared/types'
+import { BACKDROPS, SUPPORTER_THEMES, THEME_IDS, nativePalette } from '../shared/themes'
+import { HERO_STYLES, LOADERS, MOD_SORTS, PACK_ICONS, type JobState, type LaunchState, type Settings } from '../shared/types'
 import { autostartEntry, importStartDir, looksLikeJava, xdgConfigHome } from '../shared/platform'
 import { HOME_SECTIONS, PRIMARY_ACTIONS, QUICK_ACTIONS, SECONDARY_ACTIONS, normalizeHome } from '../shared/home-layout'
 import { FAVORITES_MAX, RECENT_MAX, pushRecent } from '../shared/library'
@@ -22,6 +22,7 @@ import * as curseforge from './curseforge'
 import * as mods from './mods'
 import * as crash from './crash'
 import * as snapshots from './snapshots'
+import * as supporter from './supporter'
 import * as screenshots from './screenshots'
 import * as servers from './servers'
 import * as updater from './updater'
@@ -45,7 +46,7 @@ const materialSupported = process.platform === 'win32' && Number(release().split
 // experimental: a truly per-pixel transparent window (start with LAUNCHER_TRANSPARENT=1) for machines where the system backdrop stays flat
 const transparentWindow = materialSupported && !!process.env.LAUNCHER_TRANSPARENT
 
-const palette = () => nativePalette(getSettings().theme, nativeTheme.shouldUseDarkColors, materialSupported, getSettings().backdrop)
+const palette = () => nativePalette(supporter.effectiveTheme(), nativeTheme.shouldUseDarkColors, materialSupported, getSettings().backdrop)
 
 function applyTheme() {
   nativeTheme.themeSource = palette().source
@@ -223,6 +224,8 @@ const settingsPatch = z
     recent: z.array(z.object({ id: z.string().uuid(), at: z.number().int().nonnegative() }).strict()).max(RECENT_MAX),
     recentEnabled: z.boolean(),
     favorites: z.array(z.string().uuid()).max(FAVORITES_MAX),
+    betaUpdates: z.boolean(),
+    heroStyle: z.enum(HERO_STYLES),
     selectedInstance: z.string().uuid(),
     selectedAccount: z.string().regex(/^[0-9a-f]{32}$/)
   })
@@ -255,6 +258,9 @@ const searchFilters = z.object({ sort: z.enum(MOD_SORTS).optional(), category: z
 function registerIpc() {
   handle('settings:get', [], () => getSettings())
   handle('settings:set', [settingsPatch], (patch) => {
+    // supporter-only choices are checked here too, not only in the window
+    const locked = (patch.theme && SUPPORTER_THEMES.has(patch.theme)) || patch.betaUpdates === true || (patch.heroStyle && patch.heroStyle !== 'classic')
+    if (locked && !supporter.isSupporter()) throw new Error('Это доступно поддерживающим проект')
     // the layout is repaired on the way in (duplicates, a missing launch card), so a bad file can never break the home page
     const s = setSettings({ ...(patch as Partial<Settings>), ...('home' in patch ? { home: normalizeHome(patch.home) } : {}) })
     if ('theme' in patch || 'backdrop' in patch) applyTheme()
@@ -405,6 +411,21 @@ function registerIpc() {
   })
   handle('snapshots:remove', [id, z.string().uuid()], (i, s) => snapshots.removeSnapshot(i, s))
   handle('crash:diagnose', [id], (i) => crash.diagnose(i))
+  handle('supporter:status', [], () => supporter.status())
+  handle('supporter:activate', [z.string().trim().min(1, 'Вставьте код').max(400, 'Слишком длинный код')], (code) => {
+    return supporter.activate(code)
+  })
+  handle('supporter:remove', [], () => {
+    supporter.removeCode()
+    applyTheme()
+  })
+  handle('supporter:pickHero', [], async () => {
+    const r = await dialog.showOpenDialog(win!, { filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }], properties: ['openFile'] })
+    if (r.canceled || !r.filePaths[0]) return false
+    await supporter.setHeroImage(r.filePaths[0])
+    return true
+  })
+  handle('supporter:heroImage', [], () => supporter.heroImage())
   handle('mods:changeVersion', [id, fileName, modSource, projectId, projectId], (i, f, s, p, v) => withJob(`mod:${p}`, 'Смена версии мода', () => mods.changeVersion(i, f, s, p, v)))
 
 
@@ -505,6 +526,8 @@ app.whenReady().then(() => {
     setTimeout(flushPack, 1500)
   })
   nativeTheme.on('updated', applyTheme)
+  // a revoked supporter code stops working within a day; offline the last list is used
+  void supporter.refreshRevoked().then(applyTheme)
   if (app.isPackaged && getSettings().checkUpdates) updater.checkOnStartup((info) => send('update', info))
 })
 app.on('second-instance', (_e, argv) => {

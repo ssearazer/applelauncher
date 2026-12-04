@@ -6,7 +6,7 @@
  * Every other theme sets the full variable set on <html>.
  */
 
-export const THEME_GROUPS = ['base', 'glass', 'apps', 'seasons', 'minecraft', 'nature', 'code'] as const
+export const THEME_GROUPS = ['base', 'glass', 'apps', 'seasons', 'minecraft', 'nature', 'code', 'supporter'] as const
 export type ThemeGroup = (typeof THEME_GROUPS)[number]
 
 export const THEME_IDS = [
@@ -23,7 +23,9 @@ export const THEME_IDS = [
   // nature
   'forest', 'ocean', 'sunset', 'lavender', 'mint',
   // code editors
-  'nord', 'dracula', 'gruvbox', 'tokyo-night', 'catppuccin'
+  'nord', 'dracula', 'gruvbox', 'tokyo-night', 'catppuccin',
+  // for supporters (unlocked by a supporter code)
+  'aurora', 'gold', 'amethyst', 'crimson', 'sakura'
 ] as const
 export type Theme = (typeof THEME_IDS)[number]
 
@@ -163,7 +165,14 @@ const SPECS: Spec[] = [
   { id: 'dracula', group: 'code', dark: true, bg: '#282a36', surface: '#21222c', card: '#343746', border: '#44475a', text: '#f8f8f2', muted: '#aab0d0', accent: '#bd93f9', accentFg: '#1a1b26' },
   { id: 'gruvbox', group: 'code', dark: true, bg: '#282828', surface: '#1d2021', card: '#32302f', border: '#504945', text: '#ebdbb2', muted: '#b2a58f', accent: '#fabd2f', accentFg: '#1d2021' },
   { id: 'tokyo-night', group: 'code', dark: true, bg: '#1a1b26', surface: '#16161e', card: '#24283b', border: '#3b4261', text: '#c0caf5', muted: '#8f98c4', accent: '#7aa2f7', accentFg: '#10111a' },
-  { id: 'catppuccin', group: 'code', dark: true, bg: '#1e1e2e', surface: '#181825', card: '#313244', border: '#45475a', text: '#cdd6f4', muted: '#a1a8c6', accent: '#cba6f7', accentFg: '#1e1e2e' }
+  { id: 'catppuccin', group: 'code', dark: true, bg: '#1e1e2e', surface: '#181825', card: '#313244', border: '#45475a', text: '#cdd6f4', muted: '#a1a8c6', accent: '#cba6f7', accentFg: '#1e1e2e' },
+
+  /* ---- for supporters ---- */
+  { id: 'aurora', group: 'supporter', dark: true, bg: '#07131a', surface: '#050e13', card: '#0d1f28', border: '#1a3542', text: '#e6f6f3', muted: '#8fb8b0', accent: '#5eead4', accentFg: '#04201c', image: `${glow('15% -10%', '#5eead4', 0.16, '1000px 520px')}, ${glow('90% 0%', '#818cf8', 0.14)}` },
+  { id: 'gold', group: 'supporter', dark: true, bg: '#15120a', surface: '#0f0c06', card: '#201b10', border: '#3a3120', text: '#f5ecd6', muted: '#bfae86', accent: '#e8b84a', accentFg: '#1a1204', image: glow('85% -15%', '#e8b84a', 0.14) },
+  { id: 'amethyst', group: 'supporter', dark: true, bg: '#140f1f', surface: '#0e0a17', card: '#1e1630', border: '#33274d', text: '#efe9ff', muted: '#b1a4d6', accent: '#c084fc', accentFg: '#1a0b2e', image: glow('80% -10%', '#c084fc', 0.16) },
+  { id: 'crimson', group: 'supporter', dark: true, bg: '#160a0c', surface: '#0f0608', card: '#221014', border: '#3d1c22', text: '#f7e6e8', muted: '#c49aa1', accent: '#f43f5e', accentFg: '#22040a', image: glow('50% 120%', '#f43f5e', 0.14, '1100px 520px') },
+  { id: 'sakura', group: 'supporter', dark: false, bg: '#fff6f8', surface: '#fdecf1', card: '#ffffff', border: '#f3d2dd', text: '#3b1d28', muted: '#8a5d6c', accent: '#c42d65', accentFg: '#ffffff', image: glow('90% -10%', '#ffb7d0', 0.45) }
 ]
 
 export const THEMES: ThemeDef[] = [
@@ -174,6 +183,8 @@ export const THEMES: ThemeDef[] = [
 ]
 
 const BY_ID = new Map(THEMES.map((t) => [t.id, t]))
+/** Themes that need a supporter code. */
+export const SUPPORTER_THEMES: ReadonlySet<string> = new Set(THEMES.filter((t) => t.group === 'supporter').map((t) => t.id))
 export const themeDef = (id: string): ThemeDef => BY_ID.get(id as Theme) ?? BY_ID.get('dark')!
 
 /* ---------- adjustable transparency of the glass themes ---------- */
