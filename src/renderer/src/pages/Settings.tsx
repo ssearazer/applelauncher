@@ -103,7 +103,7 @@ function Mini({ p, backdrop }: { p: Preview; backdrop?: boolean }) {
   )
 }
 
-function ThemePreview({ id }: { id: Theme }) {
+export function ThemePreview({ id }: { id: Theme }) {
   const def = themeDef(id)
   if (id === 'system') {
     return (
@@ -358,7 +358,7 @@ function Launcher() {
 
 /** Codes are bought from the developer in Telegram; the launcher only checks their signature. */
 function SupporterGroup() {
-  const { t, settings: s, attempt, toast, supporter, setSettings } = useApp()
+  const { t, settings: s, attempt, toast, supporter, setSettings, dialogs } = useApp()
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const date = (ms: number) => new Date(ms).toLocaleDateString(s.language === 'en' ? 'en-GB' : 'ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
@@ -370,6 +370,7 @@ function SupporterGroup() {
     setCode('')
     await supporter.reload()
     toast(t('sup.activated'))
+    dialogs.setSupport('cosmetics')
   }
   const status = supporter.active
     ? supporter.expires ? t('sup.until', { date: date(supporter.expires) }) : t('sup.forever')

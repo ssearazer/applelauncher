@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { Blocks, Boxes, Copy, ExternalLink, Home, Layers, LogIn, Plus, Server, Settings, Shirt, Trash2, UserRound, X } from 'lucide-react'
+import { Blocks, Boxes, Heart, Sparkles, Copy, ExternalLink, Home, Layers, LogIn, Plus, Server, Settings, Shirt, Trash2, UserRound, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { api, formatBytes, useApp, type Page } from '../state'
 import { Button, IconButton, Input, Modal, Progress, cx } from '../ui'
@@ -46,7 +46,8 @@ export function Sidebar() {
           </button>
         ))}
       </nav>
-      <button onClick={() => dialogs.setAccounts(true)} className="m-3 flex items-center gap-3 rounded-[14px] p-2.5 text-left transition-colors hover:bg-hover" aria-label={t('accounts.manage')}>
+      <div className="m-3">
+      <button onClick={() => dialogs.setAccounts(true)} className="flex w-full items-center gap-3 rounded-[14px] p-2.5 text-left transition-colors hover:bg-hover" aria-label={t('accounts.manage')}>
         {account ? <Avatar accountId={account.id} skinUrl={account.skinUrl} name={account.name} size={34} /> : <div className="grid size-[34px] place-items-center rounded-[8px] border border-line text-muted"><UserRound size={16} /></div>}
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1.5">
@@ -56,6 +57,14 @@ export function Sidebar() {
           <div className="truncate text-[12px] text-muted">{account ? t(account.offline ? 'accounts.offline' : account.valid ? 'accounts.licensed' : 'accounts.expired') : t('accounts.signInHint')}</div>
         </div>
       </button>
+      <button
+        onClick={() => dialogs.setSupport(supporter.active ? 'cosmetics' : 'perks')}
+        className="ml-[56px] mt-0.5 inline-flex items-center gap-1.5 rounded-full border border-accent/40 bg-accent/10 px-2.5 py-1 text-[11.5px] font-medium text-accent transition-colors hover:bg-accent/20"
+      >
+        {supporter.active ? <Sparkles size={12} aria-hidden /> : <Heart size={12} fill="currentColor" aria-hidden />}
+        {t(supporter.active ? 'cos.title' : 'sup.pill')}
+      </button>
+      </div>
     </aside>
   )
 }

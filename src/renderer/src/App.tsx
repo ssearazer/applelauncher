@@ -1,3 +1,4 @@
+import { CosmeticsDialog, SupportDialog } from './components/SupportDialogs'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useLayoutEffect } from 'react'
 import { AiDock } from './components/AiDock'
@@ -40,6 +41,8 @@ export function App() {
         </main>
       </div>
       <AccountsDialog />
+      <SupportDialog />
+      <CosmeticsDialog />
       <LogDialog />
       <JoinServerDialog />
       <QuickSearch />
