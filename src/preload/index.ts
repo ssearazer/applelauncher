@@ -110,7 +110,8 @@ const api = {
   },
   admin: {
     status: () => call<{ available: boolean; signedIn: boolean; bot?: string }>('admin:status'),
-    login: () => call<void>('admin:login'),
+    loginStart: () => call<{ request: string; code: string }>('admin:loginStart'),
+    loginWait: (id: string) => call<void>('admin:loginWait', id),
     logout: () => call<void>('admin:logout'),
     overview: () => call<AdminOverview>('admin:get', '/overview'),
     users: () => call<AdminUser[]>('admin:get', '/users'),

@@ -57,10 +57,19 @@ export async function status(): Promise<AdminStatus> {
   }
 }
 
-/** Asks the bot for a session; the admin confirms it in Telegram within five minutes. */
-export async function login(): Promise<void> {
+/**
+ * Asks the bot for a session. The launcher shows the returned code; in Telegram the admin must pick the same code among
+ * four, so a sign-in someone else started cannot be approved by mistake.
+ */
+export async function loginStart(): Promise<{ request: string; code: string }> {
   if (!safeStorage.isEncryptionAvailable()) throw new Error('Шифрование ОС недоступно: сессию нельзя сохранить безопасно')
-  const { request: id } = await request<{ request: string }>('POST', '/login')
+  const r = await request<{ request: string; code?: string }>('POST', '/login')
+  if (!r.code) throw new Error('Сервер бота устарел: обновите его')
+  return { request: r.request, code: r.code }
+}
+
+/** Waits up to five minutes for the admin's answer in Telegram. */
+export async function loginWait(id: string): Promise<void> {
   const until = Date.now() + 5 * 60_000
   while (Date.now() < until) {
     await new Promise((r) => setTimeout(r, 2000))

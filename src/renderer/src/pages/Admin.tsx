@@ -28,10 +28,33 @@ function Stat({ label, value }: { label: string; value: number | string }) {
   )
 }
 
+/** Developer sign-in: shows the code that has to be picked in the Telegram bot, then opens the panel. */
+export function useDevLogin() {
+  const { admin, attempt, go, toast } = useApp()
+  const [code, setCode] = useState<string>()
+  const [busy, setBusy] = useState(false)
+  const start = async () => {
+    setBusy(true)
+    const r = await attempt(() => api.admin.loginStart())
+    if (r) {
+      setCode(r.code)
+      const ok = await attempt(async () => (await api.admin.loginWait(r.request), true))
+      setCode(undefined)
+      await admin.reload()
+      if (ok) {
+        toast('Вход выполнен')
+        go('admin')
+      }
+    }
+    setBusy(false)
+  }
+  return { code, busy, start }
+}
+
 export function Admin() {
   const { admin, attempt, toast } = useApp()
   const [tab, setTab] = useState<Tab>('overview')
-  const [waiting, setWaiting] = useState(false)
+  const dev = useDevLogin()
   const [open, setOpen] = useState<number>()
 
   if (!admin.available) {
@@ -43,13 +66,6 @@ export function Admin() {
     )
   }
   if (!admin.signedIn) {
-    const login = async () => {
-      setWaiting(true)
-      const ok = await attempt(async () => (await api.admin.login(), true))
-      setWaiting(false)
-      await admin.reload()
-      if (ok) toast('Вход выполнен')
-    }
     return (
       <>
         <PageHeader title="Админ-панель" />
@@ -57,10 +73,11 @@ export function Admin() {
           <ShieldCheck size={32} className="text-accent" aria-hidden />
           <h2 className="text-[17px] font-semibold">Вход через Telegram</h2>
           <p className="text-[13px] text-muted">
-            Бот @{admin.bot ?? 'applelauncherbot'} пришлёт вам запрос на вход. Нажмите в Telegram «Разрешить», и панель откроется. Сессия действует 30 дней.
+            Бот @{admin.bot ?? 'applelauncherbot'} пришлёт запрос на вход с четырьмя кодами. Нажмите тот, что показан здесь, и панель откроется. Сессия действует 30 дней.
           </p>
-          <Button variant="primary" className="mt-2 w-full" disabled={waiting} onClick={login}>
-            {waiting ? 'Подтвердите вход в Telegram…' : 'Войти через Telegram'}
+          {dev.code && <p className="font-mono text-[32px] font-semibold tracking-[0.2em]" aria-live="polite">{dev.code}</p>}
+          <Button variant="primary" className="mt-2 w-full" disabled={dev.busy} onClick={dev.start}>
+            {dev.busy ? 'Выберите этот код в Telegram…' : 'Войти через Telegram'}
           </Button>
         </div>
       </>
