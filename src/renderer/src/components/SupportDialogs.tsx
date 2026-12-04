@@ -2,11 +2,9 @@ import { BadgeCheck, Check, FlaskConical, History, Image, ImagePlus, LifeBuoy, M
 import { useEffect, useState } from 'react'
 import { HERO_STYLES, type HeroStyle } from '../../../shared/types'
 import { THEMES } from '../../../shared/themes'
-import { ThemePreview } from '../pages/Settings'
+import { BOT_BUY_URL, ThemePreview } from '../pages/Settings'
 import { api, useApp } from '../state'
 import { Button, Input, Modal, Toggle, cx } from '../ui'
-
-const SUPPORT_URL = 'https://t.me/applelaunchersupport'
 
 const PERKS = [
   { key: 'themes', icon: Palette },
@@ -49,7 +47,7 @@ export function SupportDialog() {
           </li>
         ))}
       </ul>
-      <Button variant="primary" className="mb-4 w-full" onClick={() => attempt(() => api.app.openLink(SUPPORT_URL))}>{t('sup.buy')}</Button>
+      <Button variant="primary" className="mb-4 w-full" onClick={() => attempt(() => api.app.openLink(BOT_BUY_URL))}>{t('sup.buy')}</Button>
       <label className="mb-1.5 block text-[12px] font-medium text-muted" htmlFor="sup-code">{t('sup.haveCode')}</label>
       <div className="flex gap-2">
         <Input id="sup-code" className="flex-1 font-mono text-[12px]" value={code} placeholder="ALS1-…" aria-label={t('sup.code')} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && code.trim() && !busy && void activate()} />
