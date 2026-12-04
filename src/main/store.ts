@@ -40,6 +40,10 @@ const defaults = (): Settings => ({
   memory: 4096,
   javaPath: '',
   jvmArgs: '',
+  perf: '',
+  sounds: 'off',
+  splash: false,
+  autoSeason: false,
   width: 1280,
   height: 720,
   fullscreen: false,
@@ -59,7 +63,9 @@ const defaults = (): Settings => ({
   supporterCode: '',
   betaUpdates: false,
   heroStyle: 'classic',
-  heroImage: ''
+  heroImage: '',
+  cape: '',
+  worldBackups: true
 })
 
 let settings: Settings | undefined

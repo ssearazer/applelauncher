@@ -1,0 +1,131 @@
+import { useEffect, useState } from 'react'
+import type { SiteAccount } from '../../../shared/types'
+import { api, useApp } from '../state'
+import { Polls } from './Polls'
+import { Button, Group, Input, PageHeader, Row } from '../ui'
+
+const SITE = 'https://applelauncher.site'
+
+/** Settings → Account: the applelauncher.site account (e-mail, password, then the code from the e-mail). */
+export function AccountSettings() {
+  const { t, attempt, toast, supporter, settings: s } = useApp()
+  const [acc, setAcc] = useState<SiteAccount | undefined | null>(null)
+  const [step, setStep] = useState<'form' | 'code'>('form')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [code, setCode] = useState('')
+  const [busy, setBusy] = useState(false)
+  const en = s.language === 'en'
+  const date = (ms: number) => new Date(ms).toLocaleDateString(en ? 'en-GB' : 'ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
+
+  const [tenure, setTenure] = useState(0)
+  useEffect(() => {
+    void api.account.get().then(setAcc, () => setAcc(undefined))
+  }, [])
+  useEffect(() => {
+    if (acc) void api.account.profile().then((p) => setTenure(p.tenure), () => undefined)
+  }, [acc])
+
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true)
+    await attempt(fn)
+    setBusy(false)
+  }
+  const login = () =>
+    run(async () => {
+      await api.account.login(email.trim(), password)
+      setStep('code')
+      toast(t('acc.codeSent'))
+    })
+  const verify = () =>
+    run(async () => {
+      const a = await api.account.verify(email.trim(), code.trim())
+      setAcc(a)
+      setPassword('')
+      setCode('')
+      setStep('form')
+      await supporter.reload()
+      toast(t('acc.signedIn'))
+    })
+  const logout = () =>
+    run(async () => {
+      await api.account.logout()
+      setAcc(undefined)
+    })
+  const open = (path: string) => attempt(() => api.app.openLink(SITE + path))
+
+  if (acc === null) return <PageHeader title={t('settings.site')} />
+
+  if (acc) {
+    const live = acc.subs.filter((x) => !x.revoked && (!x.expires || x.expires > Date.now()))
+    return (
+      <>
+        <PageHeader title={t('settings.site')} subtitle={t('acc.signedAs', { email: acc.email })} />
+        <Group>
+          <Row label={t('acc.subscription')} hint={live.length ? undefined : t('acc.noSub')}>
+            <span className="text-[13px]">
+              {live.length ? (live.some((x) => !x.expires) ? t('sup.forever') : t('sup.until', { date: date(Math.max(...live.map((x) => x.expires ?? 0))) })) : '—'}
+            </span>
+          </Row>
+          {tenure > 0 && (
+            <Row label={t('acc.tenure')}>
+              <span className="text-[13px] text-accent">{t('acc.tenureValue', { n: tenure })}</span>
+            </Row>
+          )}
+          <Row label="Telegram" hint={acc.tg ? undefined : t('acc.tgHint')}>
+            <span className="text-[13px]">{acc.tg ? acc.tg.name || `@${acc.tg.username}` : t('acc.tgNone')}</span>
+          </Row>
+        </Group>
+        <Polls />
+        <Group>
+          <Row label={t('acc.cabinet')} hint={t('acc.cabinetHint')}>
+            <Button size="sm" onClick={() => open(en ? '/account-en.html' : '/account.html')}>{t('acc.openSite')}</Button>
+          </Row>
+          <Row label={t('acc.logout')}>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={logout}>{t('acc.logout')}</Button>
+          </Row>
+        </Group>
+      </>
+    )
+  }
+
+  return (
+    <>
+      <PageHeader title={t('settings.site')} subtitle={t('acc.pitch')} />
+      <Group>
+        {step === 'form' ? (
+          <form
+            className="flex flex-col gap-2.5 p-4"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (!busy) void login()
+            }}
+          >
+            <Input type="email" autoComplete="email" placeholder={t('acc.email')} aria-label={t('acc.email')} value={email} onChange={(e) => setEmail(e.target.value)} />
+            <Input type="password" autoComplete="current-password" placeholder={t('acc.password')} aria-label={t('acc.password')} value={password} onChange={(e) => setPassword(e.target.value)} />
+            <div className="flex items-center gap-2">
+              <Button type="submit" variant="primary" disabled={busy || !email.trim() || !password}>{t('acc.signIn')}</Button>
+              <Button type="button" variant="ghost" onClick={() => open(en ? '/account-en.html' : '/account.html')}>{t('acc.signUp')}</Button>
+            </div>
+          </form>
+        ) : (
+          <form
+            className="flex flex-col gap-2.5 p-4"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (!busy) void verify()
+            }}
+          >
+            <p className="text-[13px] text-muted">{t('acc.codeHint', { email: email.trim() })}</p>
+            <Input inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="000000" aria-label={t('acc.code')} className="w-40 font-mono tracking-[0.3em]" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
+            <div className="flex items-center gap-2">
+              <Button type="submit" variant="primary" disabled={busy || code.length !== 6}>{t('acc.confirm')}</Button>
+              <Button type="button" variant="ghost" onClick={() => setStep('form')}>{t('common.back')}</Button>
+            </div>
+          </form>
+        )}
+      </Group>
+      <p className="mt-3 text-[12px] text-muted">{t('acc.why')}</p>
+    </>
+  )
+}

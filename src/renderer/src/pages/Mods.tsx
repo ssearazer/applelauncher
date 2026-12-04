@@ -1,4 +1,4 @@
-import { Blocks, Camera, Check, Download, History, Package, RefreshCw, Trash2 } from 'lucide-react'
+import { Blocks, Camera, Check, Download, History, Package, RefreshCw, Trash2, Globe } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { categoryLabel } from '../mod-categories'
 import { CURSEFORGE_ENABLED } from '../../../shared/features'
@@ -6,6 +6,7 @@ import { MOD_SORTS, type CatalogCategory, type Instance, type ModFile, type Modr
 import { LOADER_NAME } from '../components/InstanceDialog'
 import { ModDetailsDialog, type DetailsTarget } from '../components/ModDetailsDialog'
 import { SnapshotsDialog, UpdatesDialog } from '../components/ModTools'
+import { WorldBackupsDialog } from '../components/WorldBackups'
 import { api, formatBytes, useApp } from '../state'
 import { Button, Empty, IconButton, Input, Modal, PageHeader, SearchField, Segmented, Select, Skeleton, Toggle, cx } from '../ui'
 
@@ -84,7 +85,7 @@ export function InstalledMods({ inst, onBrowse }: { inst: Instance; onBrowse?: (
   const [mods, setMods] = useState<ModFile[]>()
   const [q, setQ] = useState('')
   const [versionsOf, setVersionsOf] = useState<VersionTarget>()
-  const [tool, setTool] = useState<'updates' | 'snapshots'>()
+  const [tool, setTool] = useState<'updates' | 'snapshots' | 'worlds'>()
   const reload = useCallback(async () => setMods(await attempt(() => api.mods.list(inst.id)) ?? []), [inst.id, attempt])
   const doneJobs = Object.values(jobs).filter((j) => j.id.startsWith('mod:') && j.done).length
   useEffect(() => {
@@ -97,6 +98,7 @@ export function InstalledMods({ inst, onBrowse }: { inst: Instance; onBrowse?: (
     <>
       <UpdatesDialog inst={inst} open={tool === 'updates'} onClose={() => setTool(undefined)} onDone={() => void reload()} />
       <SnapshotsDialog inst={inst} open={tool === 'snapshots'} onClose={() => setTool(undefined)} onChanged={() => void reload()} />
+      <WorldBackupsDialog inst={inst} open={tool === 'worlds'} onClose={() => setTool(undefined)} />
     </>
   )
   if (!mods) return <>{tools}<div className="space-y-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[68px] rounded-[14px]" />)}</div></>
@@ -111,6 +113,7 @@ export function InstalledMods({ inst, onBrowse }: { inst: Instance; onBrowse?: (
           <span className="mr-1 text-[12px] text-muted">{t('mods.count', { on: mods.filter((m) => m.enabled).length, all: mods.length })}</span>
           <Button size="sm" onClick={() => setTool('updates')}><RefreshCw size={13} /> {t('upd.button')}</Button>
           <Button size="sm" onClick={() => setTool('snapshots')}><Camera size={13} /> {t('snap.button')}</Button>
+          <Button size="sm" onClick={() => setTool('worlds')}><Globe size={13} /> {t('worlds.button')}</Button>
         </div>
       </div>
       <ul className="flex flex-col gap-2">

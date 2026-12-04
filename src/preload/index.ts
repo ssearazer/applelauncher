@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import type {
-  Account, AiBuildResult, ChangelogEntry, AiFixResult, AiPlan, AiStep, InstalledVersion, Instance, JobState, LaunchState, Loader, McVersion, ModFile, ModrinthHit, ModSource, ModDetails, ModVersion, ModUpdate, ModUpdateResult, Snapshot, CrashDiagnosis, PackIcon, SearchFilters, CatalogCategory, Settings, UpdateInfo, ShareExport, ShareImportResult, ScreenshotItem
+  Account, AiBuildResult, ChangelogEntry, AiFixResult, AiPlan, AiStep, InstalledVersion, Instance, JobState, LaunchState, Loader, McVersion, ModFile, ModrinthHit, ModSource, ModDetails, ModVersion, ModUpdate, ModUpdateResult, Snapshot, CrashDiagnosis, PackIcon, SearchFilters, CatalogCategory, Settings, UpdateInfo, ShareExport, ShareImportResult, ScreenshotItem, SiteAccount, Poll, GalleryItem, WorldInfo, WorldBackup, LinkImport
 } from '../shared/types'
 import type { Server, ServerStatus } from '../shared/servers'
 import type { SupporterState } from '../shared/supporter'
@@ -30,6 +30,7 @@ const api = {
     open: (id: string) => call<string>('instances:open', id),
     size: (id: string) => call<number>('instances:size', id),
     importPack: (kind: 'archive' | 'prism' | 'tlauncher') => call<Instance | undefined>('instances:import', kind),
+    importLink: (url: string) => call<LinkImport>('instances:importLink', url),
     installPack: (projectId: string) => call<Instance>('instances:installPack', projectId),
     exportPack: (id: string) => call<boolean>('instances:export', id)
   },
@@ -72,6 +73,20 @@ const api = {
     open: (instanceId: string, file: string) => call<string>('screenshots:open', instanceId, file),
     folder: (instanceId: string) => call<string>('screenshots:folder', instanceId)
   },
+  worlds: {
+    list: (instanceId: string) => call<WorldInfo[]>('worlds:list', instanceId),
+    backup: (instanceId: string, world: string) => call<WorldBackup>('worlds:backup', instanceId, world),
+    restore: (instanceId: string, world: string, backup: string) => call<void>('worlds:restore', instanceId, world, backup),
+    remove: (instanceId: string, world: string, backup: string) => call<void>('worlds:remove', instanceId, world, backup)
+  },
+  gallery: {
+    list: () => call<GalleryItem[]>('gallery:list'),
+    thumb: (instanceId: string, file: string) => call<string>('gallery:thumb', instanceId, file),
+    full: (instanceId: string, file: string) => call<string>('gallery:full', instanceId, file),
+    tags: (instanceId: string, file: string, tags: string[]) => call<string[]>('gallery:tags', instanceId, file, tags),
+    remove: (instanceId: string, file: string) => call<void>('gallery:remove', instanceId, file),
+    telegram: (instanceId: string, file: string, caption: string) => call<void>('gallery:telegram', instanceId, file, caption)
+  },
   accounts: {
     list: () => call<Account[]>('accounts:list'),
     login: () => call<Account | undefined>('accounts:login'),
@@ -113,6 +128,16 @@ const api = {
     remove: () => call<void>('supporter:remove'),
     pickHero: () => call<boolean>('supporter:pickHero'),
     heroImage: () => call<string | undefined>('supporter:heroImage')
+  },
+  account: {
+    get: () => call<SiteAccount | undefined>('account:get'),
+    login: (email: string, password: string) => call<void>('account:login', email, password),
+    verify: (email: string, code: string) => call<SiteAccount>('account:verify', email, code),
+    logout: () => call<void>('account:logout'),
+    polls: () => call<{ canVote: boolean; polls: Poll[] }>('account:polls'),
+    profile: () => call<{ id: number | null; nick: string | null; tenure: number; cape: string; supporter: boolean }>('account:profile'),
+    credits: () => call<{ people: { id: number; nick: string; avatar: number; months: number }[] }>('account:credits'),
+    vote: (poll: number, option: number) => call<Poll>('account:vote', poll, option)
   },
   ai: {
     plan: (request: string, instanceId?: string) => call<AiPlan>('ai:plan', request, ...(instanceId ? [instanceId] : [])),

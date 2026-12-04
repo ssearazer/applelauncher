@@ -1,9 +1,10 @@
-import { Blocks, Boxes, ClipboardPaste, Copy, Download, FileArchive, FileDown, FolderInput, FileUp, FolderOpen, Package, Pencil, Play, Plus, Share2, Sparkles, Trash2 } from 'lucide-react'
+import { Blocks, Boxes, ExternalLink, Globe, Link2, ClipboardPaste, Copy, Download, FileArchive, FileDown, FolderInput, FileUp, FolderOpen, Package, Pencil, Play, Plus, Share2, Sparkles, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import type { Instance, ShareExport, ShareImportResult } from '../../../shared/types'
+import type { Instance, LinkImport, ShareExport, ShareImportResult } from '../../../shared/types'
 import { InstanceDialog, LOADER_NAME } from '../components/InstanceDialog'
 import { PackTile } from '../components/PackIcon'
 import { FavoriteStar } from '../components/Library'
+import { WorldBackupsDialog } from '../components/WorldBackups'
 import { ModDetailsDialog, type DetailsTarget } from '../components/ModDetailsDialog'
 import { useAi } from '../ai-session'
 import { api, shareSummary, useApp } from '../state'
@@ -27,10 +28,15 @@ export function Packs() {
   const [codeOpen, setCodeOpen] = useState(false)
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
+  const [linkOpen, setLinkOpen] = useState(false)
+  const [link, setLink] = useState('')
+  const [skipped, setSkipped] = useState<LinkImport['skipped']>([])
+  const linkOk = /^https:\/\/\S+$/.test(link.trim())
 
-  const importPack = async (kind: 'archive' | 'prism' | 'tlauncher' | 'applepack' | 'code') => {
+  const importPack = async (kind: 'archive' | 'prism' | 'tlauncher' | 'applepack' | 'code' | 'link') => {
     setImporting(false)
     if (kind === 'code') return setCodeOpen(true)
+    if (kind === 'link') return setLinkOpen(true)
     if (kind === 'applepack') return finishShared(await attempt(() => api.share.importFile()))
     const inst = await attempt(() => api.instances.importPack(kind))
     if (inst) {
@@ -54,6 +60,18 @@ export function Packs() {
     setCode('')
     await finishShared(r)
   }
+  const installLink = async () => {
+    setBusy(true)
+    const r = await attempt(() => api.instances.importLink(link.trim()))
+    setBusy(false)
+    if (!r) return
+    setLinkOpen(false)
+    setLink('')
+    await reloadInstances()
+    await setSettings({ selectedInstance: r.instance.id })
+    toast(t('packs.imported', { name: r.instance.name }))
+    setSkipped(r.skipped)
+  }
   return (
     <div>
       <PageHeader title={t('nav.packs')} subtitle={t('packs.subtitle')}>
@@ -71,6 +89,7 @@ export function Packs() {
       <Modal open={importing} onClose={() => setImporting(false)} title={t('packs.importTitle')}>
         <div className="flex flex-col gap-1.5">
           {([
+            ['link', <Link2 key="l" size={18} />, t('packs.fromLink'), t('packs.fromLinkHint')],
             ['code', <ClipboardPaste key="c" size={18} />, t('packs.fromCode'), t('packs.fromCodeHint')],
             ['applepack', <Package key="ap" size={18} />, t('packs.fromApplepack'), t('packs.fromApplepackHint')],
             ['archive', <FileArchive key="a" size={18} />, t('packs.fromFile'), t('packs.fromFileHint')],
@@ -97,6 +116,28 @@ export function Packs() {
         <p className="mb-3 text-[13px] text-muted">{t('share.importText')}</p>
         <Input autoFocus value={code} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && code.trim() && !busy && void installCode()} placeholder={t('share.placeholder')} spellCheck={false} className="w-full font-mono" />
       </Modal>
+      <Modal
+        open={linkOpen}
+        onClose={() => !busy && setLinkOpen(false)}
+        title={t('packs.linkTitle')}
+        footer={<><Button onClick={() => setLinkOpen(false)} disabled={busy}>{t('common.cancel')}</Button><Button variant="primary" onClick={installLink} disabled={busy || !linkOk}>{t('share.install')}</Button></>}
+      >
+        <p className="mb-3 text-[13px] text-muted">{t('packs.linkText')}</p>
+        <Input autoFocus value={link} onChange={(e) => setLink(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && linkOk && !busy && void installLink()} placeholder="https://modrinth.com/modpack/…" spellCheck={false} className="w-full font-mono" />
+      </Modal>
+      <Modal open={skipped.length > 0} onClose={() => setSkipped([])} title={t('packs.skippedTitle')} footer={<Button variant="primary" onClick={() => setSkipped([])}>{t('common.close')}</Button>}>
+        <p className="mb-3 text-[13px] text-muted">{t('packs.skippedText')}</p>
+        <ul className="flex max-h-72 flex-col gap-1 overflow-auto">
+          {skipped.map((s) => (
+            <li key={s.url}>
+              <button onClick={() => void api.app.openExternal(s.url)} className="flex w-full items-center gap-2 rounded-[10px] px-2 py-1.5 text-left text-[13px] hover:bg-hover">
+                <ExternalLink size={13} className="shrink-0 text-muted" aria-hidden />
+                <span className="truncate">{s.name}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Modal>
     </div>
   )
 }
@@ -108,6 +149,7 @@ function MyPacks({ onCreate }: { onCreate: () => void }) {
   const [mods, setMods] = useState<Instance>()
   const [removing, setRemoving] = useState<Instance>()
   const [sharing, setSharing] = useState<Instance>()
+  const [worlds, setWorlds] = useState<Instance>()
 
   if (!instances.length) return <Empty icon={<Boxes size={20} />} title={t('packs.empty')} text={t('packs.emptyText')} action={<Button variant="primary" onClick={onCreate}>{t('instance.new')}</Button>} />
 
@@ -149,6 +191,7 @@ function MyPacks({ onCreate }: { onCreate: () => void }) {
               </>}
               <IconButton label={t('instance.edit')} onClick={() => setEdit(i)}><Pencil size={15} /></IconButton>
               <IconButton label={t('common.openFolder')} onClick={() => attempt(() => api.instances.open(i.id))}><FolderOpen size={15} /></IconButton>
+              <IconButton label={t('worlds.button')} onClick={() => setWorlds(i)}><Globe size={15} /></IconButton>
               <IconButton label={t('share.button')} onClick={() => setSharing(i)}><Share2 size={15} /></IconButton>
               <IconButton label={t('packs.export')} onClick={async () => { if (await attempt(() => api.instances.exportPack(i.id))) toast(t('packs.exported')) }}><FileDown size={15} /></IconButton>
               <IconButton label={t('common.remove')} onClick={() => setRemoving(i)}><Trash2 size={15} /></IconButton>
@@ -158,6 +201,7 @@ function MyPacks({ onCreate }: { onCreate: () => void }) {
       </ul>
       <InstanceDialog open={!!edit} edit={edit} onClose={() => setEdit(undefined)} />
       <ShareDialog inst={sharing} onClose={() => setSharing(undefined)} />
+      {worlds && <WorldBackupsDialog inst={worlds} open onClose={() => setWorlds(undefined)} />}
       <Modal open={!!mods} onClose={() => setMods(undefined)} title={mods ? t('packs.modsOf', { name: mods.name }) : ''} width={720}>
         {mods && <div className="max-h-[60vh]"><InstalledMods inst={mods} /></div>}
       </Modal>

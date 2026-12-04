@@ -5,12 +5,13 @@ import { basename, dirname, join, relative } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import yauzl from 'yauzl'
 import yazl from 'yazl'
-import type { Instance, Loader, ShareExport, ShareImportResult } from '../shared/types'
+import type { Instance, Loader, ShareExport, ShareImportResult, LinkImport } from '../shared/types'
 import { MAX_SHARE_BYTES, buildSharedPack, encodeShareCode, parsePackFile, serializePack, type SharedPack } from '../shared/pack-share'
 import { fromMmcPack, fromVersionJson, type PackTarget } from '../shared/pure'
 import { download, fileHash } from './net'
 import { getInstance, getInstances, getSettings, instanceDir, safeJoin, saveInstances, setSettings } from './store'
 import { installMod, listMods, projectVersions, versionFiles, type MrVersion } from './mods'
+import * as cf from './curseforge'
 
 export function createInstance(input: Pick<Instance, 'name' | 'minecraft' | 'loader' | 'loaderVersion' | 'icon'>): Instance {
   const inst: Instance = { ...input, id: randomUUID(), created: Date.now() }
@@ -109,14 +110,16 @@ type Progress = (p: number, detail: string) => void
 
 /** .mrpack or a Prism Launcher export (.zip with mmc-pack.json), detected by contents. */
 export async function importArchive(file: string, onProgress: Progress): Promise<Instance> {
-  let mmc: string | undefined, cfg: string | undefined, mr = false
+  let mmc: string | undefined, cfg: string | undefined, mr = false, cfManifest = false
   await readZip(file, async (entry, open) => {
     if (entry.fileName === 'modrinth.index.json') mr = true
+    else if (entry.fileName === 'manifest.json') cfManifest = true
     else if (/(^|\/)mmc-pack\.json$/.test(entry.fileName) && (mmc === undefined || entry.fileName.length < mmc.length)) mmc = entry.fileName
     else if (/(^|\/)instance\.cfg$/.test(entry.fileName)) cfg = await streamText(await open())
   })
   if (mr) return importMrpack(file, onProgress)
-  if (!mmc) throw new Error('Архив не похож на сборку Modrinth или Prism Launcher')
+  if (cfManifest) return (await importCurseForge(file, onProgress)).instance
+  if (!mmc) throw new Error('Архив не похож на сборку Modrinth, CurseForge или Prism Launcher')
   const prefix = mmc.slice(0, -'mmc-pack.json'.length)
   let pack = ''
   await readZip(file, async (entry, open) => {
@@ -301,3 +304,94 @@ export async function instanceSize(id: string): Promise<number> {
   return size
 }
 
+
+/* ---------- import by link: Modrinth and CurseForge pages, direct .mrpack links ---------- */
+
+
+interface CfManifest {
+  manifestType: string
+  name?: string
+  minecraft: { version: string; modLoaders: { id: string; primary?: boolean }[] }
+  files: { projectID: number; fileID: number; required?: boolean }[]
+  overrides?: string
+}
+
+/** A CurseForge modpack zip (manifest.json): files come from the CurseForge API, overrides from the zip. */
+export async function importCurseForge(file: string, onProgress: Progress): Promise<LinkImport> {
+  let manifest: CfManifest | undefined
+  await readZip(file, async (entry, open) => {
+    if (entry.fileName === 'manifest.json') manifest = JSON.parse(await streamText(await open()))
+  })
+  if (!manifest || manifest.manifestType !== 'minecraftModpack') throw new Error('Это не сборка CurseForge')
+  const m = manifest
+  const ml = (m.minecraft.modLoaders.find((x) => x.primary) ?? m.minecraft.modLoaders[0])?.id ?? ''
+  const [kind, ...rest] = ml.split('-')
+  const loader: Loader = kind === 'fabric' ? 'fabric' : kind === 'quilt' ? 'quilt' : kind === 'neoforge' ? 'neoforge' : kind === 'forge' ? 'forge' : 'vanilla'
+  const skipped: LinkImport['skipped'] = []
+  const instance = await withNewInstance(m.name ?? basename(file, '.zip'), { minecraft: m.minecraft.version, loader, loaderVersion: rest.join('-') || undefined }, async (dir) => {
+    const wanted = m.files.filter((f) => f.required !== false)
+    const list = await cf.filesById(wanted.map((f) => f.fileID))
+    let done = 0
+    for (const f of list) {
+      onProgress(done++ / Math.max(1, list.length), f.fileName)
+      if (!f.downloadUrl) {
+        // the author allows downloads only from the CurseForge site
+        skipped.push({ name: f.fileName, url: `https://www.curseforge.com/projects/${f.modId}` })
+        continue
+      }
+      const folder = /\.jar$/i.test(f.fileName) ? 'mods' : 'resourcepacks'
+      const sha1 = cf.sha1Of(f)
+      await download(f.downloadUrl, safeJoin(dir, `${folder}/${f.fileName}`), sha1 ? { sha1 } : {})
+    }
+    const prefix = `${(m.overrides ?? 'overrides').replace(/\/+$/, '')}/`
+    onProgress(1, prefix)
+    await readZip(file, async (entry, open) => {
+      if (!entry.fileName.startsWith(prefix) || entry.fileName.endsWith('/')) return
+      const target = safeJoin(dir, entry.fileName.slice(prefix.length))
+      await mkdir(dirname(target), { recursive: true })
+      await pipeline(await open(), createWriteStream(target))
+    })
+  })
+  return { instance, skipped }
+}
+
+/** Installs a modpack from a link a friend sent: a Modrinth or CurseForge page, or a direct .mrpack file. */
+export async function importLink(link: string, onProgress: Progress): Promise<LinkImport> {
+  let url: URL
+  try {
+    url = new URL(link.trim())
+  } catch {
+    throw new Error('Это не ссылка')
+  }
+  if (url.protocol !== 'https:') throw new Error('Нужна ссылка https://')
+  const host = url.hostname.replace(/^www\./, '')
+  const parts = url.pathname.split('/').filter(Boolean)
+  if (host === 'modrinth.com' && ['modpack', 'project'].includes(parts[0] ?? '') && parts[1]) {
+    return { instance: await installModpack(parts[1], onProgress), skipped: [] }
+  }
+  if (host === 'curseforge.com' && parts[0] === 'minecraft' && parts[1] === 'modpacks' && parts[2]) {
+    const pack = await cf.modpackBySlug(parts[2])
+    const fileId = parts[3] === 'files' && /^\d+$/.test(parts[4] ?? '') ? Number(parts[4]) : pack.fileId
+    const f = await cf.packFile(pack.id, fileId)
+    if (!f.downloadUrl) throw new Error('Автор сборки разрешает скачивать её только с сайта CurseForge. Скачайте zip там и откройте его через «Импорт»')
+    const tmp = join(getSettings().downloadsDir, `applelauncher-cf-${f.id}.zip`)
+    onProgress(0, f.fileName)
+    const sha1 = cf.sha1Of(f)
+    await download(f.downloadUrl, tmp, sha1 ? { sha1 } : {})
+    try {
+      return await importCurseForge(tmp, onProgress)
+    } finally {
+      await rm(tmp, { force: true })
+    }
+  }
+  if (DOWNLOAD_HOSTS.includes(host) && /\.mrpack$/i.test(url.pathname)) {
+    const tmp = join(getSettings().downloadsDir, `applelauncher-link-${Date.now()}.mrpack`)
+    await download(url.href, tmp)
+    try {
+      return { instance: await importMrpack(tmp, onProgress), skipped: [] }
+    } finally {
+      await rm(tmp, { force: true })
+    }
+  }
+  throw new Error('Подходят ссылки на сборки Modrinth и CurseForge или прямая ссылка на файл .mrpack')
+}

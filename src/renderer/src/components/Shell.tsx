@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { Blocks, Boxes, Heart, Sparkles, Copy, ExternalLink, Home, Layers, LogIn, Plus, Server, Settings, Shirt, Trash2, UserRound, X } from 'lucide-react'
+import { Blocks, Boxes, Heart, Sparkles, Copy, ExternalLink, Home, Images, Layers, LogIn, Plus, Server, Settings, Shirt, Trash2, UserRound, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { api, formatBytes, useApp, type Page } from '../state'
 import { Button, IconButton, Input, Modal, Progress, cx } from '../ui'
@@ -18,6 +18,7 @@ const NAV: { id: Page; icon: typeof Home }[] = [
   { id: 'mods', icon: Boxes },
   { id: 'versions', icon: Blocks },
   { id: 'skins', icon: Shirt },
+  { id: 'screenshots', icon: Images },
   { id: 'settings', icon: Settings }
 ]
 export function Sidebar() {

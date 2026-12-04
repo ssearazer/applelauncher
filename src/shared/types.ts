@@ -15,6 +15,8 @@ export type Season = 'winter' | 'autumn' | 'spring' | 'summer'
 /** Backgrounds of the launch card; everything but 'classic' is for supporters. */
 export const HERO_STYLES = ['classic', 'pan', 'aurora', 'stars', 'custom'] as const
 export type HeroStyle = (typeof HERO_STYLES)[number]
+export const SOUND_THEMES = ['off', 'soft', 'glass', 'retro'] as const
+export type SoundTheme = (typeof SOUND_THEMES)[number]
 export const SEASONS: Season[] = ['winter', 'autumn', 'spring', 'summer']
 
 export type Loader = 'vanilla' | 'fabric' | 'forge' | 'neoforge' | 'quilt'
@@ -44,6 +46,10 @@ export interface Instance {
 export type { Theme }
 export type Language = 'ru' | 'en'
 
+export const PERF_PROFILES = ['', 'auto', 'low', 'high'] as const
+/** '' = manual memory and flags; the others are for supporters */
+export type PerfProfile = (typeof PERF_PROFILES)[number]
+
 export interface Settings {
   theme: Theme
   /** How see-through the glass themes are, 0..1 */
@@ -55,6 +61,7 @@ export interface Settings {
   season: Season
   scale: number
   memory: number
+  perf: PerfProfile
   javaPath: string
   jvmArgs: string
   width: number
@@ -87,9 +94,41 @@ export interface Settings {
   heroStyle: HeroStyle
   /** file name of the own picture in the data folder (main process only) */
   heroImage: string
+  /** supporter cape shown on the skin and on the forum; '' = none */
+  cape: string
+  /** supporters: zip changed worlds before each launch */
+  worldBackups: boolean
+  /** supporters: interface sounds, the launch splash with their picture, theme that follows the calendar */
+  sounds: SoundTheme
+  splash: boolean
+  autoSeason: boolean
   selectedInstance?: string
   selectedAccount?: string
 }
+
+/** The applelauncher.site account as the server shows it (GET /api/acc/me). */
+export interface SiteAccount {
+  email: string
+  tg: { name: string; username: string } | null
+  subs: { id: string; code: string | null; tier?: string; tierName?: string; issued?: number; expires?: number; source: 'bot' | 'manual'; revoked: boolean }[]
+}
+
+export interface Poll {
+  id: number
+  title: string
+  about: string
+  options: string[]
+  closes: number
+  open: boolean
+  /** the option this account picked, or null */
+  mine: number | null
+  /** shown after voting or once the poll is closed */
+  counts: number[] | null
+  total: number | null
+}
+
+export interface WorldBackup { id: string; time: number; reason: 'auto' | 'manual' | 'restore'; size: number }
+export interface WorldInfo { name: string; exists: boolean; played: number; backups: WorldBackup[] }
 
 export interface Account {
   id: string
@@ -202,6 +241,7 @@ export interface ModrinthHit {
 
 /** One screenshot of a profile, with a small preview. */
 export interface ScreenshotItem { instanceId: string; file: string; time: number; thumb: string }
+export interface GalleryItem { instanceId: string; instance: string; file: string; time: number; size: number; tags: string[] }
 
 export interface JobState { id: string; title: string; progress?: number; done?: boolean; error?: string }
 
@@ -216,6 +256,9 @@ export interface ShareExport {
   /** enabled mods the launcher could not identify (not from Modrinth/CurseForge): they stay out of the code */
   skipped: string[]
 }
+/** A pack imported from a Modrinth / CurseForge link; `skipped` are files the author keeps off third-party launchers. */
+export interface LinkImport { instance: Instance; skipped: { name: string; url: string }[] }
+
 export interface ShareImportResult {
   instance: Instance
   /** mods installed */

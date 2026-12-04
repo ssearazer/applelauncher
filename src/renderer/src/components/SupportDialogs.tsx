@@ -2,6 +2,9 @@ import { BadgeCheck, Check, FlaskConical, History, Image, ImagePlus, LifeBuoy, M
 import { useEffect, useState } from 'react'
 import { HERO_STYLES, type HeroStyle } from '../../../shared/types'
 import { THEMES } from '../../../shared/themes'
+import { CAPES } from '../../../shared/capes'
+import { CAPE_URLS } from '../capes'
+import { ThanksDialog } from './Thanks'
 import { BOT_BUY_URL, ThemePreview } from '../pages/Settings'
 import { api, useApp } from '../state'
 import { Button, Input, Modal, Toggle, cx } from '../ui'
@@ -61,6 +64,7 @@ export function SupportDialog() {
 export function CosmeticsDialog() {
   const { t, dialogs, settings: s, setSettings, supporter, attempt } = useApp()
   const open = dialogs.support === 'cosmetics' && supporter.active
+  const [thanks, setThanks] = useState(false)
   const themes = THEMES.filter((d) => d.group === 'supporter')
   const date = (ms: number) => new Date(ms).toLocaleDateString(s.language === 'en' ? 'en-GB' : 'ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
   const hero = async (v: HeroStyle) => {
@@ -76,7 +80,12 @@ export function CosmeticsDialog() {
       onClose={() => dialogs.setSupport(undefined)}
       title={t('cos.title')}
       width={620}
-      footer={<Button variant="primary" onClick={() => dialogs.setSupport(undefined)}>{t('cos.done')}</Button>}
+      footer={
+        <>
+          <Button variant="ghost" onClick={() => setThanks(true)}>{t('thanks.title')}</Button>
+          <Button variant="primary" onClick={() => dialogs.setSupport(undefined)}>{t('cos.done')}</Button>
+        </>
+      }
     >
       <p className="mb-1 text-[13px]">{t('cos.thanks')}</p>
       <p className="mb-5 text-[12px] text-muted">
@@ -115,6 +124,24 @@ export function CosmeticsDialog() {
       {s.heroStyle === 'custom' && <Button size="sm" className="mb-2" onClick={pickImage}>{t('hero.pick')}</Button>}
       <p className="mb-5 text-[12px] text-muted">{t('hero.hint')}</p>
 
+      <h3 className="mb-2 text-[12px] font-medium text-muted">{t('cape.title')}</h3>
+      <div role="radiogroup" aria-label={t('cape.title')} className="mb-2 flex flex-wrap gap-2">
+        <button role="radio" aria-checked={!s.cape} onClick={() => void setSettings({ cape: '' })} className={cx('grid h-[80px] w-[50px] place-items-center rounded-[8px] border text-[10.5px] text-muted transition-colors', !s.cape ? 'border-accent bg-hover' : 'border-line hover:bg-hover')}>{t('cape.none')}</button>
+        {CAPES.map((c) => (
+          <button
+            key={c}
+            role="radio"
+            aria-checked={s.cape === c}
+            aria-label={t(`cape.${c}`)}
+            title={t(`cape.${c}`)}
+            onClick={() => void setSettings({ cape: c })}
+            className={cx('h-[80px] w-[50px] rounded-[8px] border bg-no-repeat transition-transform [image-rendering:pixelated] hover:-translate-y-0.5', s.cape === c ? 'border-accent outline-2 outline-offset-2 outline-accent' : 'border-line')}
+            style={{ backgroundImage: `url(${CAPE_URLS[c]})`, backgroundSize: '320px 160px', backgroundPosition: '-5px -5px' }}
+          />
+        ))}
+      </div>
+      <p className="mb-5 text-[12px] text-muted">{t('cape.hint')}</p>
+
       <div className="flex items-center justify-between gap-4 rounded-[12px] border border-line p-3">
         <div>
           <div className="text-[13px] font-medium">{t('sup.beta')}</div>
@@ -122,6 +149,7 @@ export function CosmeticsDialog() {
         </div>
         <Toggle label={t('sup.beta')} checked={s.betaUpdates} onChange={(v) => void setSettings({ betaUpdates: v })} />
       </div>
+      <ThanksDialog open={thanks} onClose={() => setThanks(false)} />
     </Modal>
   )
 }

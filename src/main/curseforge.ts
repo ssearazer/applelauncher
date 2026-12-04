@@ -9,11 +9,12 @@ const CLASS_MODS = 6
 
 /* ---------- API key: built in, see curseforge-config.ts ---------- */
 
-async function api<T>(path: string): Promise<T> {
+async function api<T>(path: string, body?: unknown): Promise<T> {
   const key = CURSEFORGE_API_KEY
   if (!key) throw new Error('Каталог CurseForge не настроен в этой сборке лаунчера')
   try {
-    return await getJson<T>(`${API}${path}`, { headers: { 'x-api-key': key, Accept: 'application/json' } })
+    const init: RequestInit = body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }
+    return await getJson<T>(`${API}${path}`, { ...init, headers: { 'x-api-key': key, Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) } })
   } catch (e) {
     if (e instanceof HttpError && (e.status === 401 || e.status === 403)) throw new Error(`CurseForge отклонил встроенный API-ключ (HTTP ${e.status}). Ключ неверный, не активирован или отозван: проверьте его на console.curseforge.com`)
     throw e
@@ -34,7 +35,7 @@ interface CfMod {
   latestFilesIndexes?: { gameVersion: string; modLoader?: number | null }[]
   links?: { websiteUrl?: string }
 }
-interface CfFile {
+export interface CfFile {
   id: number
   modId: number
   displayName: string
@@ -255,3 +256,28 @@ export async function details(modId: string): Promise<ModDetails> {
     pageUrl: https(x.links?.websiteUrl)
   }
 }
+
+/* ---------- modpacks (import by link) ---------- */
+
+const CLASS_MODPACKS = 4471
+
+/** A modpack page slug (curseforge.com/minecraft/modpacks/<slug>) to its id and newest file. */
+export async function modpackBySlug(slug: string): Promise<{ id: number; name: string; fileId: number }> {
+  const r = await api<{ data: { id: number; name: string; mainFileId: number }[] }>(`/mods/search?gameId=${MINECRAFT}&classId=${CLASS_MODPACKS}&slug=${encodeURIComponent(slug)}`)
+  const m = r.data[0]
+  if (!m) throw new Error('Сборка на CurseForge не найдена')
+  return { id: m.id, name: m.name, fileId: m.mainFileId }
+}
+
+export async function packFile(modId: number, fileId: number): Promise<CfFile> {
+  return (await api<{ data: CfFile }>(`/mods/${modId}/files/${fileId}`)).data
+}
+
+/** Many files at once (CurseForge allows batches). */
+export async function filesById(fileIds: number[]): Promise<CfFile[]> {
+  const out: CfFile[] = []
+  for (let i = 0; i < fileIds.length; i += 500) out.push(...(await api<{ data: CfFile[] }>('/mods/files', { fileIds: fileIds.slice(i, i + 500) })).data)
+  return out
+}
+
+export const sha1Of = (f: CfFile) => f.hashes.find((h) => h.algo === 1)?.value
