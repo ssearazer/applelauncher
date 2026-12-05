@@ -51,6 +51,8 @@ const defaults = (): Settings => ({
   autostart: false,
   closeOnLaunch: false,
   checkUpdates: true,
+  autoPatch: '',
+  crashReports: '',
   lastSeenVersion: '',
   downloadsDir: app.getPath('downloads'),
   language: 'ru',

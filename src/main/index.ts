@@ -32,6 +32,8 @@ import * as screenshots from './screenshots'
 import * as worlds from './worlds'
 import * as servers from './servers'
 import * as updater from './updater'
+import * as stability from './stability'
+import * as crashReport from './crash-report'
 import { handle, setAllowedOrigin, z } from './ipc'
 import { gameRoot, getInstance, getInstances, getSettings, instanceDir, logsDir, setSettings, updateInstance } from './store'
 
@@ -93,6 +95,12 @@ function createWindow() {
     }
   })
   win.once('ready-to-show', () => win?.show())
+  // a crashed window counts towards the offer to go back to an earlier version, then comes back
+  win.webContents.on('render-process-gone', (_e, d) => {
+    if (d.reason === 'clean-exit' || d.reason === 'killed') return
+    stability.crashed('window', `The window stopped: ${d.reason}`, `exit code ${d.exitCode}`)
+    if (win && !win.isDestroyed()) win.webContents.reload()
+  })
   win.webContents.on('did-finish-load', () => win?.webContents.setZoomFactor(getSettings().scale))
   win.webContents.on('will-navigate', (e) => e.preventDefault())
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -214,6 +222,8 @@ const settingsPatch = z
     autostart: z.boolean(),
     closeOnLaunch: z.boolean(),
     checkUpdates: z.boolean(),
+    crashReports: z.enum(['', 'on', 'off']),
+    autoPatch: z.enum(['on', 'off']),
     downloadsDir: z.string().max(1024).refine(isAbsolute, 'Нужен абсолютный путь'),
     language: z.enum(['ru', 'en']),
     msClientId: z.string().max(64).regex(/^[0-9a-fA-F-]*$/, 'Client ID — это GUID из Azure'),
@@ -565,6 +575,9 @@ function registerIpc() {
     return entries
   })
   handle('app:news', [], () => updater.latestReleases(4))
+  // the window's error screen: counted as a crash; its button asks about going back at once
+  handle('app:reportCrash', [z.string().max(400), z.string().max(8000)], (message, detail) => stability.crashed('error screen', message, detail))
+  handle('app:rollback', [], () => stability.offer(true))
   handle('app:installUpdate', [], () => withJob('update', 'Обновление AppleLauncher', (p) => updater.installUpdate(p)))
 }
 
@@ -603,10 +616,12 @@ const flushPack = () => {
   void openPackFile(f)
 }
 
+crashReport.startLog()
 app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((_w, _p, cb) => cb(false))
   registerIpc()
   createWindow()
+  stability.start({ win: () => win, job: (fn) => withJob('update', 'Возврат к прошлой версии', fn) })
   // the page has to be listening before the answer is sent
   win?.webContents.on('did-finish-load', () => {
     rendererReady = true
@@ -633,6 +648,9 @@ let offlineSent = false
 app.on('will-quit', (e) => {
   if (offlineSent) return
   offlineSent = true
+  stability.cleanExit()
+  // a downloaded mini-fix installs now, quietly
+  updater.installPendingOnQuit()
   e.preventDefault()
   void friends.goOffline().finally(() => app.quit())
 })

@@ -3,6 +3,7 @@ import { StrictMode, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { AiProvider } from './ai-session'
+import { CrashScreen } from './components/CrashScreen'
 import { AppProvider, useApp } from './state'
 import './styles.css'
 
@@ -17,12 +18,14 @@ function Motion({ children }: { children: React.ReactNode }) {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <AppProvider>
-      <AiProvider>
-        <Motion>
-          <App />
-        </Motion>
-      </AiProvider>
-    </AppProvider>
+    <CrashScreen>
+      <AppProvider>
+        <AiProvider>
+          <Motion>
+            <App />
+          </Motion>
+        </AiProvider>
+      </AppProvider>
+    </CrashScreen>
   </StrictMode>
 )
