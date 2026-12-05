@@ -157,7 +157,8 @@ const api = {
     add: (nick: string) => call<FriendsView>('friends:add', nick),
     accept: (id: number) => call<FriendsView>('friends:accept', id),
     remove: (id: number) => call<FriendsView>('friends:remove', id),
-    hide: (hidden: boolean) => call<FriendsView>('friends:hide', hidden)
+    hide: (hidden: boolean) => call<FriendsView>('friends:hide', hidden),
+    join: (id: number, nick: string) => call<{ instanceId: string }>('friends:join', id, nick)
   },
   ai: {
     plan: (request: string, instanceId?: string) => call<AiPlan>('ai:plan', request, ...(instanceId ? [instanceId] : [])),

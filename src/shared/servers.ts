@@ -64,3 +64,26 @@ export function versionFits(profile: string, serverVersion: string | undefined):
   const [x, y, z = '0'] = v.split('.')
   return a === x && b === y && c === z
 }
+
+/**
+ * Server the game connects to, read from one line of its log ("Connecting to play.example.net, 25565").
+ * Returns "host" or "host:port", null when the player starts a single-player world, undefined for any other line.
+ */
+export function serverFromLog(line: string): string | null | undefined {
+  const m = /\]: Connecting to ([^\s,]+), (\d{1,5})\s*$/.exec(line)
+  if (m) return Number(m[2]) === DEFAULT_PORT ? m[1] : `${m[1]}:${m[2]}`
+  if (/\]: Starting integrated minecraft server/.test(line)) return null
+  return undefined
+}
+
+/** True for an address friends can reach over the internet: not this computer, a home network or a LAN-only name. */
+export function isPublicServer(address: string): boolean {
+  const t = parseAddress(address)
+  if (!t || t.host.includes(':')) return false // IPv6 literals are left out
+  const h = t.host.toLowerCase()
+  if (h === 'localhost' || h.endsWith('.local') || h.endsWith('.lan') || h.endsWith('.home') || h.endsWith('.internal') || !h.includes('.')) return false
+  const ip = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h)
+  if (!ip) return true
+  const [a, b] = [Number(ip[1]), Number(ip[2])]
+  return !(a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127))
+}

@@ -1,4 +1,4 @@
-import { Check, Gamepad2, UserPlus, Users, X } from 'lucide-react'
+import { Check, Gamepad2, LogIn, UserPlus, Users, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { Friend, FriendsView, SiteUser } from '../../../shared/types'
 import { SiteAvatar, SiteNick } from '../components/SiteUser'
@@ -7,12 +7,13 @@ import { Button, Empty, Group, IconButton, Input, PageHeader, Row, Toggle, cx } 
 
 /** Friends from the applelauncher.site forum: who is in the launcher and who is playing what right now. */
 export function Friends() {
-  const { t, attempt, go, settings } = useApp()
+  const { t, attempt, go, settings, setSettings, reloadInstances, jobs, launch } = useApp()
   const [signed, setSigned] = useState<boolean | null>(null)
   const [view, setView] = useState<FriendsView>()
   const [nick, setNick] = useState('')
   const [busy, setBusy] = useState(false)
   const en = settings.language === 'en'
+  const joining = !!jobs.join && !jobs.join.done
 
   useEffect(() => {
     let live = true
@@ -93,7 +94,20 @@ export function Friends() {
         view && view.friends.length > 0 && (
           <Group title={t('friends.list', { n: view.friends.length })}>
             {view.friends.map((f) => (
-              <Person key={f.id} user={f} state={f.state} sub={seen(f)}>
+              <Person key={f.id} user={f} state={f.state} sub={seen(f)} server={f.join?.server}>
+                {f.join?.pack && (
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    title={t('friends.joinHint', { server: f.join.server })}
+                    disabled={joining || (launch.phase !== 'idle' && launch.phase !== 'error')}
+                    onClick={async () => {
+                      if (await attempt(() => api.friends.join(f.id, f.nick))) void reloadInstances()
+                    }}
+                  >
+                    <LogIn size={13} aria-hidden /> {t('friends.join')}
+                  </Button>
+                )}
                 <IconButton label={t('friends.remove')} disabled={busy} onClick={() => void run(() => api.friends.remove(f.id))}>
                   <X size={14} />
                 </IconButton>
@@ -118,13 +132,16 @@ export function Friends() {
           <Row label={t('friends.hide')} hint={t('friends.hideHint')}>
             <Toggle label={t('friends.hide')} checked={view.hidden} disabled={busy} onChange={(v) => void run(() => api.friends.hide(v))} />
           </Row>
+          <Row label={t('friends.allowJoin')} hint={t('friends.allowJoinHint')}>
+            <Toggle label={t('friends.allowJoin')} checked={settings.friendsJoin !== 'off'} disabled={view.hidden} onChange={(v) => void setSettings({ friendsJoin: v ? 'on' : 'off' })} />
+          </Row>
         </Group>
       )}
     </div>
   )
 }
 
-function Person({ user, sub, state, children }: { user: SiteUser; sub: string; state?: Friend['state']; children?: React.ReactNode }) {
+function Person({ user, sub, state, server, children }: { user: SiteUser; sub: string; state?: Friend['state']; server?: string; children?: React.ReactNode }) {
   const { t } = useApp()
   return (
     <div className="flex items-center gap-3 border-b border-line px-4 py-2.5 last:border-b-0">
@@ -142,6 +159,7 @@ function Person({ user, sub, state, children }: { user: SiteUser; sub: string; s
         <span className={cx('flex items-center gap-1 truncate text-[12px]', state === 'playing' ? 'text-fg' : 'text-muted')}>
           {state === 'playing' && <Gamepad2 size={12} aria-hidden />}
           {sub}
+          {server && <span className="truncate text-muted">· {server}</span>}
         </span>
       </div>
       <div className="flex shrink-0 items-center gap-1.5">{children}</div>

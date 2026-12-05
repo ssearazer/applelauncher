@@ -4,11 +4,34 @@ import { useEffect, useRef, useState } from 'react'
 import { api, formatBytes, useApp, type Page } from '../state'
 import { Button, IconButton, Input, Modal, Progress, cx } from '../ui'
 import { Avatar } from './Avatar'
+import { SiteAvatar } from './SiteUser'
+import type { SiteProfile } from '../../../shared/types'
 import { SearchButton } from './Library'
 import iconUrl from '../assets/icon.svg'
 
 export function AppIcon({ size = 22 }: { size?: number }) {
   return <img src={iconUrl} width={size} height={size} alt="" draggable={false} />
+}
+
+/** Own applelauncher.site profile while an account is linked: reloaded on sign-in or sign-out and when the window comes back to focus (a new avatar uploaded on the site). */
+function useSiteProfile() {
+  const [p, setP] = useState<SiteProfile | null>(null)
+  useEffect(() => {
+    let last = 0
+    const load = () => {
+      last = Date.now()
+      void api.account.get().then((a) => (a ? api.account.profile().then(setP) : setP(null))).catch(() => undefined)
+    }
+    const onFocus = () => Date.now() - last > 60_000 && load()
+    load()
+    window.addEventListener('al-site-account', load)
+    window.addEventListener('focus', onFocus)
+    return () => {
+      window.removeEventListener('al-site-account', load)
+      window.removeEventListener('focus', onFocus)
+    }
+  }, [])
+  return p
 }
 
 const NAV: { id: Page; icon: typeof Home }[] = [
@@ -24,6 +47,7 @@ const NAV: { id: Page; icon: typeof Home }[] = [
 ]
 export function Sidebar() {
   const { page, go, t, account, dialogs, supporter } = useApp()
+  const site = useSiteProfile()
   return (
     <aside className="flex w-[228px] shrink-0 flex-col border-r border-line bg-surface">
       <div className="drag flex h-[60px] items-center gap-3 px-5">
@@ -50,7 +74,7 @@ export function Sidebar() {
       </nav>
       <div className="m-3">
       <button onClick={() => dialogs.setAccounts(true)} className="flex w-full items-center gap-3 rounded-[14px] p-2.5 text-left transition-colors hover:bg-hover" aria-label={t('accounts.manage')}>
-        {account ? <Avatar accountId={account.id} skinUrl={account.skinUrl} name={account.name} size={34} /> : <div className="grid size-[34px] place-items-center rounded-[8px] border border-line text-muted"><UserRound size={16} /></div>}
+        {site?.id && site.avatar ? <SiteAvatar user={{ id: site.id, nick: site.nick ?? '', avatar: site.avatar, frame: site.frame }} size={34} /> : account ? <Avatar accountId={account.id} skinUrl={account.skinUrl} name={account.name} size={34} /> : <div className="grid size-[34px] place-items-center rounded-[8px] border border-line text-muted"><UserRound size={16} /></div>}
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1.5">
             <span className="truncate text-[14px] font-semibold">{account?.name ?? t('accounts.none')}</span>
