@@ -80,6 +80,11 @@ const api = {
     open: (instanceId: string, file: string) => call<string>('screenshots:open', instanceId, file),
     folder: (instanceId: string) => call<string>('screenshots:folder', instanceId)
   },
+  /** opening a single-player world to friends (the e4mc mod) */
+  world: {
+    status: () => call<{ running: null } | { running: string; name: string; vanilla: boolean; ready: boolean }>('world:status'),
+    prepare: (instanceId: string) => call<boolean>('world:prepare', instanceId)
+  },
   worlds: {
     list: (instanceId: string) => call<WorldInfo[]>('worlds:list', instanceId),
     backup: (instanceId: string, world: string) => call<WorldBackup>('worlds:backup', instanceId, world),
@@ -181,6 +186,8 @@ const api = {
     send: (chat: number, text: string) => call<ChatMessage>('chat:send', chat, text),
     poll: (chat: number, question: string, options: string[], multi: boolean) => call<ChatMessage>('chat:poll', chat, question, options, multi),
     vote: (msg: number, options: number[]) => call<ChatMessage>('chat:vote', msg, options),
+    /** asks the friend in a one-to-one chat to open their single-player world */
+    ask: (chat: number) => call<ChatMessage>('chat:ask', chat),
     remove: (msg: number) => call<{ ok: true }>('chat:delete', msg),
     upload: (info: { chat: number; kind: 'image' | 'video' | 'audio' | 'voice' | 'round' | 'file'; name: string; mime: string; dur?: number; w?: number; h?: number; text?: string }, bytes: Uint8Array) => call<ChatMessage>('chat:upload', info, bytes),
     save: (msg: number, name: string) => call<boolean>('chat:save', msg, name),
