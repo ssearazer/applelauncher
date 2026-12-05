@@ -8,9 +8,12 @@ export const CLOUD_VERSION = 1
 /** what the server keeps at most for one account */
 export const CLOUD_MAX_BYTES = 250_000
 
-/** settings that mean the same on any computer; paths, keys, the code and the history stay local */
+/**
+ * settings that mean the same on any computer; paths, keys, the code and the history stay local.
+ * Java arguments never travel: a copy that carried -javaagent or -XX:OnError would run code on every computer it is restored to.
+ */
 export const CLOUD_SETTINGS = [
-  'theme', 'transparency', 'backdrop', 'animations', 'season', 'scale', 'memory', 'perf', 'jvmArgs', 'width', 'height', 'fullscreen',
+  'theme', 'transparency', 'backdrop', 'animations', 'season', 'scale', 'memory', 'perf', 'width', 'height', 'fullscreen',
   'closeOnLaunch', 'checkUpdates', 'language', 'home', 'recentEnabled', 'betaUpdates', 'heroStyle', 'cape', 'worldBackups', 'sounds',
   'splash', 'autoSeason', 'fpsOverlay'
 ] as const
