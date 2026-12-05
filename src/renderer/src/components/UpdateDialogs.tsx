@@ -61,26 +61,3 @@ export function ChangelogDialog() {
   )
 }
 
-/** mini-fixes install themselves on Windows only; elsewhere the package or AppImage is updated by hand */
-export const WINDOWS = navigator.userAgent.includes('Windows')
-
-/** Asked once: may mini-fixes (1.5.0 → 1.5.1) install by themselves when the launcher closes? Not while another dialog is open. */
-export function AutoPatchDialog() {
-  const { t, settings, setSettings, update } = useApp()
-  const open = WINDOWS && settings.autoPatch === '' && settings.checkUpdates && !update.offer && update.changelog.length === 0
-  const pick = (v: 'on' | 'off') => void setSettings({ autoPatch: v })
-  return (
-    <Modal
-      open={open}
-      onClose={() => pick('off')}
-      title={t('patch.title')}
-      footer={<>
-        <Button variant="ghost" onClick={() => pick('off')}>{t('patch.no')}</Button>
-        <Button variant="primary" onClick={() => pick('on')}>{t('patch.yes')}</Button>
-      </>}
-    >
-      <p className="text-[13px] text-muted">{t('patch.text')}</p>
-      <p className="mt-2 text-[13px] text-muted">{t('patch.text2')}</p>
-    </Modal>
-  )
-}

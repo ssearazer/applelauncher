@@ -4,7 +4,6 @@ import { defaultHome, sameHome } from '../../../shared/home-layout'
 import { HERO_STYLES, PERF_PROFILES, SEASONS, SOUND_THEMES, type Settings as S } from '../../../shared/types'
 import { BACKDROPS, SUPPORTER_THEMES, THEMES, THEME_GROUPS, THEME_SEASON, themeDef, type Theme } from '../../../shared/themes'
 import { AccountSettings } from '../components/AccountSettings'
-import { WINDOWS } from '../components/UpdateDialogs'
 import { api, useApp } from '../state'
 import { applyThemeVars } from '../theme'
 import { cue } from '../sounds'
@@ -368,11 +367,6 @@ function Launcher() {
         <Row label={t('settings.autoUpdate')} hint={t('settings.autoUpdateHint')}>
           <Toggle label={t('settings.autoUpdate')} checked={s.checkUpdates} onChange={set('checkUpdates')} />
         </Row>
-        {s.checkUpdates && WINDOWS && (
-          <Row label={t('settings.autoPatch')} hint={t('settings.autoPatchHint')}>
-            <Toggle label={t('settings.autoPatch')} checked={s.autoPatch === 'on'} onChange={(v) => void setSettings({ autoPatch: v ? 'on' : 'off' })} />
-          </Row>
-        )}
         <Row label={t('settings.crashReports')} hint={t('settings.crashReportsHint')}>
           <Segmented label={t('settings.crashReports')} value={s.crashReports} onChange={(v) => void setSettings({ crashReports: v })} options={(['', 'on', 'off'] as const).map((v) => ({ value: v, label: t(`settings.crashReports.${v || 'ask'}`) }))} />
         </Row>

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { CRASH_WINDOW, beginSession, emptyStability, isPatchUpdate, markGood, recentCrashes, rollbackTarget, scrubReport } from '../src/shared/stability.ts'
+import { CRASH_WINDOW, beginSession, emptyStability, markGood, recentCrashes, rollbackTarget, scrubReport } from '../src/shared/stability.ts'
 
 test('crash reports lose the home folder, user name, e-mails, codes and keys', () => {
   const home = 'C:\\Users\\Vasya'
@@ -18,18 +18,6 @@ test('crash reports lose the home folder, user name, e-mails, codes and keys', (
   assert.ok(out.includes('~\\AppData\\Roaming\\AppleLauncher'), out)
   // package versions in stack traces are not mistaken for e-mails
   assert.ok(out.includes('react-dom@19.0.0'), out)
-})
-
-test('mini-fix: same major and minor, higher patch, no betas', () => {
-  assert.equal(isPatchUpdate('1.5.0', '1.5.1'), true)
-  assert.equal(isPatchUpdate('1.5.1', '1.5.3'), true)
-  assert.equal(isPatchUpdate('1.5.1', '1.6.0'), false)
-  assert.equal(isPatchUpdate('1.5.1', '2.5.2'), false)
-  assert.equal(isPatchUpdate('1.5.1', '1.5.1'), false)
-  assert.equal(isPatchUpdate('1.5.2', '1.5.1'), false)
-  assert.equal(isPatchUpdate('1.5.0', '1.5.1-beta.1'), false)
-  assert.equal(isPatchUpdate('1.5.1-beta.2', '1.5.1'), false)
-  assert.equal(isPatchUpdate('', '1.5.1'), false)
 })
 
 test('an unclean run of the same version counts as a crash', () => {

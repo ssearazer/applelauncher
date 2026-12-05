@@ -6,7 +6,7 @@ import { Intro } from './components/Intro'
 import { JoinServerDialog } from './components/JoinServerDialog'
 import { QuickSearch } from './components/Library'
 import { Seasons } from './components/Seasons'
-import { AutoPatchDialog, ChangelogDialog, UpdateDialog } from './components/UpdateDialogs'
+import { ChangelogDialog, UpdateDialog } from './components/UpdateDialogs'
 import { AccountsDialog, LogDialog, Sidebar, TitleBar, Toasts } from './components/Shell'
 import { Home } from './pages/Home'
 import { Mods } from './pages/Mods'
@@ -64,7 +64,6 @@ export function App() {
       <AiDock />
       <UpdateDialog />
       <ChangelogDialog />
-      <AutoPatchDialog />
       <Seasons />
       <LaunchSplash />
       <Toasts />

@@ -51,7 +51,6 @@ const defaults = (): Settings => ({
   autostart: false,
   closeOnLaunch: false,
   checkUpdates: true,
-  autoPatch: '',
   friendsJoin: '',
   joinPacks: {},
   crashReports: '',
