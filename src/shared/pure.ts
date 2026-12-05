@@ -114,16 +114,17 @@ export function versionFromTag(tag: string): string {
  * A beta comes before its release: 1.4.2-beta.1 < 1.4.2-beta.2 < 1.4.2.
  */
 export function isNewer(a: string, b: string): boolean {
+  // always [major, minor, patch, beta]: "1" is 1.0.0, so the beta mark never lands in the minor's place
   const parts = (v: string) => {
     const [num, beta] = versionFromTag(v).split('-beta.')
-    return [...num.split('.').map((n) => Number.parseInt(n, 10) || 0), beta === undefined ? Infinity : Number(beta)]
+    const n = num.split('.').map((s) => Number.parseInt(s, 10) || 0)
+    return [n[0] ?? 0, n[1] ?? 0, n[2] ?? 0, beta === undefined ? Infinity : Number(beta)]
   }
   const x = parts(a), y = parts(b)
-  for (const i of [0, 1, 2]) {
-    const d = (x[i] ?? 0) - (y[i] ?? 0)
-    if (d) return d > 0
+  for (const i of [0, 1, 2, 3]) {
+    if (x[i] !== y[i]) return x[i] > y[i]
   }
-  return x[x.length - 1] > y[y.length - 1]
+  return false
 }
 
 /** True for a beta version such as 1.4.2-beta.1. */

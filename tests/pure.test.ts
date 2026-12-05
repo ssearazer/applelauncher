@@ -65,6 +65,17 @@ test('offlineUuid matches the server offline-mode UUID', () => {
   assert.equal(offlineUuid('Notch'), 'b50ad385829d3141a2167e7d7539ba7f')
 })
 
+test('isNewer: short versions are padded, the first release "applelauncherv1" is never newer', () => {
+  assert.equal(isNewer('1', '1.5.1'), false)
+  assert.equal(isNewer('applelauncherv1', '1.5.1'), false)
+  assert.equal(isNewer('1.5.1', '1'), true)
+  assert.equal(isNewer('2', '1.9.9'), true)
+  assert.equal(isNewer('1.5', '1.5.0'), false)
+  assert.equal(isNewer('1.5.0', '1.5'), false)
+  assert.equal(isNewer('1.5', '1.5.0-beta.3'), true)
+  assert.equal(isNewer('1', '1.0.0-beta.1'), true)
+})
+
 test('isNewer compares release versions numerically', () => {
   assert.equal(isNewer('1.2.0', '1.1.0'), true)
   assert.equal(isNewer('v1.2', '1.1.9'), true)
