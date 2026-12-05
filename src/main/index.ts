@@ -2,6 +2,8 @@ import { errorText, isNewer } from '../shared/pure'
 import dns from 'node:dns'
 import { Agent, setGlobalDispatcher } from 'undici'
 import { app, BrowserWindow, clipboard, dialog, Menu, nativeImage, nativeTheme, session, shell, Tray } from 'electron'
+import { createHash } from 'node:crypto'
+import { isPublicServer, parseAddress, serverFromLog } from '../shared/servers'
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 import { homedir, release } from 'node:os'
@@ -12,7 +14,7 @@ import { HERO_STYLES, LOADERS, PERF_PROFILES, SOUND_THEMES, MOD_SORTS, PACK_ICON
 import { autostartEntry, importStartDir, looksLikeJava, xdgConfigHome } from '../shared/platform'
 import { HOME_SECTIONS, PRIMARY_ACTIONS, QUICK_ACTIONS, SECONDARY_ACTIONS, normalizeHome } from '../shared/home-layout'
 import { FAVORITES_MAX, RECENT_MAX, pushRecent } from '../shared/library'
-import { MAX_SHARE_BYTES, SHARE_EXT, parseShareInput } from '../shared/pack-share'
+import { MAX_SHARE_BYTES, SHARE_EXT, decodeShareCode, encodeShareCode, parseShareInput } from '../shared/pack-share'
 import * as accounts from './accounts'
 import * as ai from './ai'
 import { OFFLINE_NAME } from './offline'
@@ -224,6 +226,7 @@ const settingsPatch = z
     checkUpdates: z.boolean(),
     crashReports: z.enum(['', 'on', 'off']),
     autoPatch: z.enum(['on', 'off']),
+    friendsJoin: z.enum(['on', 'off']),
     downloadsDir: z.string().max(1024).refine(isAbsolute, 'Нужен абсолютный путь'),
     language: z.enum(['ru', 'en']),
     msClientId: z.string().max(64).regex(/^[0-9a-fA-F-]*$/, 'Client ID — это GUID из Azure'),
@@ -304,6 +307,7 @@ function registerIpc() {
     if ('cape' in patch && siteAccount.signedIn()) void siteAccount.setCape(s.cape).catch(() => undefined)
     if ('scale' in patch) win?.webContents.setZoomFactor(s.scale)
     if ('autostart' in patch && app.isPackaged) void setAutostart(s.autostart)
+    if ('friendsJoin' in patch) friends.joinSettingChanged()
     // switching the beta channel on looks for a beta right away
     if (patch.betaUpdates === true && app.isPackaged) updater.checkOnStartup((info) => send('update', info))
     return s
@@ -365,19 +369,29 @@ function registerIpc() {
   handle('versions:installed', [], () => mc.listInstalled())
   handle('versions:remove', [mcVersion], (v) => mc.removeVersion(v))
 
-  handle('launch:start', [id, id.optional()], (i, serverId) => {
-    // a bad server id fails here, before anything starts
-    const server = serverId ? servers.joinTarget(serverId) : undefined
-    // runs in the background; progress arrives through launch:state
+  type Target = { ip: string; port?: number; name: string; address: string }
+  /** starts a profile, optionally joining a server right away; runs in the background, progress arrives through launch:state */
+  const startGame = (i: string, server?: Target, onPlayed?: () => void) => {
+    const inst = getInstance(i)
+    // the server the game is on, for friends: known now when launched to a server, otherwise read from the game log
+    const log = (line: string) => {
+      pushLog(line)
+      const found = serverFromLog(line)
+      if (found !== undefined) friends.setServer(found)
+    }
     void mc.start(
       i,
       emitLaunch,
-      pushLog,
+      log,
       {
         started: () => {
-          if (serverId) servers.markPlayed(serverId, i)
-          const inst = getInstance(i)
-          friends.setPlaying(`${inst.name} · ${inst.minecraft}`)
+          onPlayed?.()
+          friends.setPlaying(`${inst.name} · ${inst.minecraft}`, { server: server?.address })
+          // the pack's share code for friends who want to join; a pack too big to send is left out
+          void instances.sharedPackOf(i).then(({ pack }) => {
+            const code = encodeShareCode(pack)
+            if (code.length <= 290_000) friends.setPack(code)
+          }, () => undefined)
           cloud.autoSave()
           // a successful launch moves the profile to the front of "Recent" (one card per profile)
           if (getSettings().recentEnabled) setSettings({ recent: pushRecent(getSettings().recent, i, Date.now()) })
@@ -390,7 +404,35 @@ function registerIpc() {
       },
       server
     )
+  }
+  handle('launch:start', [id, id.optional()], (i, serverId) => {
+    // a bad server id fails here, before anything starts
+    const server = serverId ? servers.joinTarget(serverId) : undefined
+    startGame(i, server, serverId ? () => servers.markPlayed(serverId, i) : undefined)
   })
+  // join a friend: their pack (installed once, then reused) and their server, with one button
+  handle('friends:join', [z.number().int().positive(), z.string().max(40)], (f, nick) =>
+    withJob('join', `Подключение к ${nick || 'другу'}`, async (p) => {
+      if (launchState.phase !== 'idle' && launchState.phase !== 'error') throw new Error('Игра уже запущена или запускается')
+      const info = await friends.joinInfo(f)
+      const t = parseAddress(info.server)
+      if (!t || !isPublicServer(info.server)) throw new Error('Неверный адрес сервера друга')
+      if (!info.pack) throw new Error('Друг не поделился сборкой: попросите его перезапустить игру')
+      const pack = decodeShareCode(info.pack)
+      const key = createHash('sha256').update(info.pack).digest('hex').slice(0, 24)
+      const known = getSettings().joinPacks[key]
+      let instId = known && getInstances().some((x) => x.id === known) ? known : ''
+      if (!instId) {
+        const r = await instances.importShared({ ...pack, name: `${pack.name} (${nick || 'друг'})`.slice(0, 64) }, p)
+        instId = r.instance.id
+        // only packs that still exist are remembered, so the map never grows past the profiles
+        const ids = new Set(getInstances().map((x) => x.id))
+        setSettings({ joinPacks: { ...Object.fromEntries(Object.entries(getSettings().joinPacks).filter(([, v]) => ids.has(v))), [key]: instId } })
+      }
+      startGame(instId, { ...(t.explicit ? { ip: t.host, port: t.port } : { ip: t.host }), name: nick ? `Сервер ${nick}` : 'Сервер друга', address: info.server })
+      return { instanceId: instId }
+    })
+  )
   // answer at once; stopping the download or the game keeps going in the background
   handle('launch:cancel', [], () => {
     void mc.cancel().catch(() => undefined)

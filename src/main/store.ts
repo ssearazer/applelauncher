@@ -52,6 +52,8 @@ const defaults = (): Settings => ({
   closeOnLaunch: false,
   checkUpdates: true,
   autoPatch: '',
+  friendsJoin: '',
+  joinPacks: {},
   crashReports: '',
   lastSeenVersion: '',
   downloadsDir: app.getPath('downloads'),

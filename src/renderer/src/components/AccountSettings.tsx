@@ -53,12 +53,14 @@ export function AccountSettings() {
       setCode('')
       setStep('form')
       await supporter.reload()
+      window.dispatchEvent(new Event('al-site-account'))
       toast(t('acc.signedIn'))
     })
   const logout = () =>
     run(async () => {
       await api.account.logout()
       setAcc(undefined)
+      window.dispatchEvent(new Event('al-site-account'))
     })
   const open = (path: string) => attempt(() => api.app.openLink(SITE + path))
 

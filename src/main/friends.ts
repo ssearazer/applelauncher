@@ -1,5 +1,7 @@
 import type { FriendsView, PresenceState } from '../shared/types'
 import * as siteAccount from './site-account'
+import { getSettings } from './store'
+import { isPublicServer } from '../shared/servers'
 
 /*
  * Friends from the applelauncher.site forum and who of them is in the launcher or in the game.
@@ -9,10 +11,24 @@ import * as siteAccount from './site-account'
 let state: PresenceState = 'online'
 let detail = ''
 let timer: NodeJS.Timeout | undefined
+/** what friends need to join: the public server the game is on and the pack's share code */
+let server = ''
+let pack = ''
+/** the join info changed and the server has not got it yet (the regular report does not repeat it: a pack can be big) */
+let joinDirty = false
+
+const joinAllowed = () => getSettings().friendsJoin !== 'off'
 
 function report() {
   if (!siteAccount.signedIn()) return
-  void siteAccount.api('presence', { state, detail }).catch(() => undefined)
+  const send = joinDirty
+  const join = state === 'playing' && server && joinAllowed() ? { server, ...(pack ? { pack } : {}) } : null
+  void siteAccount.api('presence', { state, detail, ...(send ? { join } : {}) }).then(
+    () => {
+      if (send) joinDirty = false
+    },
+    () => undefined
+  )
 }
 
 /** called at start-up and again right after signing in, so friends see the player at once */
@@ -21,12 +37,47 @@ export function startPresence(): void {
   timer ??= setInterval(report, 2 * 60_000)
 }
 
-/** what the game shows to friends: the profile name and the game version, never the server address */
-export function setPlaying(what: string | undefined): void {
+/**
+ * What the game shows to friends: the profile name and the game version. While "let friends join" is on, also the
+ * server (only a public one: never a home-network or local address) and the pack, so a friend can join with one button.
+ */
+export function setPlaying(what: string | undefined, join?: { server?: string; pack?: string }): void {
   state = what ? 'playing' : 'online'
   detail = what ? what.slice(0, 80) : ''
+  server = what && join?.server && isPublicServer(join.server) ? join.server : ''
+  pack = what ? join?.pack ?? '' : ''
+  joinDirty = true
   report()
 }
+
+/** the pack's share code became ready after the game started */
+export function setPack(code: string): void {
+  if (state !== 'playing' || pack === code) return
+  pack = code
+  if (server) {
+    joinDirty = true
+    report()
+  }
+}
+
+/** the game joined a server (read from its log) or left for a single-player world (null) */
+export function setServer(address: string | null): void {
+  if (state !== 'playing') return
+  const next = address && isPublicServer(address) ? address : ''
+  if (next === server) return
+  server = next
+  joinDirty = true
+  report()
+}
+
+/** "let friends join" was switched: send or take back the join info at once */
+export function joinSettingChanged(): void {
+  joinDirty = true
+  report()
+}
+
+/** a friend's server and pack, to join them */
+export const joinInfo = (id: number) => siteAccount.api<{ server: string; pack: string | null }>('friends/join', { id })
 
 /** the launcher is closing: friends see it at once instead of after 5 minutes */
 export async function goOffline(): Promise<void> {

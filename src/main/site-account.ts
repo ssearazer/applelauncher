@@ -57,7 +57,8 @@ const ERRORS: Record<string, string> = {
   self: 'Это ваш собственный ник',
   too_many_friends: 'В списке уже 200 друзей',
   too_big: 'Слишком много данных для облака',
-  bad_data: 'Облако не приняло данные'
+  bad_data: 'Облако не приняло данные',
+  not_joinable: 'Друг сейчас не на сервере, к которому можно подключиться'
 }
 
 /** Calls the site API; the server's error codes become readable messages. */

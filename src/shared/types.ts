@@ -73,6 +73,10 @@ export interface Settings {
   checkUpdates: boolean
   /** mini-fixes (1.5.0 → 1.5.1) download quietly and install when the launcher closes; '' = the player was not asked yet */
   autoPatch: '' | 'on' | 'off'
+  /** friends see the server and the pack while you play and can join with one button ('' = on) */
+  friendsJoin: '' | 'on' | 'off'
+  /** packs installed to join a friend: share-code hash → profile id, so the same pack is not installed twice */
+  joinPacks: Record<string, string>
   /** reports about launcher crashes: '' = ask each time, 'on' = send, 'off' = never */
   crashReports: '' | 'on' | 'off'
   /** version the launcher last showed the changelog for; main process only, never patched from the UI */
@@ -376,7 +380,14 @@ export interface SiteUser {
   frame?: string
 }
 export type PresenceState = 'playing' | 'online' | 'offline'
-export interface Friend extends SiteUser { since: number; state: PresenceState; detail: string; seen: number }
+export interface Friend extends SiteUser {
+  since: number
+  state: PresenceState
+  detail: string
+  seen: number
+  /** while the friend plays on a public server: its address and whether their pack can be installed from here */
+  join?: { server: string; pack: boolean }
+}
 export interface FriendsView { friends: Friend[]; incoming: (SiteUser & { since: number })[]; outgoing: (SiteUser & { since: number })[]; hidden: boolean }
 /** Own forum profile on applelauncher.site (GET /api/acc/profile). */
 export interface SiteProfile {
