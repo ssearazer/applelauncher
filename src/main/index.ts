@@ -24,7 +24,10 @@ import * as crash from './crash'
 import * as snapshots from './snapshots'
 import * as supporter from './supporter'
 import * as siteAccount from './site-account'
+import * as cloud from './cloud'
+import * as friends from './friends'
 import { CAPES } from '../shared/capes'
+import { FRAMES, NICK_COLORS } from '../shared/look'
 import * as screenshots from './screenshots'
 import * as worlds from './worlds'
 import * as servers from './servers'
@@ -235,6 +238,7 @@ const settingsPatch = z
     splash: z.boolean(),
     autoSeason: z.boolean(),
     worldBackups: z.boolean(),
+    fpsOverlay: z.boolean(),
     selectedInstance: z.string().uuid(),
     selectedAccount: z.string().regex(/^[0-9a-f]{32}$/)
   })
@@ -264,12 +268,25 @@ const projectId = z.string().regex(/^[\w-]{1,64}$/)
 const modSource = z.enum(['modrinth', 'curseforge']).default('modrinth')
 const searchFilters = z.object({ sort: z.enum(MOD_SORTS).optional(), category: z.string().regex(/^[a-z0-9-]{1,40}$/).optional(), env: z.enum(['client', 'server']).optional() }).strict()
 
+type SettingsPatch = z.infer<typeof settingsPatch>
+/** choices only supporters can make */
+const lockedPatch = (patch: SettingsPatch) =>
+  (patch.theme && SUPPORTER_THEMES.has(patch.theme)) || patch.betaUpdates === true || (patch.heroStyle && patch.heroStyle !== 'classic') || !!patch.cape || !!patch.perf || (patch.sounds && patch.sounds !== 'off') || patch.splash === true || patch.autoSeason === true || patch.fpsOverlay === true
+/** settings from the cloud copy go through the same checks as the settings window, one by one */
+function cloudSettings(raw: Record<string, unknown>): Partial<Settings> {
+  const out: SettingsPatch = {}
+  for (const [k, v] of Object.entries(raw)) {
+    const r = settingsPatch.safeParse({ [k]: v })
+    if (r.success && !(lockedPatch(r.data) && !supporter.isSupporter())) Object.assign(out, r.data)
+  }
+  return { ...(out as Partial<Settings>), ...(out.home ? { home: normalizeHome(out.home) } : {}) }
+}
+
 function registerIpc() {
   handle('settings:get', [], () => getSettings())
   handle('settings:set', [settingsPatch], (patch) => {
     // supporter-only choices are checked here too, not only in the window
-    const locked = (patch.theme && SUPPORTER_THEMES.has(patch.theme)) || patch.betaUpdates === true || (patch.heroStyle && patch.heroStyle !== 'classic') || !!patch.cape || !!patch.perf || (patch.sounds && patch.sounds !== 'off') || patch.splash === true || patch.autoSeason === true
-    if (locked && !supporter.isSupporter()) throw new Error('Это доступно поддерживающим проект')
+    if (lockedPatch(patch) && !supporter.isSupporter()) throw new Error('Это доступно поддерживающим проект')
     // the layout is repaired on the way in (duplicates, a missing launch card), so a bad file can never break the home page
     const s = setSettings({ ...(patch as Partial<Settings>), ...('home' in patch ? { home: normalizeHome(patch.home) } : {}) })
     if ('theme' in patch || 'backdrop' in patch) applyTheme()
@@ -349,11 +366,15 @@ function registerIpc() {
       {
         started: () => {
           if (serverId) servers.markPlayed(serverId, i)
+          const inst = getInstance(i)
+          friends.setPlaying(`${inst.name} · ${inst.minecraft}`)
+          cloud.autoSave()
           // a successful launch moves the profile to the front of "Recent" (one card per profile)
           if (getSettings().recentEnabled) setSettings({ recent: pushRecent(getSettings().recent, i, Date.now()) })
           if (getSettings().closeOnLaunch) hideToTray()
         },
         exited: () => {
+          friends.setPlaying(undefined)
           if (!quitting && (!win?.isVisible() || tray)) showWindow()
         }
       },
@@ -453,11 +474,32 @@ function registerIpc() {
   handle('account:verify', [mail, z.string().trim().regex(/^\d{6}$/, 'Код — 6 цифр из письма')], async (m, c) => {
     const a = await siteAccount.verify(m, c)
     applyTheme()
+    friends.startPresence()
     return a
   })
-  handle('account:logout', [], () => siteAccount.logout())
+  handle('account:logout', [], async () => {
+    await friends.goOffline()
+    await siteAccount.logout()
+  })
   handle('account:polls', [], () => siteAccount.polls())
+  handle('cloud:info', [], () => cloud.info())
+  handle('cloud:save', [], () => cloud.save())
+  handle('cloud:remove', [], () => cloud.remove())
+  handle('cloud:auto', [z.boolean()], (on) => cloud.setAuto(on))
+  handle('cloud:restore', [z.object({ settings: z.boolean(), servers: z.boolean(), packs: z.array(z.string().max(300)).max(200) }).strict()], async (opts) => {
+    const r = await withJob('cloud', 'Восстановление из облака', (p) => cloud.restore(opts, cloudSettings, p))
+    applyTheme()
+    win?.webContents.setZoomFactor(getSettings().scale)
+    return r
+  })
+  const friendId = z.number().int().positive()
+  handle('friends:list', [], () => friends.list())
+  handle('friends:add', [z.string().trim().min(1, 'Введите ник').max(20)], (n) => friends.add(n))
+  handle('friends:accept', [friendId], (f) => friends.accept(f))
+  handle('friends:remove', [friendId], (f) => friends.remove(f))
+  handle('friends:hide', [z.boolean()], (h) => friends.hide(h))
   handle('account:profile', [], () => siteAccount.profile())
+  handle('account:look', [z.object({ nickColor: z.enum(['', ...NICK_COLORS]).optional(), frame: z.enum(['', ...FRAMES]).optional() }).strict()], (look) => siteAccount.setLook(look))
   handle('account:credits', [], () => siteAccount.credits())
   handle('account:vote', [z.number().int().positive(), z.number().int().min(0).max(7)], (p, o) => siteAccount.vote(p, o))
   handle('supporter:remove', [], () => {
@@ -571,6 +613,7 @@ app.whenReady().then(() => {
     setTimeout(flushPack, 1500)
   })
   nativeTheme.on('updated', applyTheme)
+  friends.startPresence()
   // a revoked supporter code stops working within a day; offline the last list is used
   void supporter.refreshRevoked().then(applyTheme)
   if (app.isPackaged && getSettings().checkUpdates) updater.checkOnStartup((info) => send('update', info))
@@ -585,3 +628,11 @@ app.on('second-instance', (_e, argv) => {
   }
 })
 app.on('window-all-closed', () => app.quit())
+// friends see the launcher go offline at once
+let offlineSent = false
+app.on('will-quit', (e) => {
+  if (offlineSent) return
+  offlineSent = true
+  e.preventDefault()
+  void friends.goOffline().finally(() => app.quit())
+})

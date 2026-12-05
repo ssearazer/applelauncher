@@ -129,3 +129,18 @@ html[data-glass], html[data-glass] body { background: transparent; }
 @media (prefers-reduced-motion: reduce) {
   .hero-pan, .hero-aurora-move { animation: none; }
 }
+
+/* forum look of a site profile (supporters): nickname colour and avatar frame, the same as on applelauncher.site */
+.nc-gold { color: #f2c14e; }
+.nc-rose { color: #ff7aa8; }
+.nc-sky { color: #6cc4ff; }
+.nc-mint { color: #2fbf8f; }
+.nc-violet { color: #9b6cff; }
+.nc-aurora, .nc-sunset { -webkit-background-clip: text; background-clip: text; color: transparent; }
+.nc-aurora { background-image: linear-gradient(90deg, #2dd4bf, #818cf8); }
+.nc-sunset { background-image: linear-gradient(90deg, #ff9f2e, #ff5e9c); }
+.fr-gold, .fr-pixel { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px #e8b84a; }
+.fr-aurora { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px #5eead4; }
+.fr-neon { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px #39ff88, 0 0 12px #39ff8890; }
+.fr-sakura { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px #ff7aa8; }
+.fr-pixel { border-radius: 6px !important; }

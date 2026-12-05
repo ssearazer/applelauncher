@@ -65,7 +65,8 @@ const defaults = (): Settings => ({
   heroStyle: 'classic',
   heroImage: '',
   cape: '',
-  worldBackups: true
+  worldBackups: true,
+  fpsOverlay: false
 })
 
 let settings: Settings | undefined

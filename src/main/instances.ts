@@ -12,6 +12,7 @@ import { download, fileHash } from './net'
 import { getInstance, getInstances, getSettings, instanceDir, safeJoin, saveInstances, setSettings } from './store'
 import { installMod, listMods, projectVersions, versionFiles, type MrVersion } from './mods'
 import * as cf from './curseforge'
+import { overlayFile } from './overlay'
 
 export function createInstance(input: Pick<Instance, 'name' | 'minecraft' | 'loader' | 'loaderVersion' | 'icon'>): Instance {
   const inst: Instance = { ...input, id: randomUUID(), created: Date.now() }
@@ -242,7 +243,9 @@ export async function exportMrpack(id: string, target: string): Promise<void> {
 /** The shareable description of a profile: game, loader and the exact version of every identified, enabled mod. */
 export async function sharedPackOf(id: string): Promise<{ pack: SharedPack; skipped: string[] }> {
   const inst = getInstance(id)
-  const list = inst.loader === 'vanilla' ? [] : await listMods(id)
+  // the FPS counter the launcher adds by itself is not part of the pack
+  const own = await overlayFile(inst)
+  const list = inst.loader === 'vanilla' ? [] : (await listMods(id)).filter((m) => m.file !== own)
   return buildSharedPack(inst, list)
 }
 
