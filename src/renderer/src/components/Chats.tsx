@@ -554,7 +554,8 @@ function PollDialog({ open, onClose, onCreate }: { open: boolean; onClose: () =>
     setOptions(['', ''])
     setMulti(false)
   }, [open])
-  const filled = options.map((o) => o.trim()).filter(Boolean)
+  // repeated options count once, as on the server
+  const filled = [...new Set(options.map((o) => o.trim()).filter(Boolean))]
   return (
     <Modal
       open={open}
