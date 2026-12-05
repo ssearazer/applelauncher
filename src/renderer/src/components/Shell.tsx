@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { Blocks, Boxes, Heart, Sparkles, Copy, ExternalLink, Home, Images, Layers, LogIn, Plus, Server, Settings, Shirt, Trash2, UserRound, X } from 'lucide-react'
+import { Blocks, Boxes, Heart, Users, Sparkles, Copy, ExternalLink, Home, Images, Layers, LogIn, Plus, Server, Settings, Shirt, Trash2, UserRound, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { api, formatBytes, useApp, type Page } from '../state'
 import { Button, IconButton, Input, Modal, Progress, cx } from '../ui'
@@ -15,6 +15,7 @@ const NAV: { id: Page; icon: typeof Home }[] = [
   { id: 'home', icon: Home },
   { id: 'packs', icon: Layers },
   { id: 'servers', icon: Server },
+  { id: 'friends', icon: Users },
   { id: 'mods', icon: Boxes },
   { id: 'versions', icon: Blocks },
   { id: 'skins', icon: Shirt },

@@ -1,5 +1,10 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import type {
+  CloudInfo,
+  CloudRestore,
+  CloudRestoreResult,
+  FriendsView,
+  SiteProfile,
   Account, AiBuildResult, ChangelogEntry, AiFixResult, AiPlan, AiStep, InstalledVersion, Instance, JobState, LaunchState, Loader, McVersion, ModFile, ModrinthHit, ModSource, ModDetails, ModVersion, ModUpdate, ModUpdateResult, Snapshot, CrashDiagnosis, PackIcon, SearchFilters, CatalogCategory, Settings, UpdateInfo, ShareExport, ShareImportResult, ScreenshotItem, SiteAccount, Poll, GalleryItem, WorldInfo, WorldBackup, LinkImport
 } from '../shared/types'
 import type { Server, ServerStatus } from '../shared/servers'
@@ -135,9 +140,24 @@ const api = {
     verify: (email: string, code: string) => call<SiteAccount>('account:verify', email, code),
     logout: () => call<void>('account:logout'),
     polls: () => call<{ canVote: boolean; polls: Poll[] }>('account:polls'),
-    profile: () => call<{ id: number | null; nick: string | null; tenure: number; cape: string; supporter: boolean }>('account:profile'),
+    profile: () => call<SiteProfile>('account:profile'),
+    look: (look: { nickColor?: string; frame?: string }) => call<SiteProfile>('account:look', look),
     credits: () => call<{ people: { id: number; nick: string; avatar: number; months: number }[] }>('account:credits'),
-    vote: (poll: number, option: number) => call<Poll>('account:vote', poll, option)
+    vote: (poll: number, option: number) => call<Poll>('account:vote', poll, option),
+  },
+  cloud: {
+    info: () => call<CloudInfo>('cloud:info'),
+    save: () => call<CloudInfo>('cloud:save'),
+    remove: () => call<void>('cloud:remove'),
+    auto: (on: boolean) => call<void>('cloud:auto', on),
+    restore: (opts: CloudRestore) => call<CloudRestoreResult>('cloud:restore', opts)
+  },
+  friends: {
+    list: () => call<FriendsView>('friends:list'),
+    add: (nick: string) => call<FriendsView>('friends:add', nick),
+    accept: (id: number) => call<FriendsView>('friends:accept', id),
+    remove: (id: number) => call<FriendsView>('friends:remove', id),
+    hide: (hidden: boolean) => call<FriendsView>('friends:hide', hidden)
   },
   ai: {
     plan: (request: string, instanceId?: string) => call<AiPlan>('ai:plan', request, ...(instanceId ? [instanceId] : [])),

@@ -1,4 +1,4 @@
-import { safeStorage } from 'electron'
+import { app, safeStorage } from 'electron'
 import type { Poll, SiteAccount } from '../shared/types'
 import { HttpError, request } from './net'
 import { readStore, writeJson } from './store'
@@ -11,8 +11,10 @@ import * as supporter from './supporter'
  */
 
 export const SITE = 'https://applelauncher.site'
-const API = `${SITE}/api/acc`
-const FILE = 'site-account.json'
+/** development only: AL_SITE points the account at a local copy of the site, with its own session file */
+const DEV_SITE = !app.isPackaged ? process.env.AL_SITE : undefined
+const API = `${DEV_SITE || SITE}/api/acc`
+const FILE = DEV_SITE ? 'site-account-dev.json' : 'site-account.json'
 
 interface Saved { token?: string; enc?: boolean; email?: string }
 
@@ -49,7 +51,13 @@ const ERRORS: Record<string, string> = {
   tg_failed: 'Telegram не принял картинку. Попробуйте ещё раз',
   bad_image: 'Не получилось отправить эту картинку',
   unauth: 'Сессия закончилась. Войдите снова',
-  mail_down: 'Не удалось отправить письмо. Попробуйте позже'
+  mail_down: 'Не удалось отправить письмо. Попробуйте позже',
+  need_nick: 'Сначала задайте ник на форуме: applelauncher.site → Кабинет',
+  no_user: 'Игрок с таким ником не найден',
+  self: 'Это ваш собственный ник',
+  too_many_friends: 'В списке уже 200 друзей',
+  too_big: 'Слишком много данных для облака',
+  bad_data: 'Облако не приняло данные'
 }
 
 /** Calls the site API; the server's error codes become readable messages. */
@@ -135,8 +143,10 @@ export async function logout(): Promise<void> {
 export const polls = () => api<{ canVote: boolean; polls: Poll[] }>('polls')
 export const vote = (poll: number, option: number) => api<Poll>('polls/vote', { poll, option })
 
-export interface SiteProfile { id: number | null; nick: string | null; tenure: number; cape: string; supporter: boolean; credits: boolean; creditsEligible: boolean }
+export interface SiteProfile { id: number | null; nick: string | null; tenure: number; cape: string; supporter: boolean; credits: boolean; creditsEligible: boolean; avatar: number; nickColor: string; frame: string; cover: number; gif: boolean }
 export const profile = () => api<SiteProfile>('profile')
+/** supporters' forum look, the same choice as in the site's cabinet */
+export const setLook = (look: { nickColor?: string; frame?: string }) => api<SiteProfile>('profile/cosmetics', look)
 /** the cape chosen in the launcher goes to the forum profile too (needs a forum nickname) */
 export async function setCape(cape: string): Promise<void> {
   const p = await profile()

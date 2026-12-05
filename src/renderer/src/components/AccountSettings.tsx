@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import type { SiteAccount } from '../../../shared/types'
 import { api, useApp } from '../state'
 import { Polls } from './Polls'
+import { CloudSync } from './CloudSync'
+import { ProfileLook } from './ProfileLook'
 import { Button, Group, Input, PageHeader, Row } from '../ui'
 
 const SITE = 'https://applelauncher.site'
@@ -76,6 +78,8 @@ export function AccountSettings() {
             <span className="text-[13px]">{acc.tg ? acc.tg.name || `@${acc.tg.username}` : t('acc.tgNone')}</span>
           </Row>
         </Group>
+        <ProfileLook />
+        <CloudSync />
         <Polls />
         <Group>
           <Row label={t('acc.cabinet')} hint={t('acc.cabinetHint')}>

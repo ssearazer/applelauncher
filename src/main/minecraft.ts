@@ -1,6 +1,7 @@
 import { MinecraftFolder, Version, launch, createMinecraftProcessWatcher, type ResolvedVersion } from '@xmcl/core'
 import { autoBackup } from './worlds'
 import { perfPlan } from './perf'
+import { prepareOverlay } from './overlay'
 import {
   getVersionList, installTask, installDependenciesTask, installFabric, installQuiltVersion, getForgeVersionList,
   installForgeTask, installNeoForgedTask, getLoaderArtifactListFor, getQuiltLoaderVersionsByMinecraft,
@@ -309,6 +310,8 @@ export async function start(id: string, emit: Emit, log: Log, hooks: { started()
     // supporters: worlds played since their last copy are zipped before the game can touch them
     e({ phase: 'preparing', detail: 'Бэкап миров' })
     await Promise.race([autoBackup(inst.id, log), aborted])
+    // supporters: the FPS counter is added to the profile (or taken away when switched off)
+    await Promise.race([prepareOverlay(inst, s.fpsOverlay, log), aborted])
 
     e({ phase: 'launching' })
     // quick play does not add the server to the game's list; do it here so it is in "Multiplayer" once the player leaves it

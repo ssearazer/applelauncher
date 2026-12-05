@@ -62,7 +62,12 @@ function PathRow({ label, hint, value, pick, onReset }: { label: string; hint?: 
 
 export function Settings() {
   const { t } = useApp()
-  const [section, setSection] = useState<Section>('appearance')
+  // another page can ask to open a section (Friends → Account)
+  const [section, setSection] = useState<Section>(() => {
+    const want = sessionStorage.getItem('settings:section') as Section | null
+    sessionStorage.removeItem('settings:section')
+    return want && SECTIONS.some((x) => x.id === want) ? want : 'appearance'
+  })
   return (
     <div className="flex gap-6">
       <nav aria-label={t('nav.settings')} className="sticky top-0 flex w-44 shrink-0 flex-col gap-0.5 self-start">
@@ -511,6 +516,9 @@ function SupporterExtras() {
       </Row>
       <Row label={t('splash.title')} hint={locked ?? t('splash.hint')}>
         <Toggle label={t('splash.title')} checked={supporter.active && s.splash} onChange={guard(set('splash'), (v) => !v)} />
+      </Row>
+      <Row label={t('fps.title')} hint={locked ?? t('fps.hint')}>
+        <Toggle label={t('fps.title')} checked={supporter.active && s.fpsOverlay} onChange={guard(set('fpsOverlay'), (v) => !v)} />
       </Row>
       <Row label={t('autoSeason.title')} hint={locked ?? t('autoSeason.hint')}>
         <Toggle label={t('autoSeason.title')} checked={supporter.active && s.autoSeason} onChange={guard(set('autoSeason'), (v) => !v)} />

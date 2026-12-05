@@ -15,6 +15,7 @@ import { Servers } from './pages/Servers'
 import { Settings } from './pages/Settings'
 import { Skins } from './pages/Skins'
 import { Screenshots } from './pages/Screenshots'
+import { Friends } from './pages/Friends'
 import { Versions } from './pages/Versions'
 import { useApp } from './state'
 import { applyThemeVars } from './theme'
@@ -23,7 +24,7 @@ import { calendarTheme } from '../../shared/season-auto'
 import { LaunchSplash } from './components/LaunchSplash'
 import { setSoundTheme } from './sounds'
 
-const PAGES = { home: Home, versions: Versions, mods: Mods, packs: Packs, servers: Servers, skins: Skins, screenshots: Screenshots, settings: Settings }
+const PAGES = { home: Home, versions: Versions, mods: Mods, packs: Packs, servers: Servers, friends: Friends, skins: Skins, screenshots: Screenshots, settings: Settings }
 
 export function App() {
   const { page, settings, supporter, setSettings } = useApp()

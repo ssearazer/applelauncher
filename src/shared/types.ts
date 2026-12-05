@@ -102,6 +102,8 @@ export interface Settings {
   sounds: SoundTheme
   splash: boolean
   autoSeason: boolean
+  /** supporters: FPS counter in the corner of the game (a counter mod the launcher adds and removes) */
+  fpsOverlay: boolean
   selectedInstance?: string
   selectedAccount?: string
 }
@@ -342,3 +344,48 @@ export interface CrashHelp {
   line: string
 }
 export interface CrashDiagnosis { findings: CrashHelp[]; /** the snapshot made before the last mod update, if any */ updateSnapshot?: Snapshot; aiAvailable: boolean }
+
+/** The cloud copy as the settings page shows it (see main/cloud.ts). */
+export interface CloudInfo {
+  /** 0 = nothing saved yet */
+  saved: number
+  device: string
+  auto: boolean
+  settings: number
+  servers: { name: string; address: string; here: boolean }[]
+  packs: { key: string; name: string; minecraft: string; loader: string; mods: number; here: boolean }[]
+  /** profiles that did not fit into the copy */
+  left: string[]
+}
+export interface CloudRestore { settings: boolean; servers: boolean; packs: string[] }
+export interface CloudRestoreResult { settings: number; servers: number; packs: { name: string; mods: number; skipped: number }[]; failed: string[] }
+
+/** A forum profile as the site shows it next to posts (look included). */
+export interface SiteUser {
+  id: number
+  nick: string
+  avatar: number
+  mod?: boolean
+  supporter?: boolean
+  tenure?: number
+  color?: string
+  frame?: string
+}
+export type PresenceState = 'playing' | 'online' | 'offline'
+export interface Friend extends SiteUser { since: number; state: PresenceState; detail: string; seen: number }
+export interface FriendsView { friends: Friend[]; incoming: (SiteUser & { since: number })[]; outgoing: (SiteUser & { since: number })[]; hidden: boolean }
+/** Own forum profile on applelauncher.site (GET /api/acc/profile). */
+export interface SiteProfile {
+  id: number | null
+  nick: string | null
+  tenure: number
+  cape: string
+  supporter: boolean
+  credits: boolean
+  creditsEligible: boolean
+  avatar: number
+  nickColor: string
+  frame: string
+  cover: number
+  gif: boolean
+}
