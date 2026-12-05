@@ -180,6 +180,8 @@ const api = {
     quitAll: () => call<void>('app:quitAll'),
     checkUpdates: () => call<UpdateInfo>('app:checkUpdates'),
     installUpdate: () => call<void>('app:installUpdate'),
+    reportCrash: (message: string, detail: string) => call<void>('app:reportCrash', message, detail),
+    rollback: () => call<void>('app:rollback'),
     changelog: () => call<ChangelogEntry[]>('app:changelog'),
     news: () => call<ChangelogEntry[]>('app:news'),
     onUpdate: (cb: (i: UpdateInfo) => void) => on('update', cb),

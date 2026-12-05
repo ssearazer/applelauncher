@@ -67,7 +67,9 @@ export async function api<T>(path: string, body?: unknown, auth = true): Promise
     const r = await request(`${API}/${path}`, {
       method: body === undefined ? 'GET' : 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(t ? { Authorization: `Bearer ${t}` } : {}) },
-      body: body === undefined ? undefined : JSON.stringify(body)
+      body: body === undefined ? undefined : JSON.stringify(body),
+      // a stalled connection must not leave the form waiting forever
+      signal: AbortSignal.timeout(20_000)
     })
     return (await r.json()) as T
   } catch (e) {

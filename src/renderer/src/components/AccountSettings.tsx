@@ -17,6 +17,8 @@ export function AccountSettings() {
   const [password, setPassword] = useState('')
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
+  // the site was opened in the browser to create an account: say so, and that signing in still works here
+  const [siteOpened, setSiteOpened] = useState(false)
   const en = s.language === 'en'
   const date = (ms: number) => new Date(ms).toLocaleDateString(en ? 'en-GB' : 'ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
 
@@ -33,12 +35,16 @@ export function AccountSettings() {
     await attempt(fn)
     setBusy(false)
   }
-  const login = () =>
-    run(async () => {
+  const login = () => {
+    // the button never greys out: an empty field gets a hint instead, so the form never looks locked
+    if (!email.trim() || !password) return toast(t('acc.fillIn'))
+    return run(async () => {
       await api.account.login(email.trim(), password)
       setStep('code')
+      setSiteOpened(false)
       toast(t('acc.codeSent'))
     })
+  }
   const verify = () =>
     run(async () => {
       const a = await api.account.verify(email.trim(), code.trim())
@@ -108,9 +114,19 @@ export function AccountSettings() {
             <Input type="email" autoComplete="email" placeholder={t('acc.email')} aria-label={t('acc.email')} value={email} onChange={(e) => setEmail(e.target.value)} />
             <Input type="password" autoComplete="current-password" placeholder={t('acc.password')} aria-label={t('acc.password')} value={password} onChange={(e) => setPassword(e.target.value)} />
             <div className="flex items-center gap-2">
-              <Button type="submit" variant="primary" disabled={busy || !email.trim() || !password}>{t('acc.signIn')}</Button>
-              <Button type="button" variant="ghost" onClick={() => open(en ? '/account-en.html' : '/account.html')}>{t('acc.signUp')}</Button>
+              <Button type="submit" variant="primary" disabled={busy}>{busy ? t('acc.signingIn') : t('acc.signIn')}</Button>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  setSiteOpened(true)
+                  void open(en ? '/account-en.html' : '/account.html')
+                }}
+              >
+                {t('acc.signUp')}
+              </Button>
             </div>
+            {siteOpened && <p className="text-[12px] text-muted" role="status">{t('acc.siteOpened')}</p>}
           </form>
         ) : (
           <form

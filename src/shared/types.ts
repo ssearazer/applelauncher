@@ -71,6 +71,10 @@ export interface Settings {
   autostart: boolean
   closeOnLaunch: boolean
   checkUpdates: boolean
+  /** mini-fixes (1.5.0 → 1.5.1) download quietly and install when the launcher closes; '' = the player was not asked yet */
+  autoPatch: '' | 'on' | 'off'
+  /** reports about launcher crashes: '' = ask each time, 'on' = send, 'off' = never */
+  crashReports: '' | 'on' | 'off'
   /** version the launcher last showed the changelog for; main process only, never patched from the UI */
   lastSeenVersion: string
   downloadsDir: string
