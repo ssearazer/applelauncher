@@ -60,6 +60,7 @@ export async function messages(chat: number, ver?: number, before?: number) {
 }
 export const send = (chat: number, text: string) => siteAccount.api<ChatMessage>('chat/send', { chat, text })
 export const poll = (chat: number, question: string, options: string[], multi: boolean) => siteAccount.api<ChatMessage>('chat/poll', { chat, question, options, multi })
+export const ask = (chat: number) => siteAccount.api<ChatMessage>('chat/ask', { chat })
 export const vote = (msg: number, options: number[]) => siteAccount.api<ChatMessage>('chat/vote', { msg, options })
 export const remove = (msg: number) => siteAccount.api<{ ok: true }>('chat/delete', { msg })
 

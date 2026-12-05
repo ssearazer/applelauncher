@@ -67,12 +67,17 @@ export function versionFits(profile: string, serverVersion: string | undefined):
 
 /**
  * Server the game connects to, read from one line of its log ("Connecting to play.example.net, 25565").
- * Returns "host" or "host:port", null when the player starts a single-player world, undefined for any other line.
+ * Returns "host" or "host:port" (also the e4mc address of a world opened to friends), null when a single-player world
+ * starts or stops, undefined for any other line.
  */
 export function serverFromLog(line: string): string | null | undefined {
-  const m = /\]: Connecting to ([^\s,]+), (\d{1,5})\s*$/.exec(line)
+  // plain text ("[12:00:00] [Render thread/INFO]: Connecting to …") or log4j XML ("<log4j:Message><![CDATA[Connecting to …]]>")
+  const m = /(?:^\[[^\]]*\] \[[^\]]*\]: |<!\[CDATA\[)Connecting to ([^\s,\]]+), (\d{1,5})(?:\]\]>.*)?\s*$/.exec(line)
   if (m) return Number(m[2]) === DEFAULT_PORT ? m[1] : `${m[1]}:${m[2]}`
-  if (/\]: Starting integrated minecraft server/.test(line)) return null
+  // the player opened their single-player world to friends with the e4mc mod: its address is what friends join
+  const e = /(?:^\[[^\]]*\] \[[^\]]*\]: |<!\[CDATA\[)Domain assigned: ([a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63})*\.e4mc\.link)(?:\]\]>.*)?\s*$/i.exec(line)
+  if (e) return e[1].toLowerCase()
+  if (/(?:^\[[^\]]*\] \[[^\]]*\]: |<!\[CDATA\[)(?:Starting integrated minecraft server|Stopping server)/.test(line)) return null
   return undefined
 }
 

@@ -1,16 +1,17 @@
-import { BarChart3, Check, Download, FileText, Mic, Paperclip, Pause, Play, Plus, SendHorizontal, Settings2, Smile, Trash2, Users, Video } from 'lucide-react'
+import { BarChart3, Check, Globe, Download, FileText, Mic, Paperclip, Pause, Play, Plus, SendHorizontal, Settings2, Smile, Trash2, Users, Video } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ChatEntry, ChatKind, ChatMessage, Friend } from '../../../shared/types'
 import { api, useApp } from '../state'
 import { Button, IconButton, Input, Modal, Toggle, cx } from '../ui'
 import { Recorder } from './ChatRecorder'
 import { SiteAvatar } from './SiteUser'
+import { WorldHost } from './WorldHost'
 
 export const FILE_MAX = 20 * 1024 * 1024
 const fileUrl = (id: number) => `alchat://file/${id}`
 
 /** what a picked, dropped or pasted file is sent as */
-export function kindOf(mime: string): Exclude<ChatKind, 'text' | 'poll' | 'voice' | 'round'> {
+export function kindOf(mime: string): Exclude<ChatKind, 'text' | 'poll' | 'voice' | 'round' | 'ask'> {
   if (/^image\/(png|jpeg|gif|webp)$/.test(mime)) return 'image'
   if (/^video\/(mp4|webm|quicktime)$/.test(mime)) return 'video'
   if (/^audio\//.test(mime)) return 'audio'
@@ -242,6 +243,7 @@ function ChatView({ chat, me, onSettings, onRead }: { chat: ChatEntry; me?: numb
 function Bubble({ m, group, firstOfRun, onDelete, onVote }: { m: ChatMessage; group: boolean; firstOfRun: boolean; onDelete: () => void; onVote: (options: number[]) => void }) {
   const { t, toast } = useApp()
   const [full, setFull] = useState(false)
+  const [host, setHost] = useState(false)
   const time = new Date(m.at).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
   const bare = m.kind === 'round' || (m.kind === 'image' && !m.text)
   const save = async () => {
@@ -281,6 +283,15 @@ function Bubble({ m, group, firstOfRun, onDelete, onVote }: { m: ChatMessage; gr
           </button>
         )}
         {m.kind === 'poll' && m.poll && <PollView poll={m.poll} mine={m.mine} onVote={onVote} />}
+        {m.kind === 'ask' && (
+          <div className="flex max-w-[280px] flex-col gap-1.5 py-0.5">
+            <p className="flex items-center gap-1.5 text-[13px] font-medium"><Globe size={14} aria-hidden /> {m.mine ? t('world.askedMine') : t('world.askedBy', { nick: m.author.nick })}</p>
+            {m.mine ? <p className="text-[12px] opacity-80">{t('world.askedMineHint')}</p> : (
+              <Button size="sm" variant="primary" onClick={() => setHost(true)}>{t('world.open')}</Button>
+            )}
+          </div>
+        )}
+        {m.kind === 'ask' && !m.mine && <WorldHost open={host} onClose={() => setHost(false)} nick={m.author.nick} />}
         {m.text && m.kind !== 'deleted' && <p className={cx('select-text whitespace-pre-wrap break-words text-[13px]', m.kind !== 'text' && 'mt-1')}>{m.text}</p>}
         {!bare && <p className={cx('mt-0.5 text-right text-[10px]', m.mine ? 'opacity-70' : 'text-muted')}>{time.split(', ').pop()}</p>}
       </div>

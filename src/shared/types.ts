@@ -389,7 +389,7 @@ export interface Friend extends SiteUser {
   unread?: number
 }
 /** What a chat message carries besides text. */
-export type ChatKind = 'text' | 'image' | 'video' | 'audio' | 'voice' | 'round' | 'file' | 'poll'
+export type ChatKind = 'text' | 'image' | 'video' | 'audio' | 'voice' | 'round' | 'file' | 'poll' | 'ask'
 /** One chat message; `mine` is true for messages this player sent. Attachments are shown through alchat://file/<id>. */
 export interface ChatMessage {
   id: number

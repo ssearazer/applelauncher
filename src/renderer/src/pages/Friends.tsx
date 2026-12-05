@@ -1,4 +1,4 @@
-import { Check, Gamepad2, LogIn, MessageCircle, UserPlus, Users, X } from 'lucide-react'
+import { Check, Gamepad2, Globe, LogIn, MessageCircle, UserPlus, Users, X } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import type { Friend, FriendsView, SiteUser } from '../../../shared/types'
 import { Chats } from '../components/Chats'
@@ -49,6 +49,14 @@ export function Friends() {
     if (!c) return
     setTab('chats')
     setOpenChat(c.id)
+  }
+
+  // a message in the one-to-one chat; the friend's launcher shows it with an "Open world" button
+  const askWorld = async (f: Friend) => {
+    setBusy(true)
+    const sent = await attempt(async () => api.chat.ask((await api.chat.open(f.id)).id))
+    setBusy(false)
+    if (sent) toast(t('world.askSent', { nick: f.nick }))
   }
 
   const run = async (fn: () => Promise<FriendsView>) => {
@@ -131,7 +139,13 @@ export function Friends() {
             {view.friends.map((f) => (
               <Person key={f.id} user={f} state={f.state} sub={seen(f)} server={f.join?.server}>
                 {/* shown whenever the friend is in game: when there is nothing to join yet, the button says why instead of hiding */}
-                {(f.join?.server || f.state === 'playing') && (
+                {/* playing, but nothing to join: ask them to open their world (e4mc) */}
+                {!f.join?.server && f.state === 'playing' && (
+                  <Button size="sm" variant="secondary" title={t('world.askHint', { nick: f.nick })} disabled={busy} onClick={() => void askWorld(f)}>
+                    <Globe size={13} aria-hidden /> {t('world.ask')}
+                  </Button>
+                )}
+                {f.join?.server && (
                   <Button
                     size="sm"
                     variant={f.join?.pack ? 'primary' : 'secondary'}

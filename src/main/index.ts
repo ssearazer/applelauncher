@@ -374,6 +374,23 @@ function registerIpc() {
   handle('versions:installed', [], () => mc.listInstalled())
   handle('versions:remove', [mcVersion], (v) => mc.removeVersion(v))
 
+  /** the profile the game was started with, while it runs */
+  let playingId: string | undefined
+  // opening a single-player world to friends: the e4mc mod gives it an internet address, which the game log then shows
+  const E4MC = 'qANg5Jrr' // modrinth project of e4mc
+  const hasE4mc = async (i: string) => (await mods.listMods(i)).some((m) => m.enabled && (m.projectId === E4MC || /^e4mc/i.test(m.file)))
+  handle('world:status', [], async () => {
+    const i = playingId
+    if (!i) return { running: null }
+    const inst = getInstance(i)
+    return { running: i, name: inst.name, vanilla: inst.loader === 'vanilla', ready: inst.loader !== 'vanilla' && (await hasE4mc(i)) }
+  })
+  /** puts e4mc (and what it needs) into a profile; true when it was not there yet, so a running game must be restarted */
+  handle('world:prepare', [id], async (i) => {
+    if (await hasE4mc(i)) return false
+    await mods.installMod(i, E4MC)
+    return true
+  })
   type Target = { ip: string; port?: number; name: string; address: string }
   /** starts a profile, optionally joining a server right away; runs in the background, progress arrives through launch:state */
   const startGame = (i: string, server?: Target, onPlayed?: () => void) => {
@@ -390,6 +407,7 @@ function registerIpc() {
       log,
       {
         started: () => {
+          playingId = i
           onPlayed?.()
           friends.setPlaying(`${inst.name} · ${inst.minecraft}`, { server: server?.address })
           // the pack's share code for friends who want to join; a pack too big to send is left out
@@ -403,6 +421,7 @@ function registerIpc() {
           if (getSettings().closeOnLaunch) hideToTray()
         },
         exited: () => {
+          playingId = undefined
           friends.setPlaying(undefined)
           if (!quitting && (!win?.isVisible() || tray)) showWindow()
         }
@@ -433,6 +452,7 @@ function registerIpc() {
   })
   handle('chat:send', [chatId, z.string().trim().min(1, 'Напишите сообщение').max(2000)], (c, text) => chat.send(c, text))
   handle('chat:poll', [chatId, z.string().trim().min(1, 'Напишите вопрос').max(200), z.array(z.string().max(100)).min(2).max(10), z.boolean()], (c, q, o, m) => chat.poll(c, q, o, m))
+  handle('chat:ask', [chatId], (c) => chat.ask(c))
   handle('chat:vote', [chatId, z.array(z.number().int().min(0).max(9)).max(10)], (m, o) => chat.vote(m, o))
   handle('chat:delete', [chatId], (m) => chat.remove(m))
   handle(
@@ -740,7 +760,7 @@ app.whenReady().then(() => {
   // the sidebar count is friend requests plus unread chat messages
 
   const what = (k: string, text: string) =>
-    ({ image: '🖼 Фото', video: '🎬 Видео', audio: '🎵 Аудио', voice: '🎤 Голосовое сообщение', round: '📹 Видеосообщение', file: '📎 Файл', poll: `📊 ${text}` })[k] ?? text
+    ({ image: '🖼 Фото', video: '🎬 Видео', audio: '🎵 Аудио', voice: '🎤 Голосовое сообщение', round: '📹 Видеосообщение', file: '📎 Файл', poll: `📊 ${text}`, ask: '🌍 Просит открыть мир, чтобы зайти к вам' })[k] ?? text
   chat.watch((fresh, unread) => {
     unreadCount = unread
     send('friends:requests', requestCount + unreadCount)
