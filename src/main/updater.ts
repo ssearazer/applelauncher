@@ -3,7 +3,6 @@ import { spawn } from 'node:child_process'
 import { mkdir } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { isNewer, sha256FromDigest, versionFromTag } from '../shared/pure'
-import { isPatchUpdate } from '../shared/stability'
 import type { ChangelogEntry, UpdateInfo } from '../shared/types'
 import { HttpError, download, getJson } from './net'
 import { getSettings, readStore } from './store'
@@ -118,39 +117,8 @@ export async function installFromGithub(onProgress: (p: number, detail?: string)
     return
   }
   const dest = await fetchInstaller(asset, version, onProgress)
-  pending = undefined // installed now, not again on close
   runInstaller(dest, true)
   app.quit()
-}
-
-/* ---------- mini-fixes: downloaded quietly, installed when the launcher closes ---------- */
-
-/** a mini-fix already downloaded and checked, waiting for the launcher to close */
-let pending: { version: string; file: string } | undefined
-let fetching = ''
-
-/** true when the found update is a mini-fix the player allowed to install without asking (Windows only: elsewhere the package manager does it) */
-const quietPatch = (version: string) => process.platform === 'win32' && getSettings().autoPatch === 'on' && isPatchUpdate(app.getVersion(), version)
-
-async function prepareQuiet(version: string): Promise<void> {
-  if (!fallback || fallback.version !== version || pending?.version === version || fetching === version) return
-  fetching = version
-  try {
-    const file = await fetchInstaller(fallback.asset, version)
-    pending = { version, file }
-    console.log(`[update] mini-fix ${version} is ready, installs when the launcher closes`)
-  } finally {
-    fetching = ''
-  }
-}
-
-/** Called once on the way out: a downloaded mini-fix installs now, without restarting the launcher. */
-export function installPendingOnQuit(): void {
-  if (!pending) return
-  const { file, version } = pending
-  pending = undefined
-  console.log(`[update] installing mini-fix ${version}`)
-  runInstaller(file, false)
 }
 
 /* ---------- going back to an earlier version (see stability.ts) ---------- */
@@ -171,7 +139,6 @@ export async function rollbackTo(version: string, onProgress: (p: number, detail
   const asset = rel && findInstaller(rel.assets)
   if (!asset) throw new Error(`Не найден установщик версии ${version}`)
   const file = await fetchInstaller(asset, version, onProgress)
-  pending = undefined
   runInstaller(file, true)
   app.quit()
 }
@@ -219,17 +186,6 @@ let offered = ''
 export function checkOnStartup(notify: (info: UpdateInfo) => void): void {
   check().then((info) => {
     if (info.status !== 'available') return
-    // a mini-fix the player allowed is fetched quietly; if that fails, it is offered as usual
-    if (quietPatch(info.version)) {
-      void prepareQuiet(info.version).catch((e) => {
-        console.error('[update] mini-fix', brief(e))
-        if (info.version !== offered) {
-          offered = info.version
-          notify(info)
-        }
-      })
-      return
-    }
     if (info.version === offered) return
     offered = info.version
     notify(info)
@@ -242,9 +198,4 @@ export function watchBetas(notify: (info: UpdateInfo) => void): void {
     const s = getSettings()
     if (s.checkUpdates && s.betaUpdates && isSupporter()) checkOnStartup(notify)
   }, 3 * 3_600_000).unref()
-  // mini-fixes are looked for twice a day too, so a launcher that stays open still gets them
-  setInterval(() => {
-    const s = getSettings()
-    if (s.checkUpdates && s.autoPatch === 'on' && !(s.betaUpdates && isSupporter())) checkOnStartup(notify)
-  }, 12 * 3_600_000).unref()
 }

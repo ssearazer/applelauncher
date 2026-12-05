@@ -1,15 +1,7 @@
-// Mini-fixes and rolling back after crashes: the decisions, kept pure so tests can run them in plain Node.
+// Rolling back after crashes: the decisions, kept pure so tests can run them in plain Node.
 import { isBeta, isNewer, versionFromTag } from './pure.ts'
 
 const parts = (v: string) => versionFromTag(v).split('-')[0].split('.').map((n) => Number.parseInt(n, 10) || 0)
-
-/** A mini-fix: 1.5.0 → 1.5.1. Same major and minor version, a higher patch, and no beta on either side. */
-export function isPatchUpdate(from: string, to: string): boolean {
-  if (!from || !to || isBeta(from) || isBeta(to) || !isNewer(to, from)) return false
-  const [a1 = 0, a2 = 0] = parts(from)
-  const [b1 = 0, b2 = 0] = parts(to)
-  return a1 === b1 && a2 === b2
-}
 
 export interface Crash { version: string; at: number }
 export interface StabilityState {

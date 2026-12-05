@@ -21,16 +21,20 @@ const lastUnread = new Map<number, number>() // chat → unread count at the las
 let onChats: ((fresh: ChatEntry[], unread: number) => void) | undefined
 let timer: NodeJS.Timeout | undefined
 const total = () => [...lastUnread.values()].reduce((a, b) => a + b, 0)
+let seen = '' // what the last check saw: the page is told only about real changes, or its reload would come back here forever
 function noteChats(chats: ChatEntry[]) {
   const fresh = chats.filter((c) => c.unread > (lastUnread.get(c.id) ?? 0))
   lastUnread.clear()
   for (const c of chats) if (c.unread) lastUnread.set(c.id, c.unread)
+  const now = chats.map((c) => `${c.id}:${c.at}:${c.unread}:${c.title}:${c.members.length}`).join(',')
+  if (now === seen && !fresh.length) return
+  seen = now
   onChats?.(fresh, total())
 }
 /** checks the chats now and every 20 s while signed in */
 export function watch(cb: (fresh: ChatEntry[], unread: number) => void): void {
   onChats = cb
-  const check = () => (siteAccount.signedIn() ? void list().catch(() => undefined) : cb([], 0))
+  const check = () => (siteAccount.signedIn() ? void list().catch(() => undefined) : ((seen = ''), cb([], 0)))
   check()
   timer ??= setInterval(check, 20_000)
 }
@@ -48,7 +52,10 @@ export const leave = (chat: number) => siteAccount.api<{ ok: true }>('chat/leave
 export async function messages(chat: number, ver?: number, before?: number) {
   const r = await siteAccount.api<{ ver: number; same?: boolean; messages?: ChatMessage[]; more?: boolean }>('chat/msgs', { chat, ver, before })
   // reading a chat clears its unread count at once
-  if (lastUnread.delete(chat)) onChats?.([], total())
+  if (lastUnread.delete(chat)) {
+    seen = ''
+    onChats?.([], total())
+  }
   return r
 }
 export const send = (chat: number, text: string) => siteAccount.api<ChatMessage>('chat/send', { chat, text })

@@ -71,8 +71,6 @@ export interface Settings {
   autostart: boolean
   closeOnLaunch: boolean
   checkUpdates: boolean
-  /** mini-fixes (1.5.0 → 1.5.1) download quietly and install when the launcher closes; '' = the player was not asked yet */
-  autoPatch: '' | 'on' | 'off'
   /** friends see the server and the pack while you play and can join with one button ('' = on) */
   friendsJoin: '' | 'on' | 'off'
   /** packs installed to join a friend: share-code hash → profile id, so the same pack is not installed twice */

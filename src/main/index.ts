@@ -231,7 +231,6 @@ const settingsPatch = z
     closeOnLaunch: z.boolean(),
     checkUpdates: z.boolean(),
     crashReports: z.enum(['', 'on', 'off']),
-    autoPatch: z.enum(['on', 'off']),
     friendsJoin: z.enum(['on', 'off']),
     downloadsDir: z.string().max(1024).refine(isAbsolute, 'Нужен абсолютный путь'),
     language: z.enum(['ru', 'en']),
@@ -797,8 +796,6 @@ app.on('will-quit', (e) => {
   if (offlineSent) return
   offlineSent = true
   stability.cleanExit()
-  // a downloaded mini-fix installs now, quietly
-  updater.installPendingOnQuit()
   e.preventDefault()
   void friends.goOffline().finally(() => app.quit())
 })
