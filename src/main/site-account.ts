@@ -58,7 +58,8 @@ const ERRORS: Record<string, string> = {
   too_many_friends: 'В списке уже 200 друзей',
   too_big: 'Слишком много данных для облака',
   bad_data: 'Облако не приняло данные',
-  not_joinable: 'Друг сейчас не на сервере, к которому можно подключиться'
+  not_joinable: 'Друг сейчас не на сервере, к которому можно подключиться',
+  denied: 'Вход отменён на сайте'
 }
 
 /** Calls the site API; the server's error codes become readable messages. */
@@ -102,6 +103,51 @@ export async function verify(mail: string, code: string): Promise<SiteAccount> {
   const r = await api<{ token: string }>('verify', { email: mail, code }, false)
   keep(r.token, mail.trim().toLowerCase())
   return refresh()
+}
+
+/* ---------- signing in through the site ---------- */
+// The launcher gets a one-time pair: a secret it keeps and a short code it shows. The site page (where the player is already
+// signed in) shows the same short code and an "Authorize" button; the launcher then picks up a session of its own.
+let device: { secret: string; until: number } | undefined
+
+export async function deviceStart(name: string, lang: string): Promise<{ user: string; url: string }> {
+  const r = await api<{ device: string; user: string; expires: number }>('device/start', { device: name }, false)
+  device = { secret: r.device, until: Date.now() + r.expires }
+  return { user: r.user, url: `${DEV_SITE || SITE}/${lang === 'en' ? 'account-en.html' : 'account.html'}#device=${r.user}` }
+}
+
+/** waits for the answer on the site; undefined when the player cancelled here */
+export async function deviceWait(): Promise<SiteAccount | undefined> {
+  const run = device
+  while (run && device === run && Date.now() < run.until) {
+    let r: { pending?: boolean; token?: string } = { pending: true }
+    try {
+      r = await api('device/poll', { device: run.secret }, false)
+    } catch (e) {
+      // a refusal or an expired code ends the wait; a dropped connection is tried again
+      if (e instanceof Error && (e.message === ERRORS.denied || e.message === ERRORS.code_expired)) {
+        if (device === run) device = undefined
+        throw e
+      }
+    }
+    if (r.token && device === run) {
+      device = undefined
+      keep(r.token)
+      const me = await refresh()
+      keep(r.token, me.email.trim().toLowerCase())
+      return me
+    }
+    await new Promise((res) => setTimeout(res, 2000))
+  }
+  if (run && device === run) {
+    device = undefined
+    throw new Error('Время на вход вышло. Попробуйте ещё раз')
+  }
+  return undefined
+}
+
+export const deviceCancel = () => {
+  device = undefined
 }
 
 /** Reads the account and keeps the supporter code in step with it. */

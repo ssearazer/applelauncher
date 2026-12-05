@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { Laptop } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import type { SiteAccount } from '../../../shared/types'
 import { api, useApp } from '../state'
 import { Polls } from './Polls'
@@ -19,6 +20,16 @@ export function AccountSettings() {
   const [busy, setBusy] = useState(false)
   // the site was opened in the browser to create an account: say so, and that signing in still works here
   const [siteOpened, setSiteOpened] = useState(false)
+  // signing in through the site: the short code shown here and on the site page, while the launcher waits
+  const [device, setDevice] = useState<{ user: string; url: string } | null>(null)
+  const live = useRef(true)
+  useEffect(() => {
+    live.current = true
+    return () => {
+      live.current = false
+      void api.account.deviceCancel()
+    }
+  }, [])
   const en = s.language === 'en'
   const date = (ms: number) => new Date(ms).toLocaleDateString(en ? 'en-GB' : 'ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
 
@@ -56,6 +67,25 @@ export function AccountSettings() {
       window.dispatchEvent(new Event('al-site-account'))
       toast(t('acc.signedIn'))
     })
+  const viaSite = async () => {
+    setBusy(true)
+    const d = await attempt(() => api.account.deviceStart())
+    setBusy(false)
+    if (!d) return
+    setDevice(d)
+    const a = await attempt(() => api.account.deviceWait())
+    if (!live.current) return
+    setDevice(null)
+    if (!a) return
+    setAcc(a)
+    await supporter.reload()
+    window.dispatchEvent(new Event('al-site-account'))
+    toast(t('acc.signedIn'))
+  }
+  const cancelDevice = () => {
+    void api.account.deviceCancel()
+    setDevice(null)
+  }
   const logout = () =>
     run(async () => {
       await api.account.logout()
@@ -105,7 +135,25 @@ export function AccountSettings() {
     <>
       <PageHeader title={t('settings.site')} subtitle={t('acc.pitch')} />
       <Group>
-        {step === 'form' ? (
+        {device ? (
+          <div className="flex flex-col items-center gap-3 px-4 py-7 text-center" role="status">
+            <Laptop size={40} strokeWidth={1.3} aria-hidden />
+            <div className="text-[16px] font-semibold">{t('acc.deviceWait')}</div>
+            <p className="max-w-sm text-[13px] text-muted">{t('acc.deviceHint')}</p>
+            <div className="rounded-[10px] border border-line bg-hover px-4 py-2 font-mono text-[20px] font-semibold tracking-[0.18em]" aria-label={t('acc.deviceCode')}>{device.user}</div>
+            <div className="mt-1 flex items-center gap-2">
+              <Button variant="secondary" onClick={() => void attempt(() => api.account.deviceOpen())}>{t('acc.deviceOpen')}</Button>
+              <Button variant="ghost" onClick={cancelDevice}>{t('common.cancel')}</Button>
+            </div>
+          </div>
+        ) : step === 'form' ? (
+          <div className="flex flex-col">
+          <div className="flex flex-col items-start gap-2 border-b border-line p-4">
+            <Button variant="primary" disabled={busy} onClick={() => void viaSite()}>
+              <Laptop size={15} aria-hidden /> {t('acc.viaSite')}
+            </Button>
+            <p className="text-[12px] text-muted">{t('acc.viaSiteHint')}</p>
+          </div>
           <form
             className="flex flex-col gap-2.5 p-4"
             onSubmit={(e) => {
@@ -116,7 +164,7 @@ export function AccountSettings() {
             <Input type="email" autoComplete="email" placeholder={t('acc.email')} aria-label={t('acc.email')} value={email} onChange={(e) => setEmail(e.target.value)} />
             <Input type="password" autoComplete="current-password" placeholder={t('acc.password')} aria-label={t('acc.password')} value={password} onChange={(e) => setPassword(e.target.value)} />
             <div className="flex items-center gap-2">
-              <Button type="submit" variant="primary" disabled={busy}>{busy ? t('acc.signingIn') : t('acc.signIn')}</Button>
+              <Button type="submit" variant="secondary" disabled={busy}>{busy ? t('acc.signingIn') : t('acc.signInEmail')}</Button>
               <Button
                 type="button"
                 variant="ghost"
@@ -130,6 +178,7 @@ export function AccountSettings() {
             </div>
             {siteOpened && <p className="text-[12px] text-muted" role="status">{t('acc.siteOpened')}</p>}
           </form>
+          </div>
         ) : (
           <form
             className="flex flex-col gap-2.5 p-4"
