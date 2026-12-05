@@ -529,6 +529,25 @@ function registerIpc() {
     friends.startPresence()
     return a
   })
+  let deviceUrl = ''
+  handle('account:deviceStart', [], async () => {
+    const name = process.platform === 'win32' ? 'Windows PC' : process.platform === 'darwin' ? 'Mac' : 'Linux PC'
+    const r = await siteAccount.deviceStart(name, getSettings().language)
+    deviceUrl = r.url
+    void shell.openExternal(r.url)
+    return r
+  })
+  // the same page again (the browser tab was closed): the address comes from here, never from the window
+  handle('account:deviceOpen', [], () => (deviceUrl ? shell.openExternal(deviceUrl) : undefined))
+  handle('account:deviceWait', [], async () => {
+    const a = await siteAccount.deviceWait()
+    if (a) {
+      applyTheme()
+      friends.startPresence()
+    }
+    return a
+  })
+  handle('account:deviceCancel', [], () => siteAccount.deviceCancel())
   handle('account:logout', [], async () => {
     await friends.goOffline()
     await siteAccount.logout()

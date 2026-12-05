@@ -1,17 +1,13 @@
-## 🍎 AppleLauncher v1.5.3
+## 🍎 AppleLauncher v1.5.4
 
 ### ✨ New
-- **Join a friend with one button.** When a friend plays on a server, **Friends** shows the server and a **Join** button. AppleLauncher installs the same pack (same game version, loader and mods) and starts the game straight onto that server. The next time it reuses the pack it already installed.
-- **Let friends join me.** A new switch in **Friends**. While you play on a public server, friends see its address and can join you. Home-network and local addresses are never shared. Hiding your status hides the server too.
-- **Your forum avatar in the corner.** With an applelauncher.site account linked, the account button shows your forum avatar and frame.
-
-Both friends need AppleLauncher 1.5.3 or newer for **Join** to appear.
+- **Sign in with the site.** In **Settings → Account**, press **Sign in with the site**. applelauncher.site opens and asks **Authorize this device?**; press **Authorize** and AppleLauncher signs in by itself, with no password or e-mail code typed in the launcher. The launcher and the site show the same short code, so you can check it is your sign-in. **Cancel** on the site stops it. Signing in with e-mail still works below.
 
 ### 📥 Installation
-Download **AppleLauncher-Installer-1.5.3.exe** below, or use the update prompt in AppleLauncher 1.3.1 or newer. Your profiles, worlds, settings and servers are kept.
+Download **AppleLauncher-Installer-1.5.4.exe** below, or use the update prompt in AppleLauncher 1.3.1 or newer. Your profiles, worlds, settings and servers are kept.
 
 ### 🐧 Linux x86_64
-Download **AppleLauncher-1.5.3.AppImage** and mark it executable, or install **AppleLauncher-1.5.3.deb** on Debian, Ubuntu or Linux Mint.
+Download **AppleLauncher-1.5.4.AppImage** and mark it executable, or install **AppleLauncher-1.5.4.deb** on Debian, Ubuntu or Linux Mint.
 
 ### 💬 Need help?
 Questions, bugs or ideas? Write to [@applelauncherbot](https://t.me/applelauncherbot), [@applelaunchersupport](https://t.me/applelaunchersupport) or follow the news in the [Telegram channel](https://t.me/applelauncher).
