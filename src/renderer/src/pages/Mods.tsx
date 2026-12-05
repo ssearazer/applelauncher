@@ -291,7 +291,7 @@ export interface VersionTarget {
   versionId?: string
 }
 
-function VersionsDialog({ inst, target, onClose, onInstalled }: { inst: Instance; target?: VersionTarget; onClose: () => void; onInstalled?: (t: VersionTarget) => void }) {
+export function VersionsDialog({ inst, target, onClose, onInstalled }: { inst: Instance; target?: VersionTarget; onClose: () => void; onInstalled?: (t: VersionTarget) => void }) {
   const { t, attempt, toast } = useApp()
   const [all, setAll] = useState(false)
   const [list, setList] = useState<ModVersion[]>()

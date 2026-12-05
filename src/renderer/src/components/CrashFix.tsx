@@ -1,9 +1,10 @@
-import { Check, FileText, RotateCcw, Sparkles, TriangleAlert, Wrench, X } from 'lucide-react'
+import { Check, FileText, History, RotateCcw, Sparkles, TriangleAlert, Wrench, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { AiFixResult, CrashDiagnosis, CrashHelp, Instance } from '../../../shared/types'
 import { api, useApp } from '../state'
 import { Button, Progress, Skeleton } from '../ui'
 import { useSnapshotDate } from './ModTools'
+import { VersionsDialog, type VersionTarget } from '../pages/Mods'
 
 type Action = { key: string; label: string; run: () => Promise<unknown> }
 
@@ -23,6 +24,7 @@ export function CrashFix({ inst, crashed, onEdit }: { inst: Instance; crashed: b
   const [ai, setAi] = useState<'idle' | 'working' | 'done'>('idle')
   const [aiStep, setAiStep] = useState('')
   const [aiResult, setAiResult] = useState<AiFixResult>()
+  const [versionsOf, setVersionsOf] = useState<VersionTarget>()
 
   useEffect(() => api.ai.onStep((s) => setAiStep(s.text)), [])
   useEffect(() => {
@@ -72,7 +74,20 @@ export function CrashFix({ inst, crashed, onEdit }: { inst: Instance; crashed: b
     if (offKinds.includes(f.kind)) {
       // two copies of one mod: offer to switch off all but the first; otherwise every named mod that is still on
       const files = (f.kind === 'duplicate' ? f.files.slice(1) : f.files).filter((x) => x.enabled)
-      for (const x of files) out.push({ key: `off:${x.file}`, label: t('crash.disable', { name: x.title }), run: () => api.mods.toggle(inst.id, x.file).then(() => true) })
+      if (files.length) {
+        out.push({
+          key: `fix:${files.map((x) => x.file).join('|')}`,
+          label: t('crash.fix'),
+          // another version of one of the mods first; switching a mod off is the last resort
+          run: async () => {
+            const swapped = f.kind === 'duplicate' ? undefined : await api.mods.fixVersions(inst.id, files.map((x) => x.file))
+            if (swapped) return toast(t('crash.swapped', { name: swapped.title, from: swapped.from, to: swapped.to })), true
+            await api.mods.toggle(inst.id, files[0].file)
+            toast(t('crash.switchedOff', { name: files[0].title }))
+            return true
+          }
+        })
+      }
     }
     if (f.kind === 'memory' || f.kind === 'memory-reserve') out.push({ key: 'memory', label: t('crash.memory'), run: async () => { onEdit(inst.id); return true } })
     if (f.kind === 'java-version' && (inst.javaPath || settings.javaPath)) {
@@ -123,15 +138,21 @@ export function CrashFix({ inst, crashed, onEdit }: { inst: Instance; crashed: b
         <ul className="mt-3 flex flex-col gap-2">
           {diag.findings.map((f, i) => {
             const acts = actions(f)
+            const picks = f.files.filter((x) => x.projectId && x.source)
             return (
               <li key={i} className="rounded-[12px] border border-line p-3">
                 <p className="text-[13px]">{sentence(f)}</p>
-                <p className="mt-1 truncate font-mono text-[11px] text-muted" title={f.line}>{f.line}</p>
-                {acts.length > 0 && (
+                <p className="mt-1 select-text whitespace-pre-wrap break-words font-mono text-[11px] text-muted">{f.line}</p>
+                {acts.length + picks.length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-2">
                     {acts.map((a) => (
-                      <Button key={a.key} size="sm" disabled={!!working || done.has(a.key)} onClick={() => void run(a)}>
+                      <Button key={a.key} size="sm" variant={a.key.startsWith('fix:') ? 'primary' : undefined} disabled={!!working || done.has(a.key)} onClick={() => void run(a)}>
                         {done.has(a.key) ? <Check size={13} /> : <Wrench size={13} />} {a.label}
+                      </Button>
+                    ))}
+                    {picks.map((x) => (
+                      <Button key={`v:${x.file}`} size="sm" variant="ghost" disabled={!!working} onClick={() => setVersionsOf({ source: x.source!, projectId: x.projectId!, title: x.title, file: x.file })}>
+                        <History size={13} /> {t('crash.versions', { name: x.title })}
                       </Button>
                     ))}
                   </div>
@@ -171,6 +192,7 @@ export function CrashFix({ inst, crashed, onEdit }: { inst: Instance; crashed: b
           {aiResult.added.length > 0 && <p className="mt-1 text-muted">{t('fix.added', { n: aiResult.added.length })}</p>}
         </div>
       )}
+      <VersionsDialog inst={inst} target={versionsOf} onClose={() => { setVersionsOf(undefined); void reloadInstances() }} />
     </section>
   )
 }

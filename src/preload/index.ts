@@ -3,6 +3,8 @@ import type {
   CloudInfo,
   CloudRestore,
   CloudRestoreResult,
+  ChatEntry,
+  ChatMessage,
   FriendsView,
   SiteProfile,
   Account, AiBuildResult, ChangelogEntry, AiFixResult, AiPlan, AiStep, InstalledVersion, Instance, JobState, LaunchState, Loader, McVersion, ModFile, ModrinthHit, ModSource, ModDetails, ModVersion, ModUpdate, ModUpdateResult, Snapshot, CrashDiagnosis, PackIcon, SearchFilters, CatalogCategory, Settings, UpdateInfo, ShareExport, ShareImportResult, ScreenshotItem, SiteAccount, Poll, GalleryItem, WorldInfo, WorldBackup, LinkImport
@@ -107,6 +109,7 @@ const api = {
   mods: {
     list: (id: string) => call<ModFile[]>('mods:list', id),
     toggle: (id: string, file: string) => call<void>('mods:toggle', id, file),
+    fixVersions: (id: string, files: string[]) => call<{ title: string; from: string; to: string } | undefined>('mods:fixVersions', id, files),
     remove: (id: string, file: string) => call<void>('mods:remove', id, file),
     search: (q: string, id: string | undefined, type: 'mod' | 'modpack', offset = 0, compatibleOnly = true, source: ModSource = 'modrinth', filters?: SearchFilters) =>
       call<{ hits: ModrinthHit[]; total: number }>('mods:search', q, id, type, offset, compatibleOnly, source, filters),
@@ -162,7 +165,29 @@ const api = {
     accept: (id: number) => call<FriendsView>('friends:accept', id),
     remove: (id: number) => call<FriendsView>('friends:remove', id),
     hide: (hidden: boolean) => call<FriendsView>('friends:hide', hidden),
-    join: (id: number, nick: string) => call<{ instanceId: string }>('friends:join', id, nick)
+    join: (id: number, nick: string) => call<{ instanceId: string }>('friends:join', id, nick),
+    /** how many friend requests wait for an answer */
+    onRequests: (cb: (n: number) => void) => on('friends:requests', cb)
+  },
+  chat: {
+    list: () => call<ChatEntry[]>('chat:list'),
+    /** the one-to-one chat with a friend, made on first use */
+    open: (friend: number) => call<ChatEntry>('chat:open', friend),
+    group: (title: string, members: number[]) => call<ChatEntry>('chat:group', title, members),
+    edit: (chat: number, change: { title?: string; add?: number[]; remove?: number[] }) => call<ChatEntry>('chat:edit', chat, change),
+    leave: (chat: number) => call<{ ok: true }>('chat:leave', chat),
+    messages: (chat: number, ver?: number, before?: number) => call<{ ver: number; same?: boolean; messages?: ChatMessage[]; more?: boolean }>('chat:messages', chat, ver, before),
+    closed: () => call<void>('chat:closed'),
+    send: (chat: number, text: string) => call<ChatMessage>('chat:send', chat, text),
+    poll: (chat: number, question: string, options: string[], multi: boolean) => call<ChatMessage>('chat:poll', chat, question, options, multi),
+    vote: (msg: number, options: number[]) => call<ChatMessage>('chat:vote', msg, options),
+    remove: (msg: number) => call<{ ok: true }>('chat:delete', msg),
+    upload: (info: { chat: number; kind: 'image' | 'video' | 'audio' | 'voice' | 'round' | 'file'; name: string; mime: string; dur?: number; w?: number; h?: number; text?: string }, bytes: Uint8Array) => call<ChatMessage>('chat:upload', info, bytes),
+    save: (msg: number, name: string) => call<boolean>('chat:save', msg, name),
+    /** something changed in some chat (new message, read): lists and badges reload */
+    onChanged: (cb: () => void) => on('chat:changed', cb),
+    /** a chat notice was clicked: open that chat */
+    onOpen: (cb: (chat: number) => void) => on('chat:openChat', cb)
   },
   ai: {
     plan: (request: string, instanceId?: string) => call<AiPlan>('ai:plan', request, ...(instanceId ? [instanceId] : [])),
@@ -190,7 +215,9 @@ const api = {
     changelog: () => call<ChangelogEntry[]>('app:changelog'),
     news: () => call<ChangelogEntry[]>('app:news'),
     onUpdate: (cb: (i: UpdateInfo) => void) => on('update', cb),
-    onJob: (cb: (j: JobState) => void) => on('job', cb)
+    onJob: (cb: (j: JobState) => void) => on('job', cb),
+    /** a click on a system notice asks for a page */
+    onNav: (cb: (page: string) => void) => on('nav', cb)
   }
 }
 

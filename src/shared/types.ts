@@ -341,7 +341,7 @@ export interface ModUpdateResult { updated: number; failed: { title: string; err
 export interface CrashHelp {
   kind: import('./crash').CrashKind
   /** installed jars the finding is about (enabled or not) */
-  files: { file: string; title: string; enabled: boolean }[]
+  files: { file: string; title: string; enabled: boolean; source?: ModSource; projectId?: string }[]
   /** the needed mod is there but switched off: these files only need switching on */
   enable?: { file: string; title: string }[]
   /** the mod to install or update, resolved on Modrinth */
@@ -387,12 +387,43 @@ export interface Friend extends SiteUser {
   seen: number
   /** while the friend plays on a public server: its address and whether their pack can be installed from here */
   join?: { server: string; pack: boolean }
+  /** chat messages from this friend not read yet */
+  unread?: number
+}
+/** What a chat message carries besides text. */
+export type ChatKind = 'text' | 'image' | 'video' | 'audio' | 'voice' | 'round' | 'file' | 'poll'
+/** One chat message; `mine` is true for messages this player sent. Attachments are shown through alchat://file/<id>. */
+export interface ChatMessage {
+  id: number
+  author: SiteUser
+  mine: boolean
+  kind: ChatKind | 'deleted'
+  text: string
+  at: number
+  file?: { name: string; size: number; mime: string }
+  /** length in seconds (voice, round video) and picture size */
+  meta?: { dur?: number; w?: number; h?: number }
+  poll?: { q: string; options: string[]; multi: boolean; counts: number[]; voters: number; mine: number[] }
+}
+/** A chat in the list: with one friend (dm) or a group. */
+export interface ChatEntry {
+  id: number
+  kind: 'dm' | 'group'
+  title: string
+  /** this player created the group (may rename it and add or remove people) */
+  owner: boolean
+  members: SiteUser[]
+  unread: number
+  last: { kind: ChatKind; text: string; nick: string; mine: boolean; at: number } | null
+  at: number
 }
 export interface FriendsView { friends: Friend[]; incoming: (SiteUser & { since: number })[]; outgoing: (SiteUser & { since: number })[]; hidden: boolean }
 /** Own forum profile on applelauncher.site (GET /api/acc/profile). */
 export interface SiteProfile {
   id: number | null
   nick: string | null
+  /** a forum admin (the team) */
+  mod?: boolean
   tenure: number
   cape: string
   supporter: boolean

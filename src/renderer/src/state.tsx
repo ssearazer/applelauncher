@@ -81,7 +81,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const reloadSupporter = useCallback(async () => setSupporter(await api.supporter.status()), [])
   const seq = useRef(0)
 
-  const toast = useCallback((text: string, kind: Toast['kind'] = 'info') => {
+  const toast = useCallback(function show(text: string, kind: Toast['kind'] = 'info') {
+    // while the launch animation plays alone (transparent theme) the page is hidden: hold the message until it ends
+    if (document.documentElement.dataset.intro) return void setTimeout(() => show(text, kind), 250)
     const id = ++seq.current
     setToasts((t) => [...t, { id, text, kind }])
     if (kind === 'error') cue('error')

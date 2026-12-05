@@ -59,21 +59,30 @@ const ERRORS: Record<string, string> = {
   too_big: 'Слишком много данных для облака',
   bad_data: 'Облако не приняло данные',
   not_joinable: 'Друг сейчас не на сервере, к которому можно подключиться',
-  denied: 'Вход отменён на сайте'
+  denied: 'Вход отменён на сайте',
+  code_taken: 'Этот код уже активирован на другом аккаунте. Один код работает только для одного аккаунта',
+  bad_code_format: 'Код не подходит. Проверьте, что он скопирован целиком',
+  empty: 'Напишите сообщение'
 }
 
 /** Calls the site API; the server's error codes become readable messages. */
 export async function api<T>(path: string, body?: unknown, auth = true): Promise<T> {
+  const r = await send(path, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body)
+  }, auth, 20_000) // a stalled connection must not leave the form waiting forever
+  return (await r.json()) as T
+}
+
+/** The same call with raw bytes in or out (chat attachments); `path` may carry a query string. */
+export const apiRaw = (path: string, init: { method?: string; body?: Uint8Array } = {}, timeout = 180_000) =>
+  send(path, { method: init.method ?? 'GET', headers: init.body ? { 'Content-Type': 'application/octet-stream' } : {}, body: init.body }, true, timeout)
+
+async function send(path: string, init: { method: string; headers: Record<string, string>; body?: string | Uint8Array }, auth: boolean, timeout: number): Promise<Response> {
   const t = auth ? token() : undefined
   try {
-    const r = await request(`${API}/${path}`, {
-      method: body === undefined ? 'GET' : 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(t ? { Authorization: `Bearer ${t}` } : {}) },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      // a stalled connection must not leave the form waiting forever
-      signal: AbortSignal.timeout(20_000)
-    })
-    return (await r.json()) as T
+    return await request(`${API}/${path}`, { ...init, body: init.body as BodyInit | undefined, headers: { ...init.headers, ...(t ? { Authorization: `Bearer ${t}` } : {}) }, signal: AbortSignal.timeout(timeout) })
   } catch (e) {
     if (e instanceof HttpError) {
       let code = ''
@@ -177,10 +186,33 @@ async function syncCode(me: SiteAccount) {
   if (best?.code && (!local.active || (local.expires && best.expires !== undefined && (best.expires === 0 || best.expires > local.expires)))) {
     await supporter.activate(best.code).catch(() => undefined)
   } else if (local.active && localCode && !me.subs.some((s) => s.id === local.id)) {
-    // a code typed into the launcher is remembered by the account too
-    const r = await api<SiteAccount>('code', { code: localCode }).catch(() => undefined)
-    if (r) cached = r
+    // a code typed into the launcher is bound to this account; one that another account already holds stops working here
+    try {
+      cached = await api<SiteAccount>('code', { code: localCode })
+    } catch (e) {
+      if ((e as Error).message === ERRORS.code_taken) supporter.removeCode()
+    }
   }
+}
+
+/**
+ * Activates a code: it is bound to the signed-in account first, so one code serves one account only.
+ * Without an account the code cannot be activated.
+ */
+export async function claimCode(code: string): Promise<void> {
+  if (!signedIn()) throw new Error('Войдите в аккаунт applelauncher.site (Настройки → Аккаунт): код привязывается к аккаунту и работает только у вас')
+  cached = await api<SiteAccount>('code', { code: code.replace(/\s+/g, '') })
+}
+
+/**
+ * A code kept from before codes were bound to accounts: once some account has claimed it, it works only when this launcher
+ * is signed in to that account. Offline nothing changes.
+ */
+export async function checkClaim(): Promise<void> {
+  const code = supporter.currentCode()
+  if (!code || !supporter.status().active) return
+  const r = await api<{ claimed: boolean; mine: boolean }>('code/claimed', { code }).catch(() => undefined)
+  if (r?.claimed && !r.mine) supporter.removeCode()
 }
 
 export async function logout(): Promise<void> {
@@ -192,7 +224,7 @@ export async function logout(): Promise<void> {
 export const polls = () => api<{ canVote: boolean; polls: Poll[] }>('polls')
 export const vote = (poll: number, option: number) => api<Poll>('polls/vote', { poll, option })
 
-export interface SiteProfile { id: number | null; nick: string | null; tenure: number; cape: string; supporter: boolean; credits: boolean; creditsEligible: boolean; avatar: number; nickColor: string; frame: string; cover: number; gif: boolean }
+export interface SiteProfile { id: number | null; nick: string | null; tenure: number; mod?: boolean; cape: string; supporter: boolean; credits: boolean; creditsEligible: boolean; avatar: number; nickColor: string; frame: string; cover: number; gif: boolean }
 export const profile = () => api<SiteProfile>('profile')
 /** supporters' forum look, the same choice as in the site's cabinet */
 export const setLook = (look: { nickColor?: string; frame?: string }) => api<SiteProfile>('profile/cosmetics', look)

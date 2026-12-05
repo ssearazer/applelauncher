@@ -112,7 +112,7 @@ export async function diagnose(instanceId: string): Promise<CrashDiagnosis> {
     for (const m of mods) {
       for (const id of await modIds(join(dir, m.file))) {
         const list = byId.get(id) ?? []
-        list.push({ file: m.file, title: m.title, enabled: m.enabled })
+        list.push({ file: m.file, title: m.title, enabled: m.enabled, source: m.source, projectId: m.projectId })
         byId.set(id, list)
       }
     }

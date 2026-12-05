@@ -57,14 +57,20 @@ export function status(): SupporterState {
 export const isSupporter = () => status().active
 export const currentCode = () => getSettings().supporterCode
 
-export async function activate(code: string): Promise<SupporterState> {
-  await refreshRevoked(true)
+/** Throws a readable reason when the code is not valid here (bad signature, expired, revoked). */
+export function checkCodeOrThrow(code: string): SupporterState {
   const s = checkCode(code)
   if (!s.active) {
     throw new Error(
       s.reason === 'expired' ? 'Срок этого кода уже закончился' : s.reason === 'revoked' ? 'Этот код отозван. Напишите в поддержку' : 'Код не подходит. Проверьте, что он скопирован целиком'
     )
   }
+  return s
+}
+
+export async function activate(code: string): Promise<SupporterState> {
+  await refreshRevoked(true)
+  const s = checkCodeOrThrow(code)
   setSettings({ supporterCode: code.replace(/\s+/g, '') })
   return s
 }

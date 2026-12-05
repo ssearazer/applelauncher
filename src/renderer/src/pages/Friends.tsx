@@ -1,17 +1,22 @@
-import { Check, Gamepad2, LogIn, UserPlus, Users, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Check, Gamepad2, LogIn, MessageCircle, UserPlus, Users, X } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
 import type { Friend, FriendsView, SiteUser } from '../../../shared/types'
+import { Chats } from '../components/Chats'
 import { SiteAvatar, SiteNick } from '../components/SiteUser'
 import { api, useApp } from '../state'
-import { Button, Empty, Group, IconButton, Input, PageHeader, Row, Toggle, cx } from '../ui'
+import { Button, Empty, Group, IconButton, Input, PageHeader, Row, Segmented, Toggle, cx } from '../ui'
 
 /** Friends from the applelauncher.site forum: who is in the launcher and who is playing what right now. */
 export function Friends() {
-  const { t, attempt, go, settings, setSettings, reloadInstances, jobs, launch } = useApp()
+  const { t, attempt, toast, go, settings, setSettings, reloadInstances, jobs, launch } = useApp()
   const [signed, setSigned] = useState<boolean | null>(null)
   const [view, setView] = useState<FriendsView>()
   const [nick, setNick] = useState('')
   const [busy, setBusy] = useState(false)
+  const [tab, setTab] = useState<'friends' | 'chats'>('friends')
+  const [openChat, setOpenChat] = useState<number>()
+  const opened = useCallback(() => setOpenChat(undefined), [])
+  const [unread, setUnread] = useState(0)
   const en = settings.language === 'en'
   const joining = !!jobs.join && !jobs.join.done
 
@@ -25,11 +30,26 @@ export function Friends() {
     })
     // statuses change while the page is open
     const timer = setInterval(load, 30_000)
+    const off = api.chat.onOpen((id) => {
+      setTab('chats')
+      setOpenChat(id)
+    })
+    const countUnread = () => api.chat.list().then((c) => live && setUnread(c.reduce((n, x) => n + x.unread, 0)), () => undefined)
+    void countUnread()
+    const offChanged = api.chat.onChanged(() => void countUnread())
     return () => {
       live = false
       clearInterval(timer)
+      off()
+      offChanged()
     }
   }, [attempt])
+  const chatWith = async (friend: number) => {
+    const c = await attempt(() => api.chat.open(friend))
+    if (!c) return
+    setTab('chats')
+    setOpenChat(c.id)
+  }
 
   const run = async (fn: () => Promise<FriendsView>) => {
     setBusy(true)
@@ -60,6 +80,21 @@ export function Friends() {
   return (
     <div>
       <PageHeader title={t('friends.title')} subtitle={t('friends.subtitle')} />
+      <div className="mb-4">
+        <Segmented
+          label={t('friends.title')}
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: 'friends', label: view ? t('friends.tabFriends', { n: view.friends.length }) : t('friends.title') },
+            { value: 'chats', label: unread ? t('chat.tabN', { n: unread }) : t('chat.title') }
+          ]}
+        />
+      </div>
+      {tab === 'chats' ? (
+        <Chats friends={view?.friends ?? []} openChat={openChat} onOpened={opened} />
+      ) : (
+      <>
       <form
         className="mb-5 flex gap-2"
         onSubmit={async (e) => {
@@ -95,19 +130,32 @@ export function Friends() {
           <Group title={t('friends.list', { n: view.friends.length })}>
             {view.friends.map((f) => (
               <Person key={f.id} user={f} state={f.state} sub={seen(f)} server={f.join?.server}>
-                {f.join?.pack && (
+                {/* shown whenever the friend is in game: when there is nothing to join yet, the button says why instead of hiding */}
+                {(f.join?.server || f.state === 'playing') && (
                   <Button
                     size="sm"
-                    variant="primary"
-                    title={t('friends.joinHint', { server: f.join.server })}
+                    variant={f.join?.pack ? 'primary' : 'secondary'}
+                    title={f.join?.server ? t('friends.joinHint', { server: f.join.server }) : t('friends.joinNoServer', { nick: f.nick })}
                     disabled={joining || (launch.phase !== 'idle' && launch.phase !== 'error')}
                     onClick={async () => {
+                      if (!f.join?.server) return toast(t('friends.joinNoServer', { nick: f.nick }))
+                      if (!f.join.pack) return toast(t('friends.joinNoPack', { nick: f.nick }))
                       if (await attempt(() => api.friends.join(f.id, f.nick))) void reloadInstances()
                     }}
                   >
                     <LogIn size={13} aria-hidden /> {t('friends.join')}
                   </Button>
                 )}
+                <span className="relative">
+                  <IconButton label={t('friends.chat', { nick: f.nick })} onClick={() => void chatWith(f.id)}>
+                    <MessageCircle size={15} />
+                  </IconButton>
+                  {!!f.unread && (
+                    <span className="pointer-events-none absolute -top-1 -right-1 grid h-4 min-w-4 place-items-center rounded-full bg-[#ff3b30] px-1 text-[10px] font-semibold text-white" aria-label={t('friends.unread', { n: f.unread })}>
+                      {f.unread > 99 ? '99+' : f.unread}
+                    </span>
+                  )}
+                </span>
                 <IconButton label={t('friends.remove')} disabled={busy} onClick={() => void run(() => api.friends.remove(f.id))}>
                   <X size={14} />
                 </IconButton>
@@ -136,6 +184,8 @@ export function Friends() {
             <Toggle label={t('friends.allowJoin')} checked={settings.friendsJoin !== 'off'} disabled={view.hidden} onChange={(v) => void setSettings({ friendsJoin: v ? 'on' : 'off' })} />
           </Row>
         </Group>
+      )}
+      </>
       )}
     </div>
   )
