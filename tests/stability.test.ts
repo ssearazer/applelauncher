@@ -44,6 +44,14 @@ test('an unclean run of the same version counts as a crash', () => {
   assert.equal(recentCrashes(s, '1.5.2', 7000), 0)
 })
 
+test('a run closed from Task Manager (no crash dump) is not a crash', () => {
+  let s = beginSession(emptyStability(), '1.5.5', 1000)
+  s = beginSession(s, '1.5.5', 2000, false) // killed from outside: never closed, but nothing fell
+  assert.equal(recentCrashes(s, '1.5.5', 3000), 0)
+  s = beginSession(s, '1.5.5', 4000, true) // this time a dump was found
+  assert.equal(recentCrashes(s, '1.5.5', 5000), 1)
+})
+
 test('old crashes and crashes before "stay" do not count', () => {
   const now = 10 * CRASH_WINDOW
   const s = { ...emptyStability(), crashes: [{ version: '1.5.1', at: now - CRASH_WINDOW - 1 }, { version: '1.5.1', at: now - 100 }, { version: '1.5.1', at: now - 50 }] }

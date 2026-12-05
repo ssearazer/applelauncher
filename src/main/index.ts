@@ -1,7 +1,7 @@
 import { errorText, isNewer } from '../shared/pure'
 import dns from 'node:dns'
 import { Agent, setGlobalDispatcher } from 'undici'
-import { app, BrowserWindow, clipboard, dialog, Menu, nativeImage, nativeTheme, session, shell, Tray } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, Menu, nativeImage, nativeTheme, Notification, session, shell, Tray } from 'electron'
 import { createHash } from 'node:crypto'
 import { isPublicServer, parseAddress, serverFromLog } from '../shared/servers'
 import { existsSync } from 'node:fs'
@@ -10,7 +10,7 @@ import { homedir, release } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { BACKDROPS, SUPPORTER_THEMES, THEME_IDS, nativePalette } from '../shared/themes'
-import { HERO_STYLES, LOADERS, PERF_PROFILES, SOUND_THEMES, MOD_SORTS, PACK_ICONS, type JobState, type LaunchState, type Settings } from '../shared/types'
+import { HERO_STYLES, LOADERS, PERF_PROFILES, SOUND_THEMES, MOD_SORTS, PACK_ICONS, type FriendsView, type JobState, type LaunchState, type Settings } from '../shared/types'
 import { autostartEntry, importStartDir, looksLikeJava, xdgConfigHome } from '../shared/platform'
 import { HOME_SECTIONS, PRIMARY_ACTIONS, QUICK_ACTIONS, SECONDARY_ACTIONS, normalizeHome } from '../shared/home-layout'
 import { FAVORITES_MAX, RECENT_MAX, pushRecent } from '../shared/library'
@@ -28,6 +28,7 @@ import * as supporter from './supporter'
 import * as siteAccount from './site-account'
 import * as cloud from './cloud'
 import * as friends from './friends'
+import * as chat from './chat'
 import { CAPES } from '../shared/capes'
 import { FRAMES, NICK_COLORS } from '../shared/look'
 import * as screenshots from './screenshots'
@@ -46,8 +47,13 @@ setGlobalDispatcher(new Agent({ connect: { timeout: 60_000 }, connections: 16 })
 const here = fileURLToPath(new URL('.', import.meta.url))
 
 if (!app.requestSingleInstanceLock()) app.quit()
+chat.registerScheme()
 
 let win: BrowserWindow | undefined
+let requestCount = 0
+let unreadCount = 0
+/** the chat open in the window (0: none), so its messages need no notice */
+let chatOpen = 0
 const send = (channel: string, payload: unknown) => win?.webContents.send(channel, payload)
 
 // acrylic / mica exist from Windows 11 22H2 (build 22621); older systems get a solid colour instead
@@ -411,6 +417,34 @@ function registerIpc() {
     startGame(i, server, serverId ? () => servers.markPlayed(serverId, i) : undefined)
   })
   // join a friend: their pack (installed once, then reused) and their server, with one button
+  // chats with friends and groups
+  const chatId = z.number().int().positive()
+  const userIds = z.array(z.number().int().positive()).max(60)
+  handle('chat:list', [], () => chat.list())
+  handle('chat:open', [chatId], (f) => chat.open(f))
+  handle('chat:group', [z.string().trim().min(1, 'Назовите группу').max(60), userIds], (t, m) => chat.group(t, m))
+  handle('chat:edit', [chatId, z.object({ title: z.string().trim().min(1).max(60).optional(), add: userIds.optional(), remove: userIds.optional() })], (c, change) => chat.edit(c, change))
+  handle('chat:leave', [chatId], (c) => chat.leave(c))
+  handle('chat:messages', [chatId, z.number().int().min(0).optional(), z.number().int().min(0).optional()], (c, ver, before) => {
+    chatOpen = c
+    return chat.messages(c, ver, before)
+  })
+  handle('chat:closed', [], () => {
+    chatOpen = 0
+  })
+  handle('chat:send', [chatId, z.string().trim().min(1, 'Напишите сообщение').max(2000)], (c, text) => chat.send(c, text))
+  handle('chat:poll', [chatId, z.string().trim().min(1, 'Напишите вопрос').max(200), z.array(z.string().max(100)).min(2).max(10), z.boolean()], (c, q, o, m) => chat.poll(c, q, o, m))
+  handle('chat:vote', [chatId, z.array(z.number().int().min(0).max(9)).max(10)], (m, o) => chat.vote(m, o))
+  handle('chat:delete', [chatId], (m) => chat.remove(m))
+  handle(
+    'chat:upload',
+    [
+      z.object({ chat: chatId, kind: z.enum(['image', 'video', 'audio', 'voice', 'round', 'file']), name: z.string().min(1).max(200), mime: z.string().max(120), dur: z.number().min(0).max(3600).optional(), w: z.number().min(0).max(10000).optional(), h: z.number().min(0).max(10000).optional(), text: z.string().max(1000).optional() }),
+      z.instanceof(Uint8Array)
+    ],
+    (info, bytes) => chat.upload(info, bytes)
+  )
+  handle('chat:save', [chatId, z.string().max(200)], (m, name) => chat.saveAs(win, m, name))
   handle('friends:join', [z.number().int().positive(), z.string().max(40)], (f, nick) =>
     withJob('join', `Подключение к ${nick || 'другу'}`, async (p) => {
       if (launchState.phase !== 'idle' && launchState.phase !== 'error') throw new Error('Игра уже запущена или запускается')
@@ -515,9 +549,11 @@ function registerIpc() {
   handle('crash:diagnose', [id], (i) => crash.diagnose(i))
   handle('supporter:status', [], () => supporter.status())
   handle('supporter:activate', [z.string().trim().min(1, 'Вставьте код').max(400, 'Слишком длинный код')], async (code) => {
+    // checked locally first (signature, expiry), then bound to the account: a code taken by another account is refused
+    supporter.checkCodeOrThrow(code)
+    await siteAccount.claimCode(code)
     const s = await supporter.activate(code)
-    // the account on the site remembers the code too
-    if (siteAccount.signedIn()) await siteAccount.refresh().catch(() => undefined)
+    await siteAccount.refresh().catch(() => undefined)
     return s
   })
   const mail = z.string().trim().min(3, 'Введите почту').max(254)
@@ -564,10 +600,12 @@ function registerIpc() {
     return r
   })
   const friendId = z.number().int().positive()
-  handle('friends:list', [], () => friends.list())
-  handle('friends:add', [z.string().trim().min(1, 'Введите ник').max(20)], (n) => friends.add(n))
-  handle('friends:accept', [friendId], (f) => friends.accept(f))
-  handle('friends:remove', [friendId], (f) => friends.remove(f))
+  // every answer about friends also updates the requests count in the sidebar
+  const noted = (v: FriendsView) => (friends.noteRequests(v), v)
+  handle('friends:list', [], () => friends.list().then(noted))
+  handle('friends:add', [z.string().trim().min(1, 'Введите ник').max(20)], (n) => friends.add(n).then(noted))
+  handle('friends:accept', [friendId], (f) => friends.accept(f).then(noted))
+  handle('friends:remove', [friendId], (f) => friends.remove(f).then(noted))
   handle('friends:hide', [z.boolean()], (h) => friends.hide(h))
   handle('account:profile', [], () => siteAccount.profile())
   handle('account:look', [z.object({ nickColor: z.enum(['', ...NICK_COLORS]).optional(), frame: z.enum(['', ...FRAMES]).optional() }).strict()], (look) => siteAccount.setLook(look))
@@ -584,6 +622,7 @@ function registerIpc() {
     return true
   })
   handle('supporter:heroImage', [], () => supporter.heroImage())
+  handle('mods:fixVersions', [id, z.array(fileName).max(8)], (i, f) => withJob(`fix:${i}`, 'Исправление ошибки', () => mods.fixByVersions(i, f)))
   handle('mods:changeVersion', [id, fileName, modSource, projectId, projectId], (i, f, s, p, v) => withJob(`mod:${p}`, 'Смена версии мода', () => mods.changeVersion(i, f, s, p, v)))
 
 
@@ -678,20 +717,68 @@ const flushPack = () => {
 }
 
 crashReport.startLog()
+stability.watchCrashes()
 app.whenReady().then(() => {
-  session.defaultSession.setPermissionRequestHandler((_w, _p, cb) => cb(false))
+  // only the launcher's own window may use the microphone and camera (voice and round video messages); nothing else is allowed
+  session.defaultSession.setPermissionRequestHandler((w, p, cb) => cb(p === 'media' && !!win && w === win.webContents))
+  session.defaultSession.setPermissionCheckHandler((w, p) => p === 'media' && !!win && w === win.webContents)
+  chat.serveScheme()
+  void chat.trimCache().catch(() => undefined)
   registerIpc()
   createWindow()
   stability.start({ win: () => win, job: (fn) => withJob('update', 'Возврат к прошлой версии', fn) })
   // the page has to be listening before the answer is sent
   win?.webContents.on('did-finish-load', () => {
     rendererReady = true
+    // the count found before the page was listening
+    if (requestCount + unreadCount) send('friends:requests', requestCount + unreadCount)
     setTimeout(flushPack, 1500)
   })
   nativeTheme.on('updated', applyTheme)
   friends.startPresence()
+  // friend requests: the count for the sidebar, and a system notice for each new one (a click opens Friends)
+  const icon = () => nativeImage.createFromPath(app.isPackaged ? join(process.resourcesPath, 'icon.png') : join(here, '../../build/icon.png'))
+  // the sidebar count is friend requests plus unread chat messages
+
+  const what = (k: string, text: string) =>
+    ({ image: '🖼 Фото', video: '🎬 Видео', audio: '🎵 Аудио', voice: '🎤 Голосовое сообщение', round: '📹 Видеосообщение', file: '📎 Файл', poll: `📊 ${text}` })[k] ?? text
+  chat.watch((fresh, unread) => {
+    unreadCount = unread
+    send('friends:requests', requestCount + unreadCount)
+    send('chat:changed', null)
+    // no notice for the chat that is open right now in a focused window
+    const shown = fresh.filter((c) => !(win?.isFocused() && chatOpen === c.id))
+    if (!shown.length || !Notification.isSupported()) return
+    const c = shown[0]
+    const n = new Notification({
+      title: shown.length > 1 ? `Новые сообщения: ${shown.length} чата` : c.kind === 'dm' ? c.title : `${c.last?.nick ?? ''} · ${c.title}`,
+      body: shown.length > 1 ? shown.map((x) => x.title).slice(0, 5).join(', ') : what(c.last?.kind ?? 'text', c.last?.text ?? '').slice(0, 140),
+      icon: icon()
+    })
+    n.on('click', () => {
+      showWindow()
+      send('nav', 'friends')
+      if (shown.length === 1) send('chat:openChat', c.id)
+    })
+    n.show()
+  })
+  friends.watchRequests((incoming, fresh) => {
+    requestCount = incoming.length
+    send('friends:requests', requestCount + unreadCount)
+    if (!fresh.length || !Notification.isSupported()) return
+    const n = new Notification({
+      title: fresh.length === 1 ? 'Заявка в друзья' : `Заявки в друзья: ${fresh.length}`,
+      body: fresh.length === 1 ? `${fresh[0].nick} хочет добавить вас в друзья` : fresh.map((u) => u.nick).slice(0, 5).join(', '),
+      icon: icon()
+    })
+    n.on('click', () => {
+      showWindow()
+      send('nav', 'friends')
+    })
+    n.show()
+  })
   // a revoked supporter code stops working within a day; offline the last list is used
-  void supporter.refreshRevoked().then(applyTheme)
+  void supporter.refreshRevoked().then(() => siteAccount.checkClaim()).then(applyTheme)
   if (app.isPackaged && getSettings().checkUpdates) updater.checkOnStartup((info) => send('update', info))
   if (app.isPackaged) updater.watchBetas((info) => send('update', info))
 })

@@ -1,6 +1,6 @@
-import type { FriendsView, PresenceState } from '../shared/types'
+import type { FriendsView, PresenceState, SiteUser } from '../shared/types'
 import * as siteAccount from './site-account'
-import { getSettings } from './store'
+import { getSettings, readStore, writeJson } from './store'
 import { isPublicServer } from '../shared/servers'
 
 /*
@@ -85,6 +85,33 @@ export async function goOffline(): Promise<void> {
   timer = undefined
   if (!siteAccount.signedIn()) return
   await Promise.race([siteAccount.api('presence', { state: 'offline' }).catch(() => undefined), new Promise((r) => setTimeout(r, 1500))])
+}
+
+/* ---------- friend requests: a notice for each new one, and the count for the sidebar ---------- */
+
+const SEEN_FILE = 'friend-requests.json'
+let requestTimer: NodeJS.Timeout | undefined
+let onRequests: ((incoming: SiteUser[], fresh: SiteUser[]) => void) | undefined
+
+/** compares the requests with the ones already announced; only the new ones get a notice, and only once */
+export function noteRequests(v: FriendsView | undefined): void {
+  if (!v) return
+  const seen = new Set(readStore<number[]>(SEEN_FILE, []))
+  const fresh = v.incoming.filter((u) => !seen.has(u.id))
+  // only requests still waiting are kept, so an id that comes back after a decline is announced again
+  writeJson(SEEN_FILE, v.incoming.map((u) => u.id))
+  onRequests?.(v.incoming, fresh)
+}
+
+/** checks for new requests now and every minute while signed in */
+export function watchRequests(cb: (incoming: SiteUser[], fresh: SiteUser[]) => void): void {
+  onRequests = cb
+  const check = () => {
+    if (!siteAccount.signedIn()) return cb([], [])
+    void list().then(noteRequests, () => undefined)
+  }
+  check()
+  requestTimer ??= setInterval(check, 60_000)
 }
 
 export const list = () => siteAccount.api<FriendsView>('friends')

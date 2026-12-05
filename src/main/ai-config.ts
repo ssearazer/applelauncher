@@ -14,9 +14,10 @@
  *
  * .env is in .gitignore: public keys get found and revoked within hours.
  */
-const proxy = process.env.APPLELAUNCHER_AI_PROXY?.trim() || import.meta.env?.MAIN_VITE_AI_PROXY_URL?.trim() || ''
-export const AI_PROXY_URL = URL.canParse(proxy) && new URL(proxy).protocol === 'https:' ? proxy : ''
 const devKey = import.meta.env?.DEV ? (process.env.GEMINI_API_KEY?.trim() || import.meta.env.MAIN_VITE_GEMINI_KEY?.trim() || '') : ''
+// with nothing set, the assistant goes through applelauncher.site, whose server holds the key (beta-bot/worker aiRelay)
+const proxy = process.env.APPLELAUNCHER_AI_PROXY?.trim() || import.meta.env?.MAIN_VITE_AI_PROXY_URL?.trim() || (devKey ? '' : 'https://applelauncher.site/api/ai')
+export const AI_PROXY_URL = URL.canParse(proxy) && new URL(proxy).protocol === 'https:' ? proxy : ''
 export const AI_API_KEY = AI_PROXY_URL ? '' : devKey
 
 /**

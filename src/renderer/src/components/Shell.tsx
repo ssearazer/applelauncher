@@ -48,6 +48,18 @@ const NAV: { id: Page; icon: typeof Home }[] = [
 export function Sidebar() {
   const { page, go, t, account, dialogs, supporter } = useApp()
   const site = useSiteProfile()
+  // friend requests waiting for an answer; a click on the system notice opens Friends
+  const [requests, setRequests] = useState(0)
+  useEffect(() => {
+    const offReq = api.friends.onRequests(setRequests)
+    const offNav = api.app.onNav((p) => {
+      if (NAV.some((n) => n.id === p)) go(p as Page)
+    })
+    return () => {
+      offReq()
+      offNav()
+    }
+  }, [go])
   return (
     <aside className="flex w-[228px] shrink-0 flex-col border-r border-line bg-surface">
       <div className="drag flex h-[60px] items-center gap-3 px-5">
@@ -69,6 +81,11 @@ export function Sidebar() {
             {page === id && <motion.span layoutId="nav" transition={{ type: 'spring', stiffness: 550, damping: 45 }} className="absolute inset-0 rounded-[12px] bg-press" />}
             <Icon size={18} strokeWidth={1.6} className="relative" aria-hidden />
             <span className="relative">{t(`nav.${id}`)}</span>
+            {id === 'friends' && requests > 0 && (
+              <span className="relative ml-auto grid h-[18px] min-w-[18px] place-items-center rounded-full bg-[#ff453a] px-1 text-[11px] font-semibold text-white" aria-label={t('friends.requestsN', { n: requests })}>
+                {requests}
+              </span>
+            )}
           </button>
         ))}
       </nav>
@@ -78,7 +95,11 @@ export function Sidebar() {
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1.5">
             <span className="truncate text-[14px] font-semibold">{account?.name ?? t('accounts.none')}</span>
-            {supporter.active && <span title={t('sup.active')} className="shrink-0 rounded-full border border-accent/50 px-1.5 py-px text-[10px] font-semibold tracking-[0.02em] text-accent">{t('sup.badge')}</span>}
+            {site?.mod ? (
+              <span className="shrink-0 rounded-full border border-[#ff453a]/60 bg-[#ff453a]/15 px-1.5 py-px text-[10px] font-semibold tracking-[0.02em] text-[#ff6961]">Admin</span>
+            ) : (
+              supporter.active && <span title={t('sup.active')} className="shrink-0 rounded-full border border-accent/50 px-1.5 py-px text-[10px] font-semibold tracking-[0.02em] text-accent">{t('sup.badge')}</span>
+            )}
           </div>
           <div className="truncate text-[12px] text-muted">{account ? t(account.offline ? 'accounts.offline' : account.valid ? 'accounts.licensed' : 'accounts.expired') : t('accounts.signInHint')}</div>
         </div>

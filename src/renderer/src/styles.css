@@ -99,7 +99,8 @@ input[type="range"] { accent-color: var(--accent); }
 /* launch animation on a transparent theme: only the apple and the name over the desktop, then the page fades in */
 .app-shell > *:not([data-intro-layer]) { transition: opacity 450ms ease; }
 html[data-intro] .app-shell { background-image: none !important; background-color: transparent; }
-html[data-intro] .app-shell > *:not([data-intro-layer]) { opacity: 0; pointer-events: none; }
+/* !important: dialogs and toasts are framer-motion layers whose inline opacity:1 would otherwise show them over the intro */
+html[data-intro] .app-shell > *:not([data-intro-layer]) { opacity: 0 !important; pointer-events: none !important; }
 
 /* glass themes: the app shell already carries the translucent colour; the page behind it stays clear so the opacity isn't applied twice */
 html[data-glass], html[data-glass] body { background: transparent; }

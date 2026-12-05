@@ -47,9 +47,13 @@ export function rollbackTarget(current: string, good: string[], releases: string
 }
 
 /** Opens a new run; an earlier run of the same version that never closed cleanly counts as a crash. */
-export function beginSession(s: StabilityState, version: string, now: number): StabilityState {
+/**
+ * Opens a new run. An earlier run that never closed cleanly counts as a crash only when `fell` says it really fell
+ * (a crash dump was written): closing the launcher from Task Manager, a power cut or signing out of Windows leaves none.
+ */
+export function beginSession(s: StabilityState, version: string, now: number, fell = true): StabilityState {
   const crashes = [...s.crashes]
-  if (s.session && !s.session.clean && s.session.version === version) crashes.push({ version, at: s.session.started })
+  if (fell && s.session && !s.session.clean && s.session.version === version) crashes.push({ version, at: s.session.started })
   // only what still matters is kept
   return { ...s, crashes: crashes.filter((c) => now - c.at < 30 * 86_400_000).slice(-50), session: { version, started: now, clean: false } }
 }

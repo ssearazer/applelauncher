@@ -37,7 +37,7 @@ const PLATFORM = new Set(['minecraft', 'java', 'fabricloader', 'fabric-loader', 
 
 const clip = (s: string) => {
   const t = s.trim().replace(/\s+/g, ' ')
-  return t.length > 220 ? t.slice(0, 219) + '…' : t
+  return t.length > 2000 ? t.slice(0, 1999) + '…' : t // the card shows the whole line, wrapped; only a runaway line is cut
 }
 
 /** Java needed for a class file version (52 = 8, 61 = 17, 65 = 21, 69 = 25). */

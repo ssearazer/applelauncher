@@ -305,6 +305,44 @@ export async function changeVersion(instanceId: string, file: string, source: Mo
   return [name, ...(await installDeps(inst, source, r.deps, new Set([`${source}:${projectId}`])))]
 }
 
+/**
+ * Crash fix that swaps versions before anything is switched off. For the mods of one crash finding it tries, in order:
+ * a version made for this game version and loader when the installed one is not; a newer version (the mod named last
+ * first: in "A is incompatible with version 1.12.0 or earlier of B" it is B that needs the update); a stable release in
+ * place of a beta or alpha; the previous version of the first mod. A snapshot is saved first, so the crash card can undo it.
+ * Returns what was changed, or undefined when no other version fits (the caller then switches a mod off).
+ */
+export async function fixByVersions(instanceId: string, files: string[]): Promise<{ title: string; from: string; to: string } | undefined> {
+  const inst = getInstance(instanceId)
+  const found = (await identify(inst)).filter((f) => files.includes(f.file) && f.entry)
+  const lists = await Promise.all(found.map((f) => listVersions(instanceId, f.entry!.source, f.entry!.projectId, false).catch(() => [] as ModVersion[])))
+  const mods = found.map((f, i) => {
+    const list = lists[i] // compatible versions, newest first
+    const at = list.findIndex((v) => v.id === f.entry!.versionId)
+    return { f, list, at, current: at < 0 ? undefined : list[at] }
+  })
+  const plan = (): { m: (typeof mods)[number]; v: ModVersion } | undefined => {
+    for (const m of mods) if (m.at < 0 && m.list.length) return { m, v: m.list.find((v) => v.channel === 'release') ?? m.list[0] }
+    for (const m of [...mods].reverse()) {
+      const newer = m.at > 0 ? m.list.slice(0, m.at) : []
+      if (newer.length) return { m, v: newer.find((v) => v.channel === 'release') ?? newer[0] }
+    }
+    for (const m of mods) {
+      const stable = m.current && m.current.channel !== 'release' ? m.list.find((v) => v.channel === 'release') : undefined
+      if (stable) return { m, v: stable }
+    }
+    const first = mods[0]
+    if (first && first.at >= 0 && first.list[first.at + 1]) return { m: first, v: first.list[first.at + 1] }
+    return undefined
+  }
+  const pick = plan()
+  if (!pick) return undefined
+  const e = pick.m.f.entry!
+  await createSnapshot(instanceId, 'update', `Перед исправлением ошибки: ${e.title}`)
+  await changeVersion(instanceId, pick.m.f.file, e.source, e.projectId, pick.v.id)
+  return { title: e.title, from: e.version, to: pick.v.version }
+}
+
 /* ---------- updating mods ---------- */
 
 /**

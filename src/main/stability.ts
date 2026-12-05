@@ -1,4 +1,6 @@
-import { app, dialog, type BrowserWindow } from 'electron'
+import { app, crashReporter, dialog, type BrowserWindow } from 'electron'
+import { readdirSync, statSync } from 'node:fs'
+import { join } from 'node:path'
 import { CRASH_LIMIT, beginSession, emptyStability, markGood, recentCrashes, rollbackTarget, type StabilityState } from '../shared/stability'
 import { errorText } from '../shared/pure'
 import { getSettings, readStore, writeJson } from './store'
@@ -35,13 +37,47 @@ const en = () => getSettings().language === 'en'
 const version = () => app.getVersion()
 const times = (n: number) => (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? `${n} раза` : `${n} раз`)
 
+/** Crash dumps are written from here on; nothing is uploaded. Call before the app is ready. */
+export function watchCrashes(): void {
+  try {
+    crashReporter.start({ uploadToServer: false })
+  } catch (e) {
+    console.error('[stability] crash reporter', errorText(e))
+  }
+}
+
+/** True when a crash dump appeared after `since`: the previous run really fell instead of being closed from outside. */
+function dumpSince(since: number): boolean {
+  const walk = (dir: string, depth: number): boolean => {
+    let names: string[]
+    try {
+      names = readdirSync(dir)
+    } catch {
+      return false
+    }
+    for (const n of names) {
+      const p = join(dir, n)
+      try {
+        const st = statSync(p)
+        if (st.isDirectory() ? depth < 3 && walk(p, depth + 1) : n.toLowerCase().endsWith('.dmp') && st.mtimeMs >= since) return true
+      } catch {
+        /* gone meanwhile */
+      }
+    }
+    return false
+  }
+  return walk(app.getPath('crashDumps'), 0)
+}
+
 /** At start-up: opens this run, counts an earlier unclean one, and asks about going back if this version keeps failing. */
 export function start(opts: { win: () => BrowserWindow | undefined; job: typeof runJob }): void {
   getWin = opts.win
   runJob = opts.job
   if (!enabled()) return
   const before = load()
-  state = beginSession(before, version(), Date.now())
+  // a run killed from Task Manager also never closes cleanly; only one that left a crash dump counts
+  const fell = !!before.session && !before.session.clean && dumpSince(before.session.started)
+  state = beginSession(before, version(), Date.now(), fell)
   save()
   const unclean = state.crashes.length > before.crashes.filter((c) => Date.now() - c.at < 30 * 86_400_000).length
   // ten quiet minutes: the version works here, and closing it later by any means is not a crash
