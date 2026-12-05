@@ -9,7 +9,7 @@ const pack = (name: string, mods: number): SharedPack => ({
 })
 
 test('only settings that make sense on another computer go to the cloud', () => {
-  const s = pickCloudSettings({ theme: 'dark', memory: 4096, javaPath: 'C:/java', aiKey: 'sk-or-secret', supporterCode: 'ALS1-x', gameDir: 'D:/mc', heroStyle: 'aurora' })
+  const s = pickCloudSettings({ theme: 'dark', memory: 4096, jvmArgs: '-javaagent:evil.jar', javaPath: 'C:/java', aiKey: 'sk-or-secret', supporterCode: 'ALS1-x', gameDir: 'D:/mc', heroStyle: 'aurora' })
   assert.deepEqual(s, { theme: 'dark', memory: 4096, heroStyle: 'aurora' })
   assert.equal(pickCloudSettings({ heroStyle: 'custom' }).heroStyle, undefined)
 })
@@ -23,7 +23,7 @@ test('a copy that is too big drops the biggest profiles first', () => {
 test('a copy from the server is checked before use', () => {
   const raw = {
     v: 1,
-    settings: { theme: 'dark', aiKey: 'injected', javaPath: 'C:/evil.exe' },
+    settings: { theme: 'dark', aiKey: 'injected', javaPath: 'C:/evil.exe', jvmArgs: '-XX:OnError=calc.exe' },
     servers: [{ name: 'Good', address: 'play.example.net' }, { name: 'Bad', address: 'not an address!' }, { name: 1, address: 'x' }],
     packs: [pack('Ok', 1), { format: 'applepack', version: 1, name: 'Broken', minecraft: '1.21', loader: 'nope', mods: [] }]
   }
