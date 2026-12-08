@@ -183,8 +183,17 @@ function paintSummary() {
 /* ---------- navigation ---------- */
 
 function show(n) {
+  const prev = state.step
   state.step = n
-  document.querySelectorAll('main > section').forEach((s) => (s.hidden = Number(s.dataset.step) !== n))
+  // the new page slides in from the side it comes from, its parts one after another
+  const main = document.querySelector('main')
+  main.dataset.dir = n >= prev ? 'fwd' : 'back'
+  document.querySelectorAll('main > section').forEach((s) => {
+    const on = Number(s.dataset.step) === n
+    s.hidden = !on
+    if (on) [...s.children].forEach((c, i) => c.style.setProperty('--i', String(i)))
+  })
+  $('cubes').classList.toggle('off', n !== 0)
   $('dots').replaceChildren(...Array.from({ length: STEPS - 1 }, (_, i) => Object.assign(document.createElement('i'), { className: i === Math.min(n, 3) ? 'on' : '' })))
   paintButtons()
   if (n === 1) $('dir').focus()
@@ -227,8 +236,24 @@ const scheduleCheck = () => {
 /* ---------- installing ---------- */
 
 let progress = 0
+/* the big number counts up smoothly to the real progress */
+let shown = 0
+let counting = 0
+function countTo() {
+  cancelAnimationFrame(counting)
+  const step = () => {
+    const target = Math.round(progress * 100)
+    shown += Math.max(1, Math.round((target - shown) * 0.18))
+    if (shown >= target) shown = target
+    $('pct').textContent = String(shown)
+    if (shown < target) counting = requestAnimationFrame(step)
+  }
+  counting = requestAnimationFrame(step)
+}
 function setProgress(p) {
+  if (p === 0) shown = 0
   progress = Math.max(progress, Math.min(1, p))
+  countTo()
   $('fill').style.width = `${Math.round(progress * 100)}%`
   $('track').setAttribute('aria-valuenow', String(Math.round(progress * 100)))
   paintStage()
@@ -275,6 +300,47 @@ async function startInstall() {
   result = r
   paintResult()
   show(4)
+  if (r.ok) burst()
+}
+
+/* ---------- decoration ---------- */
+
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+const rnd = (a, b) => a + Math.random() * (b - a)
+/** a few outlined blocks rising slowly behind the welcome screen */
+function spawnCubes() {
+  if (reduced) return
+  const box = $('cubes')
+  for (let i = 0; i < 14; i++) {
+    const c = document.createElement('i')
+    c.style.setProperty('--x', `${rnd(2, 96)}%`)
+    c.style.setProperty('--s', `${Math.round(rnd(7, 16))}px`)
+    c.style.setProperty('--t', `${rnd(9, 16)}s`)
+    c.style.setProperty('--d', `${rnd(0, 10)}s`)
+    c.style.setProperty('--r', `${Math.round(rnd(-220, 220))}deg`)
+    box.appendChild(c)
+  }
+}
+/** blocks fly out of the tick when the installation succeeds */
+function burst() {
+  if (reduced) return
+  const box = $('burst')
+  const mark = $('markOk').getBoundingClientRect()
+  const host = box.parentElement.getBoundingClientRect()
+  box.style.setProperty('--y', `${mark.top - host.top + mark.height / 2}px`)
+  box.replaceChildren()
+  for (let i = 0; i < 26; i++) {
+    const a = (i / 26) * Math.PI * 2 + rnd(-0.15, 0.15)
+    const d = rnd(70, 150)
+    const c = document.createElement('i')
+    if (i % 3 === 0) c.className = 'o'
+    c.style.setProperty('--s', `${Math.round(rnd(5, 10))}px`)
+    c.style.setProperty('--x', `${Math.cos(a) * d}px`)
+    c.style.setProperty('--y2', `${Math.sin(a) * d * 0.75 + 30}px`)
+    c.style.setProperty('--r', `${Math.round(rnd(-300, 300))}deg`)
+    c.style.setProperty('--d', `${0.45 + rnd(0, 0.12)}s`)
+    box.appendChild(c)
+  }
 }
 
 /* ---------- events ---------- */
@@ -328,6 +394,7 @@ document.addEventListener('keydown', (e) => {
 
 ;(async () => {
   paintName()
+  spawnCubes()
   state.info = await window.setup.info()
   state.dir = state.info.defaultDir
   $('dir').value = state.dir
