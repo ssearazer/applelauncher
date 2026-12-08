@@ -1,7 +1,7 @@
 {
   "name": "applelauncher",
   "productName": "AppleLauncher",
-  "version": "1.5.8",
+  "version": "1.5.9",
   "description": "Minimal Minecraft Java Edition launcher",
   "author": "riffeds",
   "license": "MIT",
