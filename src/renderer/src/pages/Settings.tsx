@@ -4,6 +4,7 @@ import { defaultHome, sameHome } from '../../../shared/home-layout'
 import { HERO_STYLES, PERF_PROFILES, SEASONS, SOUND_THEMES, type Settings as S } from '../../../shared/types'
 import { BACKDROPS, SUPPORTER_THEMES, THEMES, THEME_GROUPS, THEME_SEASON, themeDef, themeMonth, themeOpen, type Theme } from '../../../shared/themes'
 import { AccountSettings } from '../components/AccountSettings'
+import { RemoteSettings } from '../components/RemotePlay'
 import { api, useApp } from '../state'
 import { applyThemeVars } from '../theme'
 import { cue } from '../sounds'
@@ -348,6 +349,7 @@ function Launcher() {
           <Segmented label={t('settings.language')} value={s.language} onChange={set('language')} options={[{ value: 'ru', label: 'Русский' }, { value: 'en', label: 'English' }]} />
         </Row>
       </Group>
+      <RemoteSettings />
       <Group title={t('settings.home')}>
         <Row label={t('settings.homeEdit')} hint={instances.length ? t('settings.homeEditHint') : t('settings.homeNoPacks')}>
           <Button size="sm" disabled={instances.length === 0} onClick={() => { homeEdit.set(true); go('home') }}>{t('settings.homeEditBtn')}</Button>

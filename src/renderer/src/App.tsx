@@ -5,6 +5,7 @@ import { AiDock } from './components/AiDock'
 import { Intro } from './components/Intro'
 import { JoinServerDialog } from './components/JoinServerDialog'
 import { PreflightDialog } from './components/PackTools'
+import { RemoteInviteDialog } from './components/RemotePlay'
 import { QuickSearch } from './components/Library'
 import { Seasons } from './components/Seasons'
 import { ChangelogDialog, UpdateDialog } from './components/UpdateDialogs'
@@ -62,6 +63,7 @@ export function App() {
       <LogDialog />
       <JoinServerDialog />
       <PreflightDialog />
+      <RemoteInviteDialog />
       <QuickSearch />
       <AiDock />
       <UpdateDialog />

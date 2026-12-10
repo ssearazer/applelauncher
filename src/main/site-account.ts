@@ -73,7 +73,9 @@ const ERRORS: Record<string, string> = {
   not_found: 'Не найдено. Возможно, это уже удалено',
   group_full: 'В группе уже максимум участников',
   owner_only: 'Это может сделать только создатель группы',
-  forbidden: 'Нет доступа'
+  forbidden: 'Нет доступа',
+  too_many_pcs: 'К аккаунту уже подключено 5 компьютеров. Отвяжите лишний на телефоне',
+  pc_offline: 'Компьютер не на связи'
 }
 
 /** Calls the site API; the server's error codes become readable messages. */

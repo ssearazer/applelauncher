@@ -101,6 +101,9 @@ let onRequests: ((incoming: SiteUser[], fresh: SiteUser[]) => void) | undefined
 let lastStates: Map<number, { state: PresenceState; detail: string; server: string }> | undefined
 let onFriend: ((f: Friend, what: 'online' | 'playing') => void) | undefined
 export const watchFriends = (cb: typeof onFriend) => void (onFriend = cb)
+/** the phone's request to set up "play from the phone", carried by the friends list */
+let onRemoteInvite: ((inv: { device: string; at: number } | null) => void) | undefined
+export const watchRemoteInvite = (cb: typeof onRemoteInvite) => void (onRemoteInvite = cb)
 
 /** compares the friends list with the previous one; the first list after start-up only sets the baseline */
 function noteFriends(v: FriendsView): void {
@@ -120,6 +123,7 @@ function noteFriends(v: FriendsView): void {
 export function noteRequests(v: FriendsView | undefined): void {
   if (!v) return
   noteFriends(v)
+  onRemoteInvite?.(v.remoteInvite ?? null)
   const seen = new Set(readStore<number[]>(SEEN_FILE, []))
   const fresh = v.incoming.filter((u) => !seen.has(u.id))
   // only requests still waiting are kept, so an id that comes back after a decline is announced again
@@ -132,7 +136,10 @@ export function watchRequests(cb: (incoming: SiteUser[], fresh: SiteUser[]) => v
   onRequests = cb
   const check = () => {
     if (!siteAccount.signedIn()) return cb([], [])
-    void list().then(noteRequests, () => undefined)
+    // without a forum nickname there is no friends list: the phone's request is then asked for on its own
+    void list().then(noteRequests, () =>
+      siteAccount.api<{ invite: { device: string; at: number } | null }>('remote').then((r) => onRemoteInvite?.(r.invite), () => undefined)
+    )
   }
   check()
   requestTimer ??= setInterval(check, 60_000)

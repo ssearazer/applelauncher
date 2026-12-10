@@ -128,6 +128,14 @@ const api = {
     remove: (kind: ContentKind, id: string, file: string, world?: string) => call<void>('content:remove', kind, id, file, world),
     folder: (kind: ContentKind, id: string, world?: string) => call<string>('content:folder', kind, id, world)
   },
+  // playing from the phone: the helper on this PC
+  remote: {
+    info: () => call<{ supported: boolean; enabled: boolean; installed: boolean }>('remote:info'),
+    enable: () => call<void>('remote:enable'),
+    disable: () => call<void>('remote:disable'),
+    decline: () => call<void>('remote:decline'),
+    onInvite: (cb: (inv: { device: string; at: number }) => void) => on('remote:invite', cb)
+  },
   market: {
     browse: (q: { q?: string; sort?: 'popular' | 'likes' | 'new' | 'updated'; loader?: string; mc?: string; tag?: string; page?: number }) =>
       call<{ items: MarketItem[]; total: number; page: number; pages: number; tags: string[]; versions: string[] }>('market:browse', q),
