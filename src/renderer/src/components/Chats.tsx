@@ -1,4 +1,4 @@
-import { BarChart3, Check, Globe, Download, FileText, Mic, Paperclip, Pause, Play, Plus, SendHorizontal, Settings2, Smile, Trash2, Users, Video } from 'lucide-react'
+import { BarChart3, Check, Gamepad2, Globe, Download, FileText, Mic, Paperclip, Pause, Play, Plus, SendHorizontal, Settings2, Smile, Trash2, Users, Video } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ChatEntry, ChatKind, ChatMessage, Friend } from '../../../shared/types'
 import { api, useApp } from '../state'
@@ -11,7 +11,7 @@ export const FILE_MAX = 20 * 1024 * 1024
 const fileUrl = (id: number) => `alchat://file/${id}`
 
 /** what a picked, dropped or pasted file is sent as */
-export function kindOf(mime: string): Exclude<ChatKind, 'text' | 'poll' | 'voice' | 'round' | 'ask'> {
+export function kindOf(mime: string): Exclude<ChatKind, 'text' | 'poll' | 'voice' | 'round' | 'ask' | 'invite'> {
   if (/^image\/(png|jpeg|gif|webp)$/.test(mime)) return 'image'
   if (/^video\/(mp4|webm|quicktime)$/.test(mime)) return 'video'
   if (/^audio\//.test(mime)) return 'audio'
@@ -292,7 +292,8 @@ function Bubble({ m, group, firstOfRun, onDelete, onVote }: { m: ChatMessage; gr
           </div>
         )}
         {m.kind === 'ask' && !m.mine && <WorldHost open={host} onClose={() => setHost(false)} nick={m.author.nick} />}
-        {m.text && m.kind !== 'deleted' && <p className={cx('select-text whitespace-pre-wrap break-words text-[13px]', m.kind !== 'text' && 'mt-1')}>{m.text}</p>}
+        {m.kind === 'invite' && <InviteCard m={m} />}
+        {m.text && m.kind !== 'deleted' && m.kind !== 'invite' && <p className={cx('select-text whitespace-pre-wrap break-words text-[13px]', m.kind !== 'text' && 'mt-1')}>{m.text}</p>}
         {!bare && <p className={cx('mt-0.5 text-right text-[10px]', m.mine ? 'opacity-70' : 'text-muted')}>{time.split(', ').pop()}</p>}
       </div>
       <span className="flex shrink-0 flex-col gap-1 opacity-0 transition-opacity group-hover/msg:opacity-100 focus-within:opacity-100">
@@ -409,8 +410,26 @@ function PollView({ poll, mine, onVote }: { poll: NonNullable<ChatMessage['poll'
 
 const EMOJI = '😀 😃 😄 😁 😆 😅 😂 🤣 🙂 😉 😊 😇 🥰 😍 🤩 😘 😋 😛 😜 🤪 😝 🤗 🤭 🤫 🤔 🤐 😐 😑 😶 😏 😒 🙄 😬 😌 😔 😪 😴 😷 🤒 🤕 🤢 🥵 🥶 😵 🤯 🤠 🥳 😎 🤓 🧐 😕 😟 🙁 😮 😯 😲 😳 🥺 😦 😧 😨 😰 😥 😢 😭 😱 😖 😣 😞 😓 😩 😫 🥱 😤 😡 😠 🤬 😈 👿 💀 💩 🤡 👻 👽 🤖 👋 🤚 ✋ 🖖 👌 🤌 🤏 ✌️ 🤞 🤟 🤘 🤙 👈 👉 👆 👇 👍 👎 ✊ 👊 👏 🙌 👐 🤲 🤝 🙏 💪 🧠 👀 ❤️ 🧡 💛 💚 💙 💜 🖤 🤍 💔 💯 💥 💫 ✨ 🔥 ⭐ 🌟 🎉 🎊 🎁 🏆 🥇 🎮 🕹️ ⛏️ 🗡️ 🛡️ 🏹 🧱 🪓 💎 🍎 🍏 🍞 🍖 🍰 ☕ 🌍 🌙 ☀️ ⛅ 🌧️ ❄️ 🌈 🐶 🐱 🐷 🐮 🐔 🐺 🦊 🐻 🐼 🐸 🐍 🐝 🦋 ✅ ❌ ⚠️ ❓ ❗ 💤 💬 🕒'.split(' ')
 
+/** "Everyone join": the sender's pack and server; one button installs the same pack (once) and joins. */
+function InviteCard({ m }: { m: ChatMessage }) {
+  const { t, attempt, jobs, launch } = useApp()
+  const job = jobs.join
+  const busy = (!!job && !job.done) || ['preparing', 'downloading', 'verifying', 'launching', 'running'].includes(launch.phase)
+  return (
+    <div className="flex max-w-[300px] flex-col gap-1.5 py-0.5">
+      <p className="flex items-center gap-1.5 text-[13px] font-medium"><Gamepad2 size={14} aria-hidden /> {m.mine ? t('invite.mine') : t('invite.by', { nick: m.author.nick })}</p>
+      <p className="truncate text-[12px] opacity-80">{m.text}</p>
+      {!m.mine && (
+        <Button size="sm" variant="primary" disabled={busy} onClick={() => void attempt(() => api.chat.joinInvite(m.id, m.text, m.author.nick))}>
+          {busy ? t('invite.busy') : t('invite.join')}
+        </Button>
+      )}
+    </div>
+  )
+}
+
 function Composer({ chat, onSent }: { chat: ChatEntry; onSent: (m: ChatMessage) => void }) {
-  const { t, toast } = useApp()
+  const { t, toast, launch } = useApp()
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [emoji, setEmoji] = useState(false)
@@ -497,6 +516,11 @@ function Composer({ chat, onSent }: { chat: ChatEntry; onSent: (m: ChatMessage) 
           <IconButton label={t('chat.poll')} onClick={() => setPollOpen(true)}>
             <BarChart3 size={16} />
           </IconButton>
+          {launch.phase === 'running' && (
+            <IconButton label={t('invite.send')} onClick={() => void run(() => api.chat.invite(chat.id))}>
+              <Gamepad2 size={16} />
+            </IconButton>
+          )}
           <textarea
             ref={box}
             className="max-h-32 min-h-[36px] flex-1 resize-none rounded-[10px] border border-line bg-hover px-3 py-2 text-[13px] outline-none focus:border-fg/40"

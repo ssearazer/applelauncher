@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import type { Instance, ModDetails, ModFile, ModrinthHit, ModSource, ModUpdate, ModUpdateResult, ModVersion, CatalogCategory, SearchFilters } from '../shared/types'
+import type { BoostPlan, Instance, PackIssue, ModDetails, ModFile, ModrinthHit, ModSource, ModUpdate, ModUpdateResult, ModVersion, CatalogCategory, SearchFilters } from '../shared/types'
 import { createSnapshot } from './snapshots'
 import * as cf from './curseforge'
 import type { MetaEntry, Resolved } from './curseforge'
@@ -61,7 +61,7 @@ function updateMeta(inst: Instance, change: (m: MetaFile) => void): Promise<void
 
 const modrinthMeta = new Map<string, { version?: MrVersion; project?: MrProject }>()
 
-interface Found { file: string; dir: string; entry?: MetaEntry }
+interface Found { file: string; dir: string; entry?: MetaEntry; mr?: MrVersion }
 
 async function identify(inst: Instance): Promise<Found[]> {
   const dir = modsDir(inst)
@@ -90,7 +90,7 @@ async function identify(inst: Instance): Promise<Found[]> {
     const entry: MetaEntry | undefined = mr?.version
       ? { source: 'modrinth', projectId: mr.version.project_id, versionId: mr.version.id, version: mr.version.version_number, title: mr.project?.title ?? baseName(file).replace(/\.jar$/, ''), description: mr.project?.description, iconUrl: mr.project?.icon_url }
       : side[baseName(file)]
-    return { file, dir, entry }
+    return { file, dir, entry, mr: mr?.version }
   })
 }
 
@@ -484,4 +484,128 @@ export async function details(source: ModSource, projectId: string, type: 'mod' 
     gallery: (p.gallery ?? []).filter((g) => httpsOnly(g.url)).slice(0, 10).map((g) => ({ url: g.url, title: g.title ?? undefined })),
     pageUrl: `https://modrinth.com/${type}/${p.slug}`
   }
+}
+
+
+/* ---------- the check before a launch ---------- */
+
+/** "1.21.4" → "1.21": mods often list only some patch versions, so only a different minor version counts as wrong */
+const minor = (v: string) => v.split('.').slice(0, 2).join('.')
+const RENDERERS = /^(sodium|embeddium|rubidium|magnesium|iris|oculus)/i
+
+/**
+ * Looks at the enabled mods of a pack before it starts: two copies of one mod, a mod for another loader or game version,
+ * a required library that is missing, and mods that Modrinth marks as incompatible with each other.
+ * Network errors are not problems: what could not be checked is left out.
+ */
+export async function checkPack(instanceId: string): Promise<PackIssue[]> {
+  const inst = getInstance(instanceId)
+  if (inst.loader === 'vanilla') return []
+  const found = (await identify(inst)).filter((f) => f.file.endsWith('.jar'))
+  const issues: PackIssue[] = []
+  const title = (f: Found) => f.entry?.title ?? f.file.replace(/\.jar$/i, '')
+  // two copies of the same mod
+  const byProject = new Map<string, Found[]>()
+  for (const f of found) if (f.entry?.projectId) byProject.set(f.entry.projectId, [...(byProject.get(f.entry.projectId) ?? []), f])
+  for (const group of byProject.values()) {
+    if (group.length < 2) continue
+    const [keep, ...rest] = [...group].sort((a, b) => (b.mr?.date_published ?? '').localeCompare(a.mr?.date_published ?? ''))
+    for (const r of rest) issues.push({ kind: 'duplicate', file: r.file, title: title(r), other: title(keep), otherFile: keep.file })
+  }
+  // a mod built for another loader or another game version
+  const loaders = loaderFacets(inst) as string[]
+  for (const f of found) {
+    const v = f.mr
+    if (!v) continue
+    const wrongLoader = v.loaders.length > 0 && !v.loaders.some((l) => loaders.includes(l))
+    const wrongGame = v.game_versions.length > 0 && !v.game_versions.some((g) => minor(g) === minor(inst.minecraft))
+    if (wrongLoader || wrongGame) issues.push({ kind: 'wrongGame', file: f.file, title: title(f), other: wrongLoader ? v.loaders.join(', ') : v.game_versions.slice(-1)[0] })
+  }
+  // missing libraries and mods that cannot work together
+  const have = new Set(found.map((f) => f.entry?.projectId).filter(Boolean) as string[])
+  const missing = new Map<string, string>()
+  for (const f of found) {
+    for (const d of f.mr?.dependencies ?? []) {
+      if (!d.project_id) continue
+      if (d.dependency_type === 'required' && !have.has(d.project_id) && !missing.has(d.project_id)) missing.set(d.project_id, f.file)
+      if (d.dependency_type === 'incompatible' && have.has(d.project_id)) {
+        const other = found.find((x) => x.entry?.projectId === d.project_id)
+        if (other && !issues.some((i) => i.kind === 'conflict' && i.file === other.file && i.otherFile === f.file)) issues.push({ kind: 'conflict', file: f.file, title: title(f), other: title(other), otherFile: other.file })
+      }
+    }
+  }
+  if (missing.size) {
+    const projects = await getJson<MrProject[]>(`${MODRINTH}/projects?ids=${encodeURIComponent(JSON.stringify([...missing.keys()]))}`).catch(() => [] as MrProject[])
+    for (const [pid, file] of missing) {
+      const owner = found.find((f) => f.file === file)!
+      const p = projects.find((x) => x.id === pid)
+      // Fabric API and friends are sometimes bundled inside another jar: only report what Modrinth knows as a mod
+      if (p && (p.project_type ?? 'mod') === 'mod') issues.push({ kind: 'missingDep', file, title: title(owner), other: p.title, projectId: pid })
+    }
+  }
+  // OptiFine together with Sodium or Iris stops the game at once
+  const optifine = found.find((f) => /optifine/i.test(f.file))
+  const renderer = found.find((f) => RENDERERS.test(f.file) || RENDERERS.test(f.entry?.title ?? ''))
+  if (optifine && renderer) issues.push({ kind: 'optifine', file: optifine.file, title: 'OptiFine', other: title(renderer), otherFile: renderer.file })
+  return issues
+}
+
+/* ---------- the speed-up set ---------- */
+
+/** Well-known performance mods by loader, as Modrinth slugs. Each is added only when it has a build for the pack. */
+const BOOST: Record<string, string[]> = {
+  fabric: ['sodium', 'lithium', 'ferrite-core', 'immediatelyfast', 'entityculling', 'modernfix'],
+  quilt: ['sodium', 'lithium', 'ferrite-core', 'immediatelyfast', 'entityculling', 'modernfix'],
+  neoforge: ['sodium', 'lithium', 'ferrite-core', 'immediatelyfast', 'entityculling', 'modernfix'],
+  forge: ['embeddium', 'ferrite-core', 'immediatelyfast', 'entityculling', 'modernfix']
+}
+const RENDERER_SLUGS = new Set(['sodium', 'embeddium'])
+
+/** What "Speed up the pack" would add, without touching anything. */
+export async function boostPlan(instanceId: string): Promise<BoostPlan> {
+  const inst = getInstance(instanceId)
+  const slugs = BOOST[inst.loader]
+  if (!slugs) throw new Error('Ускорение работает со сборками на Fabric, Quilt, Forge и NeoForge')
+  const projects = await getJson<(MrProject & { slug: string })[]>(`${MODRINTH}/projects?ids=${encodeURIComponent(JSON.stringify(slugs))}`)
+  const found = await identify(inst)
+  const installed = new Set(found.map((f) => f.entry?.projectId).filter(Boolean) as string[])
+  const optifine = found.some((f) => /optifine/i.test(f.file))
+  const otherRenderer = found.some((f) => RENDERERS.test(f.file) || RENDERERS.test(f.entry?.title ?? ''))
+  const plan: BoostPlan = { add: [], have: [], skipped: [] }
+  const checks = await Promise.all(
+    slugs.map(async (slug) => {
+      const p = projects.find((x) => x.slug === slug)
+      if (!p) return undefined
+      if (installed.has(p.id)) return { p, state: 'have' as const }
+      if (RENDERER_SLUGS.has(slug) && optifine) return { p, state: 'skip' as const, why: 'optifine' }
+      if (RENDERER_SLUGS.has(slug) && otherRenderer) return { p, state: 'skip' as const, why: 'renderer' }
+      const v = await bestVersion(p.id, inst).catch(() => undefined)
+      return v ? { p, state: 'add' as const } : { p, state: 'skip' as const, why: 'version' }
+    })
+  )
+  for (const c of checks) {
+    if (!c) continue
+    if (c.state === 'have') plan.have.push(c.p.title)
+    else if (c.state === 'add') plan.add.push({ projectId: c.p.id, title: c.p.title })
+    else plan.skipped.push({ title: c.p.title, why: c.why })
+  }
+  return plan
+}
+
+/** Adds the chosen speed-up mods; a snapshot is taken first, so the pack can go back in one click. */
+export async function applyBoost(instanceId: string, projectIds: string[], onProgress: (p: number, detail?: string) => void): Promise<{ added: string[]; failed: string[] }> {
+  await createSnapshot(instanceId, 'update', 'Перед ускорением сборки')
+  const added: string[] = []
+  const failed: string[] = []
+  const seen = new Set<string>()
+  for (const [i, pid] of projectIds.entries()) {
+    onProgress(i / projectIds.length)
+    try {
+      added.push(...(await installMod(instanceId, pid, seen)))
+    } catch {
+      failed.push(pid)
+    }
+  }
+  onProgress(1)
+  return { added, failed }
 }

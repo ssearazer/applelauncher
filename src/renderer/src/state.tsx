@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Api } from '../../preload/index'
 import type { Server } from '../../shared/servers'
-import type { Account, ChangelogEntry, Instance, JobState, LaunchState, Settings, ShareImportResult } from '../../shared/types'
+import type { Account, ChangelogEntry, Instance, JobState, LaunchState, PackIssue, Settings, ShareImportResult } from '../../shared/types'
 import { makeT, type T } from './i18n'
 import { cue } from './sounds'
 import type { SupporterState } from '../../shared/supporter'
@@ -51,6 +51,9 @@ interface Ctx {
   join: { serverId?: string; open: (serverId: string) => void; close: () => void }
   /** home page edit mode: started from Settings, left with Save or Cancel */
   homeEdit: { active: boolean; set: (v: boolean) => void }
+  /** the quick check of a modded pack before it starts: true to go on; problems are shown and the player decides */
+  preflight: (inst: Instance) => Promise<boolean>
+  preflightAsk?: { inst: Instance; issues: PackIssue[]; answer: (go: boolean) => void }
 }
 
 const AppCtx = createContext<Ctx>(null as never)
@@ -152,6 +155,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const t = useMemo(() => makeT(settings?.language ?? 'ru'), [settings?.language])
 
+  const [preflightAsk, setPreflightAsk] = useState<Ctx['preflightAsk']>()
+  // a pack the player chose to start anyway is not checked again until the launcher restarts
+  const preflightSkip = useRef(new Set<string>())
+  const preflight = useCallback(async (inst: Instance) => {
+    if (inst.loader === 'vanilla' || preflightSkip.current.has(inst.id)) return true
+    // the check never holds up the game for long: a slow network means no check this time
+    const issues = await Promise.race([api.mods.check(inst.id).catch(() => [] as PackIssue[]), new Promise<PackIssue[]>((r) => setTimeout(() => r([]), 6000))])
+    if (!issues.length) return true
+    return new Promise<boolean>((resolve) =>
+      setPreflightAsk({ inst, issues, answer: (go) => { setPreflightAsk(undefined); if (go) preflightSkip.current.add(inst.id); resolve(go) } })
+    )
+  }, [])
+
   // a pack opened by double-clicking an .applepack file: the launcher imported it, now say so
   useEffect(
     () =>
@@ -180,7 +196,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         dialogs: { accounts: accountsOpen, logs: logsOpen, setAccounts: setAccountsOpen, setLogs: setLogsOpen, support, setSupport },
         supporter: { ...supporter, reload: async () => { await reloadSupporter(); setLocal(await api.settings.get()) } },
         join: { serverId: joinId, open: setJoinId, close: () => setJoinId(undefined) },
-        homeEdit: { active: homeEditing, set: setHomeEditing }
+        homeEdit: { active: homeEditing, set: setHomeEditing },
+        preflight, preflightAsk
       }}
     >
       {children}

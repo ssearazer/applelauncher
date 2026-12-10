@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect } from 'react'
 import { AiDock } from './components/AiDock'
 import { Intro } from './components/Intro'
 import { JoinServerDialog } from './components/JoinServerDialog'
+import { PreflightDialog } from './components/PackTools'
 import { QuickSearch } from './components/Library'
 import { Seasons } from './components/Seasons'
 import { ChangelogDialog, UpdateDialog } from './components/UpdateDialogs'
@@ -19,7 +20,7 @@ import { Friends } from './pages/Friends'
 import { Versions } from './pages/Versions'
 import { useApp } from './state'
 import { applyThemeVars } from './theme'
-import { SUPPORTER_THEMES, themeDef } from '../../shared/themes'
+import { SUPPORTER_THEMES, themeDef, themeOpen } from '../../shared/themes'
 import { calendarTheme } from '../../shared/season-auto'
 import { LaunchSplash } from './components/LaunchSplash'
 import { setSoundTheme } from './sounds'
@@ -39,7 +40,7 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [supporter.active, settings.autoSeason])
   // a supporter theme falls back to dark once the code is gone or expired
-  const theme = SUPPORTER_THEMES.has(settings.theme) && !supporter.active ? 'dark' : settings.theme
+  const theme = (SUPPORTER_THEMES.has(settings.theme) && !supporter.active) || !themeOpen(settings.theme) ? 'dark' : settings.theme
   const Page = PAGES[page]
   useLayoutEffect(() => applyThemeVars(theme, settings.transparency), [theme, settings.transparency])
   return (
@@ -60,6 +61,7 @@ export function App() {
       <CosmeticsDialog />
       <LogDialog />
       <JoinServerDialog />
+      <PreflightDialog />
       <QuickSearch />
       <AiDock />
       <UpdateDialog />

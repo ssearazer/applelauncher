@@ -35,11 +35,12 @@ const profileLine = (i: Instance) => `${i.minecraft} · ${LOADER_NAME[i.loader]}
 
 /** Selects the profile and starts it, asking for an account first, exactly like the Play button. */
 export function useLaunchProfile() {
-  const { account, dialogs, setSettings, attempt, launch } = useApp()
+  const { account, dialogs, setSettings, attempt, launch, preflight } = useApp()
   const busy = ['preparing', 'downloading', 'verifying', 'launching', 'running'].includes(launch.phase)
   const run = async (inst: Instance) => {
     if (!account) return dialogs.setAccounts(true)
     await setSettings({ selectedInstance: inst.id })
+    if (!(await preflight(inst))) return
     await attempt(() => api.launch.start(inst.id))
   }
   return { busy, run }

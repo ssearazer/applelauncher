@@ -3,7 +3,7 @@ import { app } from 'electron'
 import { existsSync } from 'node:fs'
 import { copyFile, readFile, rm, stat } from 'node:fs/promises'
 import { extname, join } from 'node:path'
-import { SUPPORTER_THEMES, isThemeId } from '../shared/themes'
+import { SUPPORTER_THEMES, isThemeId, themeOpen } from '../shared/themes'
 import { codeState, parseCode, type SupporterState } from '../shared/supporter'
 import { getJson } from './net'
 import { getSettings, readStore, setSettings, writeJson } from './store'
@@ -83,7 +83,7 @@ export function removeCode(): void {
 /** The theme the window really uses: a supporter theme falls back to dark when the code ended. */
 export function effectiveTheme(): string {
   const t = getSettings().theme
-  return SUPPORTER_THEMES.has(t) && !isSupporter() ? 'dark' : isThemeId(t) ? t : 'dark'
+  return (SUPPORTER_THEMES.has(t) && !isSupporter()) || !themeOpen(t) ? 'dark' : isThemeId(t) ? t : 'dark'
 }
 
 /* ---------- own picture on the home screen ---------- */

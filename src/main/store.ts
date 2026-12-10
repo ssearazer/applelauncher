@@ -69,7 +69,10 @@ const defaults = (): Settings => ({
   heroImage: '',
   cape: '',
   worldBackups: true,
-  fpsOverlay: false
+  fpsOverlay: false,
+  friendNotify: true,
+  discordRpc: true,
+  recapSeen: 0
 })
 
 let settings: Settings | undefined

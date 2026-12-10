@@ -2,6 +2,7 @@ import { RotateCcw, Shirt, Upload } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { IdleAnimation, SkinViewer, WalkingAnimation } from 'skinview3d'
 import { useSkin } from '../components/Avatar'
+import { Wardrobe } from '../components/Wardrobe'
 import { CAPE_URLS } from '../capes'
 import { isCape } from '../../../shared/capes'
 import { api, useApp } from '../state'
@@ -97,6 +98,7 @@ export function Skins() {
           </Group>
         </div>
       </div>
+      <Wardrobe account={account} variant={variant} onWorn={() => void reloadAccounts()} />
     </div>
   )
 }

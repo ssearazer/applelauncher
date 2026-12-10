@@ -2,7 +2,7 @@ import { Check, Cpu, Lock, Gamepad2, Paintbrush, UserRound, Wrench } from 'lucid
 import { useEffect, useState } from 'react'
 import { defaultHome, sameHome } from '../../../shared/home-layout'
 import { HERO_STYLES, PERF_PROFILES, SEASONS, SOUND_THEMES, type Settings as S } from '../../../shared/types'
-import { BACKDROPS, SUPPORTER_THEMES, THEMES, THEME_GROUPS, THEME_SEASON, themeDef, type Theme } from '../../../shared/themes'
+import { BACKDROPS, SUPPORTER_THEMES, THEMES, THEME_GROUPS, THEME_SEASON, themeDef, themeMonth, themeOpen, type Theme } from '../../../shared/themes'
 import { AccountSettings } from '../components/AccountSettings'
 import { api, useApp } from '../state'
 import { applyThemeVars } from '../theme'
@@ -131,8 +131,10 @@ export function ThemePreview({ id }: { id: Theme }) {
 
 function ThemePicker() {
   const { t, settings: s, setSettings, supporter, toast } = useApp()
+  const monthName = (m: number) => new Date(2000, m, 1).toLocaleString(s.language === 'en' ? 'en' : 'ru', { day: 'numeric', month: 'long' })
   const pick = (id: Theme) => {
     if (SUPPORTER_THEMES.has(id) && !supporter.active) return toast(t('sup.locked'))
+    if (!themeOpen(id)) return toast(t('theme.opensIn', { month: monthName(themeMonth(id)) }))
     // a seasonal theme brings its seasonal effect along; the effect can still be changed separately
     const season = THEME_SEASON[id]
     void setSettings({ theme: id, ...(season ? { season } : {}), ...(s.autoSeason ? { autoSeason: false } : {}) })
@@ -144,10 +146,11 @@ function ThemePicker() {
           <h3 className="mb-2 px-1 text-[12px] font-medium text-muted">{t(`theme.group.${g}`)}</h3>
           {g === 'glass' && <p className="mb-2 px-1 text-[12px] text-muted">{t('theme.glassHint')}</p>}
           {g === 'seasons' && <p className="mb-2 px-1 text-[12px] text-muted">{t('theme.seasonFx')}</p>}
+          {g === 'monthly' && <p className="mb-2 px-1 text-[12px] text-muted">{t('theme.monthlyHint')}</p>}
           <div role="radiogroup" aria-label={t(`theme.group.${g}`)} className="grid grid-cols-[repeat(auto-fill,minmax(132px,1fr))] gap-2">
             {THEMES.filter((d) => d.group === g).map((d) => {
               const on = s.theme === d.id
-              const locked = SUPPORTER_THEMES.has(d.id) && !supporter.active
+              const locked = (SUPPORTER_THEMES.has(d.id) && !supporter.active) || !themeOpen(d.id)
               return (
                 <button
                   key={d.id}

@@ -1,4 +1,4 @@
-import { Camera, ChevronDown, Plus } from 'lucide-react'
+import { Activity, Camera, ChevronDown, Plus, Sparkles } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { QuickActionId } from '../../../shared/home-layout'
 import type { ChangelogEntry, ScreenshotItem } from '../../../shared/types'
@@ -8,6 +8,7 @@ import { Button, Skeleton, cx } from '../ui'
 import { ACTION_ICON } from './home-meta'
 import { Markdown } from './Markdown'
 import { ServerIcon, StatusLine } from './ServerParts'
+import { RecapDialog, SessionsDialog } from './Recap'
 
 export interface HomeAction { run: () => void; disabled?: boolean }
 
@@ -140,7 +141,12 @@ export function NewsSection() {
 /* ---------- statistics ---------- */
 
 export function StatsSection() {
-  const { t, instances } = useApp()
+  const { t, instances, settings } = useApp()
+  const [open, setOpen] = useState<'recap' | 'graphs'>()
+  // in December (and January, for the year that ended) the recap is new until the player opens it
+  const now = new Date()
+  const recapYear = now.getMonth() === 0 ? now.getFullYear() - 1 : now.getFullYear()
+  const recapNew = (now.getMonth() === 11 || now.getMonth() === 0) && settings.recapSeen < recapYear
   const total = instances.reduce((n, i) => n + (i.playtime ?? 0), 0)
   const launches = instances.reduce((n, i) => n + (i.launches ?? 0), 0)
   const fav = [...instances].sort((a, b) => (b.playtime ?? 0) - (a.playtime ?? 0))[0]
@@ -153,7 +159,17 @@ export function StatsSection() {
     [t('stats.favorite'), fav && (fav.playtime ?? 0) > 0 ? fav.name : t('stats.none')]
   ]
   return (
-    <SectionCard title={t('sect.stats')}>
+    <SectionCard
+      title={t('sect.stats')}
+      action={
+        <div className="flex gap-2">
+          <Button size="sm" variant={recapNew ? 'primary' : 'secondary'} onClick={() => setOpen('recap')}><Sparkles size={13} /> {t('recap.button', { year: recapYear })}</Button>
+          <Button size="sm" onClick={() => setOpen('graphs')}><Activity size={13} /> {t('graph.button')}</Button>
+        </div>
+      }
+    >
+      <RecapDialog open={open === 'recap'} onClose={() => setOpen(undefined)} />
+      <SessionsDialog open={open === 'graphs'} onClose={() => setOpen(undefined)} />
       <dl className="grid grid-cols-4 gap-3">
         {tiles.map(([label, value]) => (
           <div key={label} className="min-w-0 rounded-[16px] border border-line bg-hover px-4 py-3">
