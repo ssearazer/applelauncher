@@ -6,7 +6,7 @@
  * Every other theme sets the full variable set on <html>.
  */
 
-export const THEME_GROUPS = ['base', 'glass', 'apps', 'seasons', 'minecraft', 'nature', 'code', 'supporter'] as const
+export const THEME_GROUPS = ['base', 'glass', 'apps', 'seasons', 'minecraft', 'nature', 'code', 'supporter', 'monthly'] as const
 export type ThemeGroup = (typeof THEME_GROUPS)[number]
 
 export const THEME_IDS = [
@@ -25,7 +25,9 @@ export const THEME_IDS = [
   // code editors
   'nord', 'dracula', 'gruvbox', 'tokyo-night', 'catppuccin',
   // for supporters (unlocked by a supporter code)
-  'aurora', 'gold', 'amethyst', 'crimson', 'sakura', 'newyear', 'halloween'
+  'aurora', 'gold', 'amethyst', 'crimson', 'sakura', 'newyear', 'halloween',
+  // the supporters' theme of the month: one opens on the first day of each month, and stays
+  'm-frost', 'm-valentine', 'm-thaw', 'm-bloom', 'm-meadow', 'm-solstice', 'm-lagoon', 'm-starfall', 'm-harvest', 'm-ember', 'm-fog', 'm-lights'
 ] as const
 export type Theme = (typeof THEME_IDS)[number]
 
@@ -174,7 +176,20 @@ const SPECS: Spec[] = [
   { id: 'crimson', group: 'supporter', dark: true, bg: '#160a0c', surface: '#0f0608', card: '#221014', border: '#3d1c22', text: '#f7e6e8', muted: '#c49aa1', accent: '#f43f5e', accentFg: '#22040a', image: glow('50% 120%', '#f43f5e', 0.14, '1100px 520px') },
   { id: 'sakura', group: 'supporter', dark: false, bg: '#fff6f8', surface: '#fdecf1', card: '#ffffff', border: '#f3d2dd', text: '#3b1d28', muted: '#8a5d6c', accent: '#c42d65', accentFg: '#ffffff', image: glow('90% -10%', '#ffb7d0', 0.45) },
   { id: 'newyear', group: 'supporter', dark: true, bg: '#0c1712', surface: '#08110d', card: '#13241c', border: '#24402f', text: '#f2f7ef', muted: '#a6bfae', accent: '#e8b84a', accentFg: '#1a1204', image: `${glow('85% -15%', '#e8b84a', 0.16)}, ${glow('5% 110%', '#d83a3a', 0.16)}` },
-  { id: 'halloween', group: 'supporter', dark: true, bg: '#120d16', surface: '#0c0810', card: '#1d1522', border: '#35263d', text: '#f6ecf8', muted: '#b9a6c0', accent: '#ff8a1f', accentFg: '#1f0d00', image: `${glow('90% -10%', '#ff8a1f', 0.18)}, ${glow('0% 110%', '#8b3fd6', 0.16)}` }
+  { id: 'halloween', group: 'supporter', dark: true, bg: '#120d16', surface: '#0c0810', card: '#1d1522', border: '#35263d', text: '#f6ecf8', muted: '#b9a6c0', accent: '#ff8a1f', accentFg: '#1f0d00', image: `${glow('90% -10%', '#ff8a1f', 0.18)}, ${glow('0% 110%', '#8b3fd6', 0.16)}` },
+  /* ---- the theme of the month (supporters) ---- */
+  { id: 'm-frost', group: 'monthly', dark: true, bg: '#0b1420', surface: '#070e17', card: '#122033', border: '#21364f', text: '#eaf4ff', muted: '#9cb4cf', accent: '#a5d8ff', accentFg: '#06131f', image: `${glow('80% -15%', '#a5d8ff', 0.2)}, ${glow('0% 110%', '#e0f2ff', 0.08)}` },
+  { id: 'm-valentine', group: 'monthly', dark: true, bg: '#1a0b12', surface: '#12070c', card: '#26111b', border: '#43202f', text: '#fde8f0', muted: '#cf9fb3', accent: '#ff4d8d', accentFg: '#25030f', image: glow('85% -10%', '#ff4d8d', 0.2) },
+  { id: 'm-thaw', group: 'monthly', dark: false, bg: '#f2f7f6', surface: '#e5efed', card: '#ffffff', border: '#cfe0dc', text: '#14302a', muted: '#4f6e66', accent: '#1f6f5e', accentFg: '#ffffff', image: glow('90% -10%', '#9fe3cf', 0.45) },
+  { id: 'm-bloom', group: 'monthly', dark: false, bg: '#fff8fb', surface: '#fbeef5', card: '#ffffff', border: '#f0d6e4', text: '#3a1830', muted: '#86577a', accent: '#b5339a', accentFg: '#ffffff', image: `${glow('92% -8%', '#f7a8de', 0.4)}, ${glow('0% 108%', '#b8e6a8', 0.35)}` },
+  { id: 'm-meadow', group: 'monthly', dark: false, bg: '#f7fbef', surface: '#ecf5dc', card: '#ffffff', border: '#d6e8bb', text: '#22300f', muted: '#5d7140', accent: '#3d6f14', accentFg: '#ffffff', image: glow('50% 120%', '#c6ec8f', 0.45, '1100px 520px') },
+  { id: 'm-solstice', group: 'monthly', dark: false, bg: '#fffaf0', surface: '#fff1d6', card: '#ffffff', border: '#f5dfae', text: '#3a2604', muted: '#7d6331', accent: '#a35200', accentFg: '#ffffff', image: glow('100% -10%', '#ffd166', 0.55, '760px 500px') },
+  { id: 'm-lagoon', group: 'monthly', dark: true, bg: '#05181c', surface: '#031114', card: '#0a2529', border: '#15404a', text: '#e3fbfb', muted: '#8cc4c6', accent: '#22d3ee', accentFg: '#02191d', image: glow('50% 125%', '#22d3ee', 0.2, '1100px 520px') },
+  { id: 'm-starfall', group: 'monthly', dark: true, bg: '#0a0a1c', surface: '#060613', card: '#121330', border: '#25274f', text: '#eceaff', muted: '#a5a3d6', accent: '#fcd34d', accentFg: '#1c1402', image: `${glow('15% -10%', '#6366f1', 0.2, '1000px 520px')}, ${glow('90% 5%', '#fcd34d', 0.1)}` },
+  { id: 'm-harvest', group: 'monthly', dark: true, bg: '#1c150a', surface: '#140f06', card: '#271e10', border: '#42331c', text: '#f7ecd7', muted: '#c2ad86', accent: '#e9a23b', accentFg: '#1f1303', image: glow('85% -15%', '#e9a23b', 0.18) },
+  { id: 'm-ember', group: 'monthly', dark: true, bg: '#170c08', surface: '#100704', card: '#24120c', border: '#43231a', text: '#fbe9e0', muted: '#cf9f8d', accent: '#ff6b35', accentFg: '#220a02', image: `${glow('50% 120%', '#ff6b35', 0.22, '1100px 520px')}, ${glow('90% -10%', '#b91c1c', 0.12)}` },
+  { id: 'm-fog', group: 'monthly', dark: true, bg: '#15171a', surface: '#0f1113', card: '#1d2024', border: '#30353b', text: '#e8ebee', muted: '#a3aab3', accent: '#94a3b8', accentFg: '#0f1113', image: glow('50% -20%', '#cbd5e1', 0.1, '1200px 520px') },
+  { id: 'm-lights', group: 'monthly', dark: true, bg: '#0b1410', surface: '#070d0a', card: '#122019', border: '#22392c', text: '#f1f8f3', muted: '#a3bfae', accent: '#f87171', accentFg: '#220606', image: `${glow('10% -10%', '#f87171', 0.16)}, ${glow('90% -10%', '#fbbf24', 0.14)}, ${glow('50% 120%', '#34d399', 0.12)}` }
 ]
 
 export const THEMES: ThemeDef[] = [
@@ -186,7 +201,13 @@ export const THEMES: ThemeDef[] = [
 
 const BY_ID = new Map(THEMES.map((t) => [t.id, t]))
 /** Themes that need a supporter code. */
-export const SUPPORTER_THEMES: ReadonlySet<string> = new Set(THEMES.filter((t) => t.group === 'supporter').map((t) => t.id))
+export const SUPPORTER_THEMES: ReadonlySet<string> = new Set(THEMES.filter((t) => t.group === 'supporter' || t.group === 'monthly').map((t) => t.id))
+/** The themes of the month, January first. */
+export const MONTHLY_THEMES = THEMES.filter((t) => t.group === 'monthly').map((t) => t.id)
+/** The month (0-11) a theme of the month opens in, or -1 for other themes. */
+export const themeMonth = (id: string): number => MONTHLY_THEMES.indexOf(id as Theme)
+/** A theme of the month opens on the first day of its month and stays open for the rest of the year; others are always open. */
+export const themeOpen = (id: string, now = new Date()): boolean => themeMonth(id) <= now.getMonth()
 export const themeDef = (id: string): ThemeDef => BY_ID.get(id as Theme) ?? BY_ID.get('dark')!
 
 /* ---------- adjustable transparency of the glass themes ---------- */

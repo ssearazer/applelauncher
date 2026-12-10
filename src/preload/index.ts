@@ -7,6 +7,7 @@ import type {
   ChatMessage,
   FriendsView,
   SiteProfile,
+  BoostPlan, ContentFile, ContentKind, GameSession, MarketItem, PackIssue, WardrobeSkin,
   Account, AiBuildResult, ChangelogEntry, AiFixResult, AiPlan, AiStep, InstalledVersion, Instance, JobState, LaunchState, Loader, McVersion, ModFile, ModrinthHit, ModSource, ModDetails, ModVersion, ModUpdate, ModUpdateResult, Snapshot, CrashDiagnosis, PackIcon, SearchFilters, CatalogCategory, Settings, UpdateInfo, ShareExport, ShareImportResult, ScreenshotItem, SiteAccount, Poll, GalleryItem, WorldInfo, WorldBackup, LinkImport
 } from '../shared/types'
 import type { Server, ServerStatus } from '../shared/servers'
@@ -111,7 +112,41 @@ const api = {
     uploadSkin: (id: string, variant: 'classic' | 'slim') => call<boolean>('accounts:uploadSkin', id, variant),
     resetSkin: (id: string) => call<void>('accounts:resetSkin', id)
   },
+  wardrobe: {
+    list: () => call<WardrobeSkin[]>('wardrobe:list'),
+    addFile: (variant: 'classic' | 'slim') => call<WardrobeSkin[]>('wardrobe:addFile', variant),
+    addCurrent: (accountId: string, variant: 'classic' | 'slim') => call<WardrobeSkin>('wardrobe:addCurrent', accountId, variant),
+    update: (id: string, patch: { name?: string; variant?: 'classic' | 'slim' }) => call<void>('wardrobe:update', id, patch),
+    remove: (id: string) => call<void>('wardrobe:remove', id),
+    wear: (accountId: string, id: string) => call<void>('wardrobe:wear', accountId, id)
+  },
+  content: {
+    worlds: (id: string) => call<string[]>('content:worlds', id),
+    search: (kind: ContentKind, query: string, id: string, offset: number) => call<{ hits: ModrinthHit[]; total: number }>('content:search', kind, query, id, offset),
+    list: (kind: ContentKind, id: string, world?: string) => call<ContentFile[]>('content:list', kind, id, world),
+    install: (kind: ContentKind, id: string, projectId: string, world?: string) => call<{ file: string; addedMods: string[] }>('content:install', kind, id, projectId, world),
+    remove: (kind: ContentKind, id: string, file: string, world?: string) => call<void>('content:remove', kind, id, file, world),
+    folder: (kind: ContentKind, id: string, world?: string) => call<string>('content:folder', kind, id, world)
+  },
+  market: {
+    browse: (q: { q?: string; sort?: 'popular' | 'likes' | 'new' | 'updated'; loader?: string; mc?: string; tag?: string; page?: number }) =>
+      call<{ items: MarketItem[]; total: number; page: number; pages: number; tags: string[]; versions: string[] }>('market:browse', q),
+    item: (id: number) => call<MarketItem & { modlist: string[]; can: { edit: boolean; mod: boolean } }>('market:item', id),
+    mine: () => call<{ items: MarketItem[] }>('market:mine'),
+    like: (id: number, on: boolean) => call<MarketItem>('market:like', id, on),
+    remove: (id: number) => call<{ ok: true }>('market:remove', id),
+    install: (id: number) => call<ShareImportResult>('market:install', id),
+    updates: () => call<{ instanceId: string; id: number; rev: number; title: string }[]>('market:updates'),
+    update: (instanceId: string) => call<{ added: number; changed: number; removed: number; failed: string[] }>('market:update', instanceId),
+    publish: (instanceId: string, input: { id?: number; title: string; about: string; tags: string[]; unlisted: boolean }) => call<MarketItem>('market:publish', instanceId, input)
+  },
+  sessions: {
+    list: () => call<GameSession[]>('sessions:list')
+  },
   mods: {
+    check: (id: string) => call<PackIssue[]>('mods:check', id),
+    boostPlan: (id: string) => call<BoostPlan>('mods:boostPlan', id),
+    boost: (id: string, projectIds: string[]) => call<{ added: string[]; failed: string[] }>('mods:boost', id, projectIds),
     list: (id: string) => call<ModFile[]>('mods:list', id),
     toggle: (id: string, file: string) => call<void>('mods:toggle', id, file),
     fixVersions: (id: string, files: string[]) => call<{ title: string; from: string; to: string } | undefined>('mods:fixVersions', id, files),
@@ -191,6 +226,8 @@ const api = {
     remove: (msg: number) => call<{ ok: true }>('chat:delete', msg),
     upload: (info: { chat: number; kind: 'image' | 'video' | 'audio' | 'voice' | 'round' | 'file'; name: string; mime: string; dur?: number; w?: number; h?: number; text?: string }, bytes: Uint8Array) => call<ChatMessage>('chat:upload', info, bytes),
     save: (msg: number, name: string) => call<boolean>('chat:save', msg, name),
+    invite: (chat: number) => call<ChatMessage>('chat:invite', chat),
+    joinInvite: (msg: number, server: string, nick: string) => call<{ instanceId: string }>('chat:joinInvite', msg, server, nick),
     /** something changed in some chat (new message, read): lists and badges reload */
     onChanged: (cb: () => void) => on('chat:changed', cb),
     /** a chat notice was clicked: open that chat */
@@ -204,6 +241,9 @@ const api = {
     onStep: (cb: (s: AiStep) => void) => on('ai:step', cb)
   },
   app: {
+    saveImage: (dataUrl: string, name: string) => call<boolean>('app:saveImage', dataUrl, name),
+    copyImage: (dataUrl: string) => call<void>('app:copyImage', dataUrl),
+    discordAvailable: () => call<boolean>('discord:available'),
     info: () => call<{ version: string; electron: string; chrome: string; node: string; gameDir: string; packaged: boolean }>('app:info'),
     pickDir: () => call<string | undefined>('app:pickDir'),
     pickJava: () => call<string | undefined>('app:pickJava'),

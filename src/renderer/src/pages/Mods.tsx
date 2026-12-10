@@ -1,4 +1,4 @@
-import { Blocks, Camera, Check, Download, History, Package, RefreshCw, Trash2, Globe } from 'lucide-react'
+import { Blocks, Camera, Check, Download, History, Package, RefreshCw, Trash2, Globe, ShieldCheck, Zap } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { categoryLabel } from '../mod-categories'
 import { CURSEFORGE_ENABLED } from '../../../shared/features'
@@ -7,6 +7,8 @@ import { LOADER_NAME } from '../components/InstanceDialog'
 import { ModDetailsDialog, type DetailsTarget } from '../components/ModDetailsDialog'
 import { SnapshotsDialog, UpdatesDialog } from '../components/ModTools'
 import { WorldBackupsDialog } from '../components/WorldBackups'
+import { BoostDialog, CheckDialog } from '../components/PackTools'
+import { ContentTab } from '../components/ContentTab'
 import { api, formatBytes, useApp } from '../state'
 import { Button, Empty, IconButton, Input, Modal, PageHeader, SearchField, Segmented, Select, Skeleton, Toggle, cx } from '../ui'
 
@@ -55,9 +57,11 @@ export function useModrinth(type: 'mod' | 'modpack', instanceId: string | undefi
 
 export function Mods() {
   const { t, instances, selected, setSettings, go } = useApp()
-  const modded = instances.filter((i) => i.loader !== 'vanilla')
-  const inst = selected && selected.loader !== 'vanilla' ? selected : modded[0]
-  const [tab, setTab] = useState<'installed' | 'browse'>('installed')
+  // resource packs, shaders and data packs work in every profile; mods only where there is a loader
+  const inst = selected ?? instances[0]
+  const modded = !!inst && inst.loader !== 'vanilla'
+  const [tab, setTab] = useState<'installed' | 'browse' | 'resourcepack' | 'shader' | 'datapack'>('installed')
+  const shown = !modded && (tab === 'installed' || tab === 'browse') ? 'resourcepack' : tab
 
   if (!inst)
     return (
@@ -70,12 +74,22 @@ export function Mods() {
   return (
     <div>
       <PageHeader title={t('nav.mods')} subtitle={`${LOADER_NAME[inst.loader]} ${inst.minecraft}`}>
-        <Select className="w-64" label={t('home.profile')} value={inst.id} onChange={(v) => setSettings({ selectedInstance: v })} options={modded.map((i) => ({ value: i.id, label: i.name, hint: `${LOADER_NAME[i.loader]} ${i.minecraft}` }))} />
+        <Select className="w-64" label={t('home.profile')} value={inst.id} onChange={(v) => setSettings({ selectedInstance: v })} options={instances.map((i) => ({ value: i.id, label: i.name, hint: `${LOADER_NAME[i.loader]} ${i.minecraft}` }))} />
       </PageHeader>
       <div className="mb-4">
-        <Segmented label={t('nav.mods')} value={tab} onChange={setTab} options={[{ value: 'installed', label: t('mods.installed') }, { value: 'browse', label: t('mods.catalog') }]} />
+        <Segmented
+          label={t('nav.mods')}
+          value={shown}
+          onChange={setTab}
+          options={[
+            ...(modded ? [{ value: 'installed' as const, label: t('mods.installed') }, { value: 'browse' as const, label: t('mods.catalog') }] : []),
+            { value: 'resourcepack', label: t('content.resourcepack') },
+            { value: 'shader', label: t('content.shader') },
+            { value: 'datapack', label: t('content.datapack') }
+          ]}
+        />
       </div>
-      {tab === 'installed' ? <InstalledMods inst={inst} onBrowse={() => setTab('browse')} /> : <BrowseMods inst={inst} />}
+      {shown === 'installed' ? <InstalledMods inst={inst} onBrowse={() => setTab('browse')} /> : shown === 'browse' ? <BrowseMods inst={inst} /> : <ContentTab key={`${inst.id}:${shown}`} inst={inst} kind={shown} />}
     </div>
   )
 }
@@ -85,7 +99,7 @@ export function InstalledMods({ inst, onBrowse }: { inst: Instance; onBrowse?: (
   const [mods, setMods] = useState<ModFile[]>()
   const [q, setQ] = useState('')
   const [versionsOf, setVersionsOf] = useState<VersionTarget>()
-  const [tool, setTool] = useState<'updates' | 'snapshots' | 'worlds'>()
+  const [tool, setTool] = useState<'updates' | 'snapshots' | 'worlds' | 'check' | 'boost'>()
   const reload = useCallback(async () => setMods(await attempt(() => api.mods.list(inst.id)) ?? []), [inst.id, attempt])
   const doneJobs = Object.values(jobs).filter((j) => j.id.startsWith('mod:') && j.done).length
   useEffect(() => {
@@ -99,6 +113,8 @@ export function InstalledMods({ inst, onBrowse }: { inst: Instance; onBrowse?: (
       <UpdatesDialog inst={inst} open={tool === 'updates'} onClose={() => setTool(undefined)} onDone={() => void reload()} />
       <SnapshotsDialog inst={inst} open={tool === 'snapshots'} onClose={() => setTool(undefined)} onChanged={() => void reload()} />
       <WorldBackupsDialog inst={inst} open={tool === 'worlds'} onClose={() => setTool(undefined)} />
+      <CheckDialog inst={inst} open={tool === 'check'} onClose={() => { setTool(undefined); void reload() }} />
+      <BoostDialog inst={inst} open={tool === 'boost'} onClose={() => setTool(undefined)} onDone={() => void reload()} />
     </>
   )
   if (!mods) return <>{tools}<div className="space-y-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[68px] rounded-[14px]" />)}</div></>
@@ -110,7 +126,9 @@ export function InstalledMods({ inst, onBrowse }: { inst: Instance; onBrowse?: (
       <div className="mb-3 flex items-center justify-between gap-3">
         <SearchField value={q} onChange={setQ} placeholder={t('mods.filter')} className="w-64" />
         <div className="flex items-center gap-2">
-          <span className="mr-1 text-[12px] text-muted">{t('mods.count', { on: mods.filter((m) => m.enabled).length, all: mods.length })}</span>
+          <span className="mr-1 whitespace-nowrap text-[12px] text-muted">{t('mods.count', { on: mods.filter((m) => m.enabled).length, all: mods.length })}</span>
+          <Button size="sm" onClick={() => setTool('boost')}><Zap size={13} /> {t('boost.button')}</Button>
+          <Button size="sm" onClick={() => setTool('check')}><ShieldCheck size={13} /> {t('check.button')}</Button>
           <Button size="sm" onClick={() => setTool('updates')}><RefreshCw size={13} /> {t('upd.button')}</Button>
           <Button size="sm" onClick={() => setTool('snapshots')}><Camera size={13} /> {t('snap.button')}</Button>
           <Button size="sm" onClick={() => setTool('worlds')}><Globe size={13} /> {t('worlds.button')}</Button>

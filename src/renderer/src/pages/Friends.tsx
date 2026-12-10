@@ -14,6 +14,9 @@ export function Friends() {
   const [nick, setNick] = useState('')
   const [busy, setBusy] = useState(false)
   const [tab, setTab] = useState<'friends' | 'chats'>('friends')
+  // Rich Presence needs a Discord application id built in; without one the switch would do nothing
+  const [discord, setDiscord] = useState(false)
+  useEffect(() => { void api.app.discordAvailable().then(setDiscord, () => setDiscord(false)) }, [])
   const [openChat, setOpenChat] = useState<number>()
   const opened = useCallback(() => setOpenChat(undefined), [])
   const [unread, setUnread] = useState(0)
@@ -197,6 +200,14 @@ export function Friends() {
           <Row label={t('friends.allowJoin')} hint={t('friends.allowJoinHint')}>
             <Toggle label={t('friends.allowJoin')} checked={settings.friendsJoin !== 'off'} disabled={view.hidden} onChange={(v) => void setSettings({ friendsJoin: v ? 'on' : 'off' })} />
           </Row>
+          <Row label={t('friends.notify')} hint={t('friends.notifyHint')}>
+            <Toggle label={t('friends.notify')} checked={settings.friendNotify} onChange={(v) => void setSettings({ friendNotify: v })} />
+          </Row>
+          {discord && (
+            <Row label={t('friends.discord')} hint={t('friends.discordHint')}>
+              <Toggle label={t('friends.discord')} checked={settings.discordRpc} onChange={(v) => void setSettings({ discordRpc: v })} />
+            </Row>
+          )}
         </Group>
       )}
       </>

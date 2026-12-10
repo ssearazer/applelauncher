@@ -1,7 +1,7 @@
 import { errorText, isNewer } from '../shared/pure'
 import dns from 'node:dns'
 import { Agent, setGlobalDispatcher } from 'undici'
-import { app, BrowserWindow, clipboard, dialog, Menu, nativeImage, nativeTheme, Notification, session, shell, Tray } from 'electron'
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, Menu, nativeImage, nativeTheme, Notification, session, shell, Tray } from 'electron'
 import { createHash } from 'node:crypto'
 import { isPublicServer, parseAddress, serverFromLog } from '../shared/servers'
 import { existsSync } from 'node:fs'
@@ -9,12 +9,12 @@ import { mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 import { homedir, release } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { BACKDROPS, SUPPORTER_THEMES, THEME_IDS, nativePalette } from '../shared/themes'
+import { BACKDROPS, SUPPORTER_THEMES, THEME_IDS, nativePalette, themeOpen } from '../shared/themes'
 import { HERO_STYLES, LOADERS, PERF_PROFILES, SOUND_THEMES, MOD_SORTS, PACK_ICONS, type FriendsView, type JobState, type LaunchState, type Settings } from '../shared/types'
 import { autostartEntry, importStartDir, looksLikeJava, xdgConfigHome } from '../shared/platform'
 import { HOME_SECTIONS, PRIMARY_ACTIONS, QUICK_ACTIONS, SECONDARY_ACTIONS, normalizeHome } from '../shared/home-layout'
 import { FAVORITES_MAX, RECENT_MAX, pushRecent } from '../shared/library'
-import { MAX_SHARE_BYTES, SHARE_EXT, decodeShareCode, encodeShareCode, parseShareInput } from '../shared/pack-share'
+import { MAX_SHARE_BYTES, SHARE_EXT, decodeShareCode, encodeShareCode, parsePackFile, parseShareInput, serializePack } from '../shared/pack-share'
 import * as accounts from './accounts'
 import * as ai from './ai'
 import { OFFLINE_NAME } from './offline'
@@ -29,6 +29,11 @@ import * as siteAccount from './site-account'
 import * as cloud from './cloud'
 import * as friends from './friends'
 import * as chat from './chat'
+import * as content from './content'
+import * as wardrobe from './wardrobe'
+import * as discord from './discord'
+import * as market from './market'
+import * as sessions from './sessions'
 import { CAPES } from '../shared/capes'
 import { FRAMES, NICK_COLORS } from '../shared/look'
 import * as screenshots from './screenshots'
@@ -257,6 +262,9 @@ const settingsPatch = z
     autoSeason: z.boolean(),
     worldBackups: z.boolean(),
     fpsOverlay: z.boolean(),
+    friendNotify: z.boolean(),
+    discordRpc: z.boolean(),
+    recapSeen: z.number().int().min(0).max(3000),
     selectedInstance: z.string().uuid(),
     selectedAccount: z.string().regex(/^[0-9a-f]{32}$/)
   })
@@ -295,7 +303,7 @@ function cloudSettings(raw: Record<string, unknown>): Partial<Settings> {
   const out: SettingsPatch = {}
   for (const [k, v] of Object.entries(raw)) {
     const r = settingsPatch.safeParse({ [k]: v })
-    if (r.success && !(lockedPatch(r.data) && !supporter.isSupporter())) Object.assign(out, r.data)
+    if (r.success && !(lockedPatch(r.data) && !supporter.isSupporter()) && !(r.data.theme && !themeOpen(r.data.theme))) Object.assign(out, r.data)
   }
   return { ...(out as Partial<Settings>), ...(out.home ? { home: normalizeHome(out.home) } : {}) }
 }
@@ -305,6 +313,8 @@ function registerIpc() {
   handle('settings:set', [settingsPatch], (patch) => {
     // supporter-only choices are checked here too, not only in the window
     if (lockedPatch(patch) && !supporter.isSupporter()) throw new Error('Это доступно поддерживающим проект')
+    if (patch.theme && !themeOpen(patch.theme)) throw new Error('Эта тема месяца ещё не открылась')
+    if (patch.discordRpc === false) discord.game(undefined)
     // the layout is repaired on the way in (duplicates, a missing launch card), so a bad file can never break the home page
     const s = setSettings({ ...(patch as Partial<Settings>), ...('home' in patch ? { home: normalizeHome(patch.home) } : {}) })
     if ('theme' in patch || 'backdrop' in patch) applyTheme()
@@ -399,7 +409,11 @@ function registerIpc() {
     const log = (line: string) => {
       pushLog(line)
       const found = serverFromLog(line)
-      if (found !== undefined) friends.setServer(found)
+      if (found !== undefined) {
+        friends.setServer(found)
+        sessions.noteServer(found)
+        if (getSettings().discordRpc) discord.server(found)
+      }
     }
     void mc.start(
       i,
@@ -410,6 +424,7 @@ function registerIpc() {
           playingId = i
           onPlayed?.()
           friends.setPlaying(`${inst.name} · ${inst.minecraft}`, { server: server?.address })
+          if (getSettings().discordRpc) discord.game({ pack: inst.name, minecraft: inst.minecraft, loader: inst.loader, server: server?.address, since: Date.now() })
           // the pack's share code for friends who want to join; a pack too big to send is left out
           void instances.sharedPackOf(i).then(({ pack }) => {
             const code = encodeShareCode(pack)
@@ -423,6 +438,7 @@ function registerIpc() {
         exited: () => {
           playingId = undefined
           friends.setPlaying(undefined)
+          discord.game(undefined)
           if (!quitting && (!win?.isVisible() || tray)) showWindow()
         }
       },
@@ -464,6 +480,36 @@ function registerIpc() {
     (info, bytes) => chat.upload(info, bytes)
   )
   handle('chat:save', [chatId, z.string().max(200)], (m, name) => chat.saveAs(win, m, name))
+  // "everyone join": the pack the player is in now and the server they are on, sent to a chat
+  handle('chat:invite', [chatId], async (c) => {
+    const i = playingId
+    if (!i) throw new Error('Сначала запустите игру и зайдите на сервер')
+    const address = friends.playingServer()
+    if (!address || !isPublicServer(address)) throw new Error('Зайдите на сервер: позвать можно в игру на сервере или в мир, открытый через e4mc')
+    const { pack } = await instances.sharedPackOf(i)
+    return chat.invite(c, serializePack(pack), address)
+  })
+  handle('chat:joinInvite', [chatId, z.string().max(300), z.string().max(40)], (m, server, nick) =>
+    withJob('join', `Подключение к ${nick || 'другу'}`, async (p) => {
+      if (launchState.phase !== 'idle' && launchState.phase !== 'error') throw new Error('Игра уже запущена или запускается')
+      const msgs = { server: server.trim() }
+      const t = parseAddress(msgs.server)
+      if (!t || !isPublicServer(msgs.server)) throw new Error('Неверный адрес сервера в приглашении')
+      const text = await chat.inviteText(m)
+      const pack = parsePackFile(text)
+      const key = createHash('sha256').update(text).digest('hex').slice(0, 24)
+      const known = getSettings().joinPacks[key]
+      let instId = known && getInstances().some((x) => x.id === known) ? known : ''
+      if (!instId) {
+        const r = await instances.importShared({ ...pack, name: `${pack.name} (${nick || 'друг'})`.slice(0, 64) }, p)
+        instId = r.instance.id
+        const ids = new Set(getInstances().map((x) => x.id))
+        setSettings({ joinPacks: { ...Object.fromEntries(Object.entries(getSettings().joinPacks).filter(([, v]) => ids.has(v))), [key]: instId } })
+      }
+      startGame(instId, { ...(t.explicit ? { ip: t.host, port: t.port } : { ip: t.host }), name: nick ? `Сервер ${nick}` : 'Сервер друга', address: msgs.server })
+      return { instanceId: instId }
+    })
+  )
   handle('friends:join', [z.number().int().positive(), z.string().max(40)], (f, nick) =>
     withJob('join', `Подключение к ${nick || 'другу'}`, async (p) => {
       if (launchState.phase !== 'idle' && launchState.phase !== 'error') throw new Error('Игра уже запущена или запускается')
@@ -544,6 +590,59 @@ function registerIpc() {
     return true
   })
   handle('accounts:resetSkin', [z.string()], (a) => accounts.resetSkin(a))
+  // the skin wardrobe: skins kept on this computer, worn with one click
+  const skinId = z.string().regex(/^[\w-]{1,40}$/)
+  const variant = z.enum(['classic', 'slim'])
+  handle('wardrobe:list', [], () => wardrobe.list())
+  handle('wardrobe:addFile', [variant], async (v) => {
+    const r = await dialog.showOpenDialog(win!, { filters: [{ name: 'PNG', extensions: ['png'] }], properties: ['openFile', 'multiSelections'] })
+    if (r.canceled) return []
+    const out = []
+    for (const f of r.filePaths.slice(0, 20)) out.push(await wardrobe.addFile(f, v))
+    return out
+  })
+  handle('wardrobe:addCurrent', [z.string(), variant], (a, v) => wardrobe.addCurrent(a, v))
+  handle('wardrobe:update', [skinId, z.object({ name: z.string().trim().min(1).max(40).optional(), variant: variant.optional() }).strict()], (i, p) => wardrobe.update(i, p))
+  handle('wardrobe:remove', [skinId], (i) => wardrobe.remove(i))
+  handle('wardrobe:wear', [z.string(), skinId], (a, i) => wardrobe.wear(a, i))
+
+  // pack check before launch and "speed up the pack"
+  handle('mods:check', [id], (i) => mods.checkPack(i))
+  handle('mods:boostPlan', [id], (i) => mods.boostPlan(i))
+  handle('mods:boost', [id, z.array(projectId).max(10)], (i, ids) => withJob(`boost:${i}`, 'Ускорение сборки', (p) => mods.applyBoost(i, ids, p)))
+
+  // resource packs, shaders and datapacks from Modrinth
+  const contentKind = z.enum(['resourcepack', 'shader', 'datapack'])
+  const worldName = z.string().min(1).max(128).regex(/^[^\\/:*?"<>|]+$/).refine((w) => w !== '.' && w !== '..', 'Неверное имя мира')
+  handle('content:worlds', [id], (i) => content.worlds(i))
+  handle('content:search', [contentKind, z.string().max(200), id, z.number().int().min(0).max(10000)], (k, q, i, o) => content.search(k, q, i, o))
+  handle('content:list', [contentKind, id, worldName.optional()], (k, i, w) => content.list(k, i, w))
+  handle('content:install', [contentKind, id, projectId, worldName.optional()], (k, i, p, w) => withJob(`content:${p}`, 'Установка', () => content.install(k, i, p, w)))
+  handle('content:remove', [contentKind, id, fileName, worldName.optional()], (k, i, f, w) => content.remove(k, i, f, w))
+  handle('content:folder', [contentKind, id, worldName.optional()], async (k, i, w) => shell.openPath(await content.openFolder(k, i, w)))
+
+  // play sessions (supporters see memory graphs) and the year recap
+  handle('sessions:list', [], () => sessions.sessions())
+  handle('app:saveImage', [z.string().max(12_000_000).regex(/^data:image\/png;base64,/), z.string().max(80)], async (data, name) => {
+    const r = await dialog.showSaveDialog(win!, { defaultPath: `${name.replace(/[\\/:*?"<>|]/g, '_')}.png`, filters: [{ name: 'PNG', extensions: ['png'] }] })
+    if (r.canceled || !r.filePath) return false
+    await writeFile(r.filePath, Buffer.from(data.split(',')[1], 'base64'))
+    return true
+  })
+  handle('app:copyImage', [z.string().max(12_000_000).regex(/^data:image\/png;base64,/)], (data) => clipboard.write([new ClipboardItem({ 'image/png': new Blob([Buffer.from(data.split(',')[1], 'base64')], { type: 'image/png' }) })]))
+  handle('discord:available', [], () => discord.available())
+
+  // the players' marketplace of packs
+  const marketId = z.number().int().positive().max(1e9)
+  handle('market:browse', [z.object({ q: z.string().max(60).optional(), sort: z.enum(['popular', 'likes', 'new', 'updated']).optional(), loader: z.string().max(20).optional(), mc: z.string().max(20).optional(), tag: z.string().max(30).optional(), page: z.number().int().min(1).max(500).optional() }).strict()], (q) => market.browse(q))
+  handle('market:item', [marketId], (i) => market.item(i))
+  handle('market:mine', [], () => market.mine())
+  handle('market:like', [marketId, z.boolean()], (i, on) => market.like(i, on))
+  handle('market:remove', [marketId], (i) => market.remove(i))
+  handle('market:install', [marketId], (i) => withJob(`market:${i}`, 'Установка сборки', (p) => market.install(i, p)))
+  handle('market:updates', [], () => market.updates())
+  handle('market:update', [id], (i) => withJob(`market:update:${i}`, 'Обновление сборки', (p) => market.update(i, p)))
+  handle('market:publish', [id, z.object({ id: marketId.optional(), title: z.string().trim().min(3, 'Название — от 3 символов').max(60), about: z.string().max(2000), tags: z.array(z.string().max(30)).max(5), unlisted: z.boolean() }).strict()], (i, input) => market.publish(i, input))
 
   handle('mods:list', [id], (i) => mods.listMods(i))
   handle('mods:toggle', [id, fileName], (i, f) => mods.toggleMod(i, f))
@@ -760,7 +859,7 @@ app.whenReady().then(() => {
   // the sidebar count is friend requests plus unread chat messages
 
   const what = (k: string, text: string) =>
-    ({ image: '🖼 Фото', video: '🎬 Видео', audio: '🎵 Аудио', voice: '🎤 Голосовое сообщение', round: '📹 Видеосообщение', file: '📎 Файл', poll: `📊 ${text}`, ask: '🌍 Просит открыть мир, чтобы зайти к вам' })[k] ?? text
+    ({ image: '🖼 Фото', video: '🎬 Видео', audio: '🎵 Аудио', voice: '🎤 Голосовое сообщение', round: '📹 Видеосообщение', file: '📎 Файл', poll: `📊 ${text}`, ask: '🌍 Просит открыть мир, чтобы зайти к вам', invite: '🎮 Зовёт всех в игру' })[k] ?? text
   chat.watch((fresh, unread) => {
     unreadCount = unread
     send('friends:requests', requestCount + unreadCount)
@@ -778,6 +877,15 @@ app.whenReady().then(() => {
       showWindow()
       send('nav', 'friends')
       if (shown.length === 1) send('chat:openChat', c.id)
+    })
+    n.show()
+  })
+  friends.watchFriends((f, what) => {
+    if (!Notification.isSupported() || win?.isFocused()) return
+    const n = new Notification({ title: f.nick, body: what === 'playing' ? `Играет: ${f.detail || 'Minecraft'}${f.join?.server ? ` · ${f.join.server}` : ''}` : 'Теперь в сети', icon: icon() })
+    n.on('click', () => {
+      showWindow()
+      send('nav', 'friends')
     })
     n.show()
   })

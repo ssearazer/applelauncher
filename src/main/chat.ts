@@ -153,3 +153,19 @@ export async function trimCache(): Promise<void> {
     total -= x.s.size
   }
 }
+
+/* ---------- "everyone join": the pack and the server in one group message ---------- */
+
+/** Sends the pack the player is in and the server they are on; members join with one button. */
+export async function invite(chatId: number, packText: string, server: string): Promise<ChatMessage> {
+  return upload({ chat: chatId, kind: 'invite', name: 'pack.applepack', mime: 'application/x-applepack', text: server }, new TextEncoder().encode(packText))
+}
+
+/** The .applepack text of an invite message (downloaded once, then read from the cache). */
+export async function inviteText(msgId: number): Promise<string> {
+  const { readFile } = await import('node:fs/promises')
+  const file = await cached(msgId)
+  const buf = await readFile(file)
+  if (buf.byteLength > 4 * 1024 * 1024) throw new Error('Приглашение повреждено')
+  return buf.toString('utf8')
+}

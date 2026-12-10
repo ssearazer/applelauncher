@@ -1,4 +1,5 @@
 import { MinecraftFolder, Version, launch, createMinecraftProcessWatcher, type ResolvedVersion } from '@xmcl/core'
+import { begin as beginSession } from './sessions'
 import { autoBackup } from './worlds'
 import { perfPlan } from './perf'
 import { prepareOverlay } from './overlay'
@@ -351,11 +352,14 @@ export async function start(id: string, emit: Emit, log: Log, hooks: { started()
     }
     const startedAt = Date.now()
     updateInstance(inst.id, { lastPlayed: startedAt, launches: (inst.launches ?? 0) + 1 })
+    // the session record (time, server, memory) for the year recap and the session graph
+    const endSession = beginSession(inst, proc.pid, server?.address)
     // time in the game is counted by the launcher: added once, when the game ends for any reason
     let counted = false
     const countPlaytime = () => {
       if (counted) return
       counted = true
+      endSession()
       try {
         updateInstance(inst.id, { playtime: (getInstance(inst.id).playtime ?? 0) + (Date.now() - startedAt) })
       } catch {

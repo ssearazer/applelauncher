@@ -1,4 +1,4 @@
-import type { FriendsView, PresenceState, SiteUser } from '../shared/types'
+import type { Friend, FriendsView, PresenceState, SiteUser } from '../shared/types'
 import * as siteAccount from './site-account'
 import { getSettings, readStore, writeJson } from './store'
 import { isPublicServer } from '../shared/servers'
@@ -50,6 +50,9 @@ export function setPlaying(what: string | undefined, join?: { server?: string; p
   report()
 }
 
+/** the public server the running game is on ('' in single player, the menu or when no game runs) */
+export const playingServer = () => (state === 'playing' ? server : '')
+
 /** the pack's share code became ready after the game started */
 export function setPack(code: string): void {
   if (state !== 'playing' || pack === code) return
@@ -93,9 +96,30 @@ const SEEN_FILE = 'friend-requests.json'
 let requestTimer: NodeJS.Timeout | undefined
 let onRequests: ((incoming: SiteUser[], fresh: SiteUser[]) => void) | undefined
 
+/* ---------- a notice when a friend comes online or starts a game ---------- */
+
+let lastStates: Map<number, { state: PresenceState; detail: string; server: string }> | undefined
+let onFriend: ((f: Friend, what: 'online' | 'playing') => void) | undefined
+export const watchFriends = (cb: typeof onFriend) => void (onFriend = cb)
+
+/** compares the friends list with the previous one; the first list after start-up only sets the baseline */
+function noteFriends(v: FriendsView): void {
+  const next = new Map(v.friends.map((f) => [f.id, { state: f.state, detail: f.detail, server: f.join?.server ?? '' }]))
+  const prev = lastStates
+  lastStates = next
+  if (!prev || !getSettings().friendNotify) return
+  for (const f of v.friends) {
+    const was = prev.get(f.id)
+    if (!was) continue
+    if (f.state === 'playing' && (was.state !== 'playing' || (f.join?.server && f.join.server !== was.server))) onFriend?.(f, 'playing')
+    else if (f.state === 'online' && was.state === 'offline') onFriend?.(f, 'online')
+  }
+}
+
 /** compares the requests with the ones already announced; only the new ones get a notice, and only once */
 export function noteRequests(v: FriendsView | undefined): void {
   if (!v) return
+  noteFriends(v)
   const seen = new Set(readStore<number[]>(SEEN_FILE, []))
   const fresh = v.incoming.filter((u) => !seen.has(u.id))
   // only requests still waiting are kept, so an id that comes back after a decline is announced again

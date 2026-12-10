@@ -1,5 +1,5 @@
 import { AnimatePresence, Reorder, motion } from 'framer-motion'
-import { Blocks, ChevronRight, ChevronsDown, MoreHorizontal, Pencil, Plus, Power, SquareX, X } from 'lucide-react'
+import { Blocks, ChevronRight, ChevronsDown, MoreHorizontal, Pencil, Plus, Power, Sparkles, SquareX, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { type HomeLayout, type HomeSectionId, type QuickActionId } from '../../../shared/home-layout'
 import { useAi } from '../ai-session'
@@ -12,6 +12,7 @@ import { NewsSection, QuickSection, ScreenshotsSection, ServersSection, StatsSec
 import { ACTION_ICON } from '../components/home-meta'
 import { InstanceDialog, LOADER_NAME } from '../components/InstanceDialog'
 import { PackTile } from '../components/PackIcon'
+import { RecapDialog } from '../components/Recap'
 import { api, formatBytes, useApp } from '../state'
 import { Button, Empty, IconButton, Progress, cx } from '../ui'
 
@@ -30,7 +31,7 @@ function useDark() {
 const MENU: QuickActionId[][] = [['mods', 'ai'], ['folder', 'screenshots', 'logs', 'verify', 'export'], ['edit', 'new']]
 
 export function Home() {
-  const { t, instances, selected, setSettings, settings, servers, account, launch, attempt, dialogs, go, toast, homeEdit } = useApp()
+  const { t, instances, selected, setSettings, settings, servers, account, launch, attempt, dialogs, go, toast, homeEdit, preflight } = useApp()
   const ai = useAi()
   const [dialog, setDialog] = useState<'new' | 'edit'>()
   const [editId, setEditId] = useState<string>()
@@ -84,6 +85,7 @@ export function Home() {
   const play = async () => {
     if (!selected) return
     if (!account) return dialogs.setAccounts(true)
+    if (!(await preflight(serverMode ? instances.find((i) => i.id === lastServer.lastInstance) ?? selected : selected))) return
     if (serverMode) {
       const inst = instances.find((i) => i.id === lastServer.lastInstance) ?? selected
       if (inst.id !== selected.id) await setSettings({ selectedInstance: inst.id })
@@ -335,6 +337,7 @@ export function Home() {
         </div>
       ) : (
         <div className="flex flex-col gap-9">
+          {!layout.sections.includes('stats') && <RecapBanner />}
           <FavoritesSection />
           <RecentSection />
           {layout.sections.map((id) => (
@@ -344,5 +347,26 @@ export function Home() {
       )}
       {dialogs_}
     </div>
+  )
+}
+
+/** December/January nudge for players who hid the stats widget, where the recap button lives. */
+function RecapBanner() {
+  const { t, settings } = useApp()
+  const [open, setOpen] = useState(false)
+  const now = new Date()
+  const year = now.getMonth() === 0 ? now.getFullYear() - 1 : now.getFullYear()
+  // decided once: opening the recap marks it seen, and the dialog must not vanish with the banner
+  const [show] = useState(() => (now.getMonth() === 11 || now.getMonth() === 0) && settings.recapSeen < year)
+  if (!show) return null
+  return (
+    <>
+      <div className="flex items-center gap-3 rounded-[20px] border border-line bg-card px-4 py-3">
+        <Sparkles size={18} className="shrink-0 text-accent" aria-hidden />
+        <p className="flex-1 text-[14px] font-medium">{t('recap.banner', { year })}</p>
+        <Button size="sm" variant="primary" onClick={() => setOpen(true)}>{t('recap.button', { year })}</Button>
+      </div>
+      <RecapDialog open={open} onClose={() => setOpen(false)} />
+    </>
   )
 }

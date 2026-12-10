@@ -39,6 +39,7 @@ function keep(t: string | undefined, email?: string) {
 }
 
 const ERRORS: Record<string, string> = {
+  bad_pack: 'Сборка повреждена или пустая: в ней должны быть моды с Modrinth или CurseForge',
   bad_login: 'Неверная почта или пароль',
   bad_code: 'Неверный код из письма',
   code_expired: 'Код устарел. Запросите новый',

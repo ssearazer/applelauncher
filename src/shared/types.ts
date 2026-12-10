@@ -41,6 +41,8 @@ export interface Instance {
   memory?: number
   javaPath?: string
   jvmArgs?: string
+  /** installed from the marketplace (or a friend's published pack): its id and revision, for updates */
+  market?: { id: number; rev: number }
 }
 
 export type { Theme }
@@ -110,6 +112,12 @@ export interface Settings {
   autoSeason: boolean
   /** supporters: FPS counter in the corner of the game (a counter mod the launcher adds and removes) */
   fpsOverlay: boolean
+  /** a system notice when a friend starts the launcher or a game */
+  friendNotify: boolean
+  /** show what you play in Discord (Rich Presence) */
+  discordRpc: boolean
+  /** the year recap already opened for this year (so the home card can be dismissed) */
+  recapSeen: number
   selectedInstance?: string
   selectedAccount?: string
 }
@@ -389,7 +397,7 @@ export interface Friend extends SiteUser {
   unread?: number
 }
 /** What a chat message carries besides text. */
-export type ChatKind = 'text' | 'image' | 'video' | 'audio' | 'voice' | 'round' | 'file' | 'poll' | 'ask'
+export type ChatKind = 'text' | 'image' | 'video' | 'audio' | 'voice' | 'round' | 'file' | 'poll' | 'ask' | 'invite'
 /** One chat message; `mine` is true for messages this player sent. Attachments are shown through alchat://file/<id>. */
 export interface ChatMessage {
   id: number
@@ -432,4 +440,70 @@ export interface SiteProfile {
   frame: string
   cover: number
   gif: boolean
+}
+
+/** One game session the launcher started (kept on this computer only). */
+export interface GameSession {
+  at: number
+  /** milliseconds */
+  dur: number
+  instanceId: string
+  name: string
+  minecraft: string
+  loader: string
+  /** the last server the game was on */
+  server?: string
+  /** memory of the game in MB, one point every memStep ms */
+  mem?: number[]
+  memStep?: number
+  memPeak?: number
+}
+
+/** A problem the check before a launch found in a pack. */
+export interface PackIssue {
+  kind: 'duplicate' | 'wrongGame' | 'missingDep' | 'conflict' | 'optifine'
+  /** the jar the problem is about */
+  file: string
+  title: string
+  /** the other mod: the duplicate, the conflicting mod or the missing dependency */
+  other?: string
+  otherFile?: string
+  /** a Modrinth project to install (missingDep) */
+  projectId?: string
+}
+
+/** Speed-up set: which mods it would add to a pack. */
+export interface BoostPlan {
+  add: { projectId: string; title: string }[]
+  have: string[]
+  /** why some were left out (OptiFine, a conflicting renderer) */
+  skipped: { title: string; why: string }[]
+}
+
+/** Resource packs, shader packs and data packs. */
+export type ContentKind = 'resourcepack' | 'shader' | 'datapack'
+export interface ContentFile { file: string; size: number; enabled: boolean; title?: string; iconUrl?: string }
+
+/** A skin kept in the wardrobe on this computer. */
+export interface WardrobeSkin { id: string; name: string; variant: 'classic' | 'slim'; added: number; data: string }
+
+/** A pack published in the players' marketplace on applelauncher.site. */
+export interface MarketItem {
+  id: number
+  title: string
+  about: string
+  author: { id: number; nick: string }
+  minecraft: string
+  loader: string
+  mods: number
+  icon: string
+  tags: string[]
+  rev: number
+  updated: number
+  created: number
+  downloads: number
+  likes: number
+  liked?: boolean
+  mine?: boolean
+  unlisted?: boolean
 }
