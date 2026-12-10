@@ -23,6 +23,10 @@ asarUnpack:
   - "**/*.node"
 win:
   target: [nsis]
+  # the "play from the phone" helper, built by scripts/build-agent.mjs; copied to the user's folder when turned on
+  extraResources:
+    - from: build/remote/AppleLauncherRemote.exe
+      to: remote/AppleLauncherRemote.exe
   # ready-made .ico: electron-builder's own png→ico converter crashed on some machines
   icon: build/icon.ico
   artifactName: AppleLauncher-Setup-${version}.${ext}

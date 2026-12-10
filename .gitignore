@@ -7,3 +7,4 @@ dist/
 installer/.payload/
 installer/build/
 installer/payload/
+build/remote/

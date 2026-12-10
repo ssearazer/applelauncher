@@ -34,6 +34,7 @@ import * as wardrobe from './wardrobe'
 import * as discord from './discord'
 import * as market from './market'
 import * as sessions from './sessions'
+import * as remote from './remote'
 import { CAPES } from '../shared/capes'
 import { FRAMES, NICK_COLORS } from '../shared/look'
 import * as screenshots from './screenshots'
@@ -134,6 +135,11 @@ function createWindow() {
 /* ---------- tray ---------- */
 
 let tray: Tray | undefined
+/** what a command from the phone may do; set once the IPC handlers (and the game starter) exist */
+let remoteHooks: remote.Hooks | undefined
+const runRemote = (c: remote.Command) => {
+  if (remoteHooks) void remote.handle(c, remoteHooks)
+}
 let quitting = false
 const TRAY_TEXT = {
   ru: { open: 'Открыть AppleLauncher', closeGame: 'Закрыть игру', quitAll: 'Закрыть полностью (игра и лаунчер)', tip: 'AppleLauncher' },
@@ -192,6 +198,7 @@ async function quitAll() {
 let launchState: LaunchState = { phase: 'idle' }
 const emitLaunch = (s: LaunchState) => {
   launchState = s
+  remote.noteLaunch(s)
   send('launch:state', s)
 }
 const logLines: string[] = []
@@ -408,6 +415,7 @@ function registerIpc() {
     // the server the game is on, for friends: known now when launched to a server, otherwise read from the game log
     const log = (line: string) => {
       pushLog(line)
+      remote.noteLog(line)
       const found = serverFromLog(line)
       if (found !== undefined) {
         friends.setServer(found)
@@ -445,6 +453,12 @@ function registerIpc() {
       server
     )
   }
+  remoteHooks = { show: showWindow, launch: (i) => startGame(i), close: () => mc.closeGame(), playing: () => playingId }
+  // playing from the phone: the helper on this PC and the phone's request to set it up
+  handle('remote:info', [], () => remote.info())
+  handle('remote:enable', [], () => remote.enable())
+  handle('remote:disable', [], () => remote.disable())
+  handle('remote:decline', [], () => remote.decline())
   handle('launch:start', [id, id.optional()], (i, serverId) => {
     // a bad server id fails here, before anything starts
     const server = serverId ? servers.joinTarget(serverId) : undefined
@@ -854,6 +868,25 @@ app.whenReady().then(() => {
   })
   nativeTheme.on('updated', applyTheme)
   friends.startPresence()
+  void remote.startup()
+  // started by the phone: stay out of the way on the PC (minimized), then carry the command out
+  const fromPhone = remote.parseArg(process.argv)
+  if (fromPhone) {
+    if (fromPhone.cmd !== 'open') win?.minimize()
+    setTimeout(() => runRemote(fromPhone), 1500)
+  }
+  // the phone asks to set up the helper: once per request, as a notice and a dialog in the launcher
+  let invitedAt = 0
+  friends.watchRemoteInvite((inv) => {
+    // the page must be listening first; an early request is picked up by the next check a minute later
+    if (!inv || !rendererReady || inv.at === invitedAt || !remote.supported() || remote.enabled()) return
+    invitedAt = inv.at
+    send('remote:invite', inv)
+    if (!Notification.isSupported()) return
+    const n = new Notification({ title: 'Запуск с телефона', body: `${inv.device} просит разрешить запускать игру на этом компьютере`, icon: nativeImage.createFromPath(app.isPackaged ? join(process.resourcesPath, 'icon.png') : join(here, '../../build/icon.png')) })
+    n.on('click', showWindow)
+    n.show()
+  })
   // friend requests: the count for the sidebar, and a system notice for each new one (a click opens Friends)
   const icon = () => nativeImage.createFromPath(app.isPackaged ? join(process.resourcesPath, 'icon.png') : join(here, '../../build/icon.png'))
   // the sidebar count is friend requests plus unread chat messages
@@ -910,6 +943,9 @@ app.whenReady().then(() => {
   if (app.isPackaged) updater.watchBetas((info) => send('update', info))
 })
 app.on('second-instance', (_e, argv) => {
+  // a command from the phone, passed on by the helper: the window stays where it is unless asked to open
+  const fromPhone = remote.parseArg(argv)
+  if (fromPhone) return runRemote(fromPhone)
   showWindow()
   const f = packArg(argv)
   if (f) {
@@ -925,5 +961,5 @@ app.on('will-quit', (e) => {
   offlineSent = true
   stability.cleanExit()
   e.preventDefault()
-  void friends.goOffline().finally(() => app.quit())
+  void Promise.all([friends.goOffline(), remote.shutdown()]).finally(() => app.quit())
 })

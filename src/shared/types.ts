@@ -423,7 +423,7 @@ export interface ChatEntry {
   last: { kind: ChatKind; text: string; nick: string; mine: boolean; at: number } | null
   at: number
 }
-export interface FriendsView { friends: Friend[]; incoming: (SiteUser & { since: number })[]; outgoing: (SiteUser & { since: number })[]; hidden: boolean }
+export interface FriendsView { friends: Friend[]; incoming: (SiteUser & { since: number })[]; outgoing: (SiteUser & { since: number })[]; hidden: boolean; remoteInvite?: { device: string; at: number } | null }
 /** Own forum profile on applelauncher.site (GET /api/acc/profile). */
 export interface SiteProfile {
   id: number | null

@@ -40,6 +40,7 @@ jobs:
       - run: npm run typecheck
       - run: npx electron-vite build
       - run: node scripts/check-no-embedded-key.mjs
+      - run: node scripts/build-agent.mjs
       - run: npx electron-builder --win --publish never
       - run: npm run installer
       - id: unsigned
