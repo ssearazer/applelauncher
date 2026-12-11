@@ -25,6 +25,7 @@ import * as mods from './mods'
 import * as crash from './crash'
 import * as snapshots from './snapshots'
 import * as supporter from './supporter'
+import { isCape } from '../shared/capes'
 import * as siteAccount from './site-account'
 import * as cloud from './cloud'
 import * as friends from './friends'
@@ -141,6 +142,17 @@ const runRemote = (c: remote.Command) => {
   if (remoteHooks) void remote.handle(c, remoteHooks)
 }
 let quitting = false
+/** the cape mod shows the chosen supporter cape on the Minecraft player that starts the game; no cape clears it */
+function claimCape() {
+  const s = getSettings()
+  if (!siteAccount.signedIn() || !s.selectedAccount) return
+  void siteAccount.api('capes/claim', { uuid: s.selectedAccount, cape: supporter.isSupporter() && isCape(s.cape) ? s.cape : '' }).catch(() => undefined)
+}
+/** a message from the bot to the account's own Telegram (setting «Уведомления в Telegram»); never gets in the way */
+function phoneNotify(kind: 'crash' | 'friend', text: string) {
+  if (!getSettings().phoneNotify) return
+  void siteAccount.api('notify', { kind, text }).catch(() => undefined)
+}
 const TRAY_TEXT = {
   ru: { open: 'Открыть AppleLauncher', closeGame: 'Закрыть игру', quitAll: 'Закрыть полностью (игра и лаунчер)', tip: 'AppleLauncher' },
   en: { open: 'Open AppleLauncher', closeGame: 'Close game', quitAll: 'Quit everything (game and launcher)', tip: 'AppleLauncher' }
@@ -270,6 +282,7 @@ const settingsPatch = z
     worldBackups: z.boolean(),
     fpsOverlay: z.boolean(),
     friendNotify: z.boolean(),
+    phoneNotify: z.boolean(),
     discordRpc: z.boolean(),
     recapSeen: z.number().int().min(0).max(3000),
     selectedInstance: z.string().uuid(),
@@ -336,11 +349,31 @@ function registerIpc() {
   })
 
   handle('instances:list', [], () => getInstances())
-  handle('instances:create', [newInstance], (input) => instances.createInstance(input))
+  handle('instances:create', [newInstance], (input) => {
+    const inst = instances.createInstance(input)
+    // a new empty Fabric modpack with the cape mod gets Fabric API too (imports bring their own)
+    if (instances.hasCapeMod(inst)) void mods.installMod(inst.id, 'P7dR8mSH').catch((e) => console.error('[capes] fabric api', errorText(e)))
+    return inst
+  })
   handle('instances:update', [id, instancePatch], (i, patch) => updateInstance(i, patch))
   handle('instances:remove', [id, z.boolean()], (i, files) => instances.removeInstance(i, files))
   handle('instances:open', [id], (i) => shell.openPath(instanceDir(getInstance(i).id)))
   handle('instances:size', [id], (i) => instances.instanceSize(getInstance(i).id))
+  // a desktop shortcut that starts this build straight away (--play=<id>)
+  handle('instances:shortcut', [id], async (i) => {
+    const inst = getInstance(i)
+    const name = inst.name.replace(/[\\/:*?"<>|]/g, '').trim().slice(0, 60) || 'Minecraft'
+    const args = `${app.isPackaged ? '' : `"${app.getAppPath()}" `}--play=${inst.id}`
+    if (process.platform === 'win32') {
+      const file = join(app.getPath('desktop'), `${name}.lnk`)
+      if (!shell.writeShortcutLink(file, 'create', { target: process.execPath, args, description: `AppleLauncher: ${inst.name}`, icon: process.execPath, iconIndex: 0 })) throw new Error('Не удалось создать ярлык')
+      return file
+    }
+    const exe = process.env.APPIMAGE || process.execPath
+    const file = join(app.getPath('desktop'), `applelauncher-${inst.id}.desktop`)
+    await writeFile(file, `[Desktop Entry]\nType=Application\nName=${name}\nComment=AppleLauncher\nExec="${exe}" ${args}\nTerminal=false\n`, { mode: 0o755 })
+    return file
+  })
   handle('instances:import', [z.enum(['archive', 'prism', 'tlauncher'])], async (kind) => {
     const r = await dialog.showOpenDialog(win!, kind === 'archive'
       ? { filters: [{ name: 'Modrinth, Prism Launcher', extensions: ['mrpack', 'zip'] }], properties: ['openFile'] }
@@ -412,6 +445,7 @@ function registerIpc() {
   /** starts a profile, optionally joining a server right away; runs in the background, progress arrives through launch:state */
   const startGame = (i: string, server?: Target, onPlayed?: () => void) => {
     const inst = getInstance(i)
+    claimCape()
     // the server the game is on, for friends: known now when launched to a server, otherwise read from the game log
     const log = (line: string) => {
       pushLog(line)
@@ -443,7 +477,8 @@ function registerIpc() {
           if (getSettings().recentEnabled) setSettings({ recent: pushRecent(getSettings().recent, i, Date.now()) })
           if (getSettings().closeOnLaunch) hideToTray()
         },
-        exited: () => {
+        exited: (crashed) => {
+          if (crashed) phoneNotify('crash', `Игра в сборке «${getInstance(i).name}» вылетела. Откройте лаунчер: он подскажет, что случилось.`)
           playingId = undefined
           friends.setPlaying(undefined)
           discord.game(undefined)
@@ -582,6 +617,14 @@ function registerIpc() {
     return worlds.restore(i, w, b)
   })
   handle('worlds:remove', [id, world, backupId], (i, w, b) => worlds.removeBackup(i, w, b))
+  const cloudId = z.string().uuid()
+  handle('worlds:cloudList', [], () => worlds.cloudList())
+  handle('worlds:cloudUpload', [id, world], (i, w) => withJob('cloud-world', `Мир «${w}» в облако`, () => worlds.cloudUpload(i, w)))
+  handle('worlds:cloudRestore', [id, cloudId, z.string().min(1).max(80)], (i, c, w) => {
+    if (mc.isRunning()) throw new Error('Закройте игру, прежде чем возвращать мир')
+    return withJob('cloud-world', `Мир «${w}» из облака`, () => worlds.cloudRestore(i, c, w))
+  })
+  handle('worlds:cloudRemove', [cloudId], (c) => worlds.cloudRemove(c))
   handle('gallery:list', [], () => screenshots.gallery())
   handle('gallery:thumb', [id, fileName], (i, f) => screenshots.thumb(i, f))
   handle('gallery:full', [id, fileName], (i, f) => screenshots.full(i, f))
@@ -828,6 +871,15 @@ async function setAutostart(on: boolean) {
 
 /* ---------- double-clicking an .applepack file ---------- */
 
+/** a desktop shortcut of one build: --play=<instance id> */
+const playArg = (argv: string[]) => argv.map((a) => /^--play=([\w.-]{1,80})$/.exec(a)?.[1]).find(Boolean)
+const playFromShortcut = (i: string) => {
+  try {
+    remoteHooks?.launch(i)
+  } catch (e) {
+    console.error('[shortcut]', errorText(e))
+  }
+}
 const packArg = (argv: string[]) => argv.find((a) => a.toLowerCase().endsWith(`.${SHARE_EXT}`) && isAbsolute(a))
 let rendererReady = false
 let pendingPack: string | undefined = packArg(process.argv)
@@ -870,6 +922,8 @@ app.whenReady().then(() => {
   friends.startPresence()
   void remote.startup()
   // started by the phone: stay out of the way on the PC (minimized), then carry the command out
+  const played = playArg(process.argv)
+  if (played) setTimeout(() => playFromShortcut(played), 1500)
   const fromPhone = remote.parseArg(process.argv)
   if (fromPhone) {
     if (fromPhone.cmd !== 'open') win?.minimize()
@@ -914,6 +968,7 @@ app.whenReady().then(() => {
     n.show()
   })
   friends.watchFriends((f, what) => {
+    if (what === 'playing' && !win?.isFocused()) phoneNotify('friend', `${f.nick} играет: ${f.detail || 'Minecraft'}${f.join?.server ? ` · ${f.join.server}` : ''}`)
     if (!Notification.isSupported() || win?.isFocused()) return
     const n = new Notification({ title: f.nick, body: what === 'playing' ? `Играет: ${f.detail || 'Minecraft'}${f.join?.server ? ` · ${f.join.server}` : ''}` : 'Теперь в сети', icon: icon() })
     n.on('click', () => {
@@ -947,6 +1002,8 @@ app.on('second-instance', (_e, argv) => {
   const fromPhone = remote.parseArg(argv)
   if (fromPhone) return runRemote(fromPhone)
   showWindow()
+  const played = playArg(argv)
+  if (played) return playFromShortcut(played)
   const f = packArg(argv)
   if (f) {
     pendingPack = f

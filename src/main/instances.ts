@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { createWriteStream, existsSync } from 'node:fs'
+import { copyFileSync, createWriteStream, existsSync, mkdirSync } from 'node:fs'
 import { cp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, relative } from 'node:path'
 import { pipeline } from 'node:stream/promises'
@@ -7,18 +7,44 @@ import yauzl from 'yauzl'
 import yazl from 'yazl'
 import type { Instance, Loader, ShareExport, ShareImportResult, LinkImport } from '../shared/types'
 import { MAX_SHARE_BYTES, buildSharedPack, encodeShareCode, parsePackFile, serializePack, type SharedPack } from '../shared/pack-share'
-import { fromMmcPack, fromVersionJson, type PackTarget } from '../shared/pure'
+import { capeModFor, fromMmcPack, fromVersionJson, type PackTarget } from '../shared/pure'
 import { download, fileHash } from './net'
 import { getInstance, getInstances, getSettings, instanceDir, safeJoin, saveInstances, setSettings } from './store'
 import { installMod, listMods, projectVersions, versionFiles, type MrVersion } from './mods'
 import * as cf from './curseforge'
 import { overlayFile } from './overlay'
+import { app } from 'electron'
 
 export function createInstance(input: Pick<Instance, 'name' | 'minecraft' | 'loader' | 'loaderVersion' | 'icon'>): Instance {
   const inst: Instance = { ...input, id: randomUUID(), created: Date.now() }
   saveInstances([...getInstances(), inst])
   if (!getSettings().selectedInstance) setSettings({ selectedInstance: inst.id })
+  addCapeMod(inst)
   return inst
+}
+
+/* ---------- the supporter cape mod ---------- */
+
+/** A new Fabric modpack gets the cape mod, so supporters' capes show in the game; the player can remove it like any mod. */
+function addCapeMod(inst: Instance): boolean {
+  const jar = inst.loader === 'fabric' ? capeModFor(inst.minecraft) : undefined
+  if (!jar) return false
+  try {
+    const src = app.isPackaged ? join(process.resourcesPath, 'capes', jar) : join(app.getAppPath(), 'build', 'capes', jar)
+    if (!existsSync(src)) return false
+    const mods = join(instanceDir(inst.id), 'mods')
+    mkdirSync(mods, { recursive: true })
+    copyFileSync(src, join(mods, 'applelauncher-capes.jar'))
+    return true
+  } catch (e) {
+    console.error('[capes]', e)
+    return false
+  }
+}
+
+/** An empty Fabric modpack also gets Fabric API: it loads the cape pictures (and most Fabric mods need it anyway). */
+export function hasCapeMod(inst: Instance): boolean {
+  return existsSync(join(instanceDir(inst.id), 'mods', 'applelauncher-capes.jar'))
 }
 
 export async function removeInstance(id: string, deleteFiles: boolean): Promise<void> {

@@ -287,7 +287,7 @@ export const cancelPrefetch = async (): Promise<void> => {
 }
 
 
-export async function start(id: string, emit: Emit, log: Log, hooks: { started(): void; exited(): void }, server?: { ip: string; port?: number; name: string; address: string }): Promise<void> {
+export async function start(id: string, emit: Emit, log: Log, hooks: { started(): void; exited(crashed?: boolean): void }, server?: { ip: string; port?: number; name: string; address: string }): Promise<void> {
   if (proc) throw new Error('Minecraft уже запущен')
   if (prefetching) throw new Error('Идёт скачивание игры для ИИ-сборки. Подождите, пока оно закончится')
   const inst = getInstance(id)
@@ -379,7 +379,7 @@ export async function start(id: string, emit: Emit, log: Log, hooks: { started()
       proc = undefined
       countPlaytime()
       e({ phase: 'error', error: String(err?.message ?? err) })
-      hooks.exited()
+      hooks.exited(true)
     })
     watcher.on('minecraft-exit', ({ code, crashReport }: { code: number; crashReport?: string }) => {
       proc = undefined
@@ -387,7 +387,7 @@ export async function start(id: string, emit: Emit, log: Log, hooks: { started()
       logFile?.end()
       if (code !== 0) e({ phase: 'error', error: crashReport ? `Игра завершилась с ошибкой (код ${code}). Подробности в журнале.` : `Игра завершилась с кодом ${code}` })
       else e({ phase: 'idle' })
-      hooks.exited()
+      hooks.exited(code !== 0)
     })
     hooks.started()
     e({ phase: 'running', detail: 'Загрузка игры' })

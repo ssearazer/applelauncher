@@ -8,7 +8,8 @@ import type {
   FriendsView,
   SiteProfile,
   BoostPlan, ContentFile, ContentKind, GameSession, MarketItem, PackIssue, WardrobeSkin,
-  Account, AiBuildResult, ChangelogEntry, AiFixResult, AiPlan, AiStep, InstalledVersion, Instance, JobState, LaunchState, Loader, McVersion, ModFile, ModrinthHit, ModSource, ModDetails, ModVersion, ModUpdate, ModUpdateResult, Snapshot, CrashDiagnosis, PackIcon, SearchFilters, CatalogCategory, Settings, UpdateInfo, ShareExport, ShareImportResult, ScreenshotItem, SiteAccount, Poll, GalleryItem, WorldInfo, WorldBackup, LinkImport
+  Account, AiBuildResult, ChangelogEntry, AiFixResult, AiPlan, AiStep, InstalledVersion, Instance, JobState, LaunchState, Loader, McVersion, ModFile, ModrinthHit, ModSource, ModDetails, ModVersion, ModUpdate, ModUpdateResult, Snapshot, CrashDiagnosis, PackIcon, SearchFilters, CatalogCategory, Settings, UpdateInfo, ShareExport, ShareImportResult, ScreenshotItem, SiteAccount, Poll, GalleryItem, WorldInfo, WorldBackup, LinkImport,
+  CloudWorld
 } from '../shared/types'
 import type { Server, ServerStatus } from '../shared/servers'
 import type { SupporterState } from '../shared/supporter'
@@ -37,6 +38,7 @@ const api = {
     remove: (id: string, deleteFiles: boolean) => call<void>('instances:remove', id, deleteFiles),
     open: (id: string) => call<string>('instances:open', id),
     size: (id: string) => call<number>('instances:size', id),
+    shortcut: (id: string) => call<string>('instances:shortcut', id),
     importPack: (kind: 'archive' | 'prism' | 'tlauncher') => call<Instance | undefined>('instances:import', kind),
     importLink: (url: string) => call<LinkImport>('instances:importLink', url),
     installPack: (projectId: string) => call<Instance>('instances:installPack', projectId),
@@ -90,7 +92,11 @@ const api = {
     list: (instanceId: string) => call<WorldInfo[]>('worlds:list', instanceId),
     backup: (instanceId: string, world: string) => call<WorldBackup>('worlds:backup', instanceId, world),
     restore: (instanceId: string, world: string, backup: string) => call<void>('worlds:restore', instanceId, world, backup),
-    remove: (instanceId: string, world: string, backup: string) => call<void>('worlds:remove', instanceId, world, backup)
+    remove: (instanceId: string, world: string, backup: string) => call<void>('worlds:remove', instanceId, world, backup),
+    cloudList: () => call<{ worlds: CloudWorld[]; slots: number }>('worlds:cloudList'),
+    cloudUpload: (instanceId: string, world: string) => call<CloudWorld>('worlds:cloudUpload', instanceId, world),
+    cloudRestore: (instanceId: string, id: string, world: string) => call<void>('worlds:cloudRestore', instanceId, id, world),
+    cloudRemove: (id: string) => call<void>('worlds:cloudRemove', id)
   },
   gallery: {
     list: () => call<GalleryItem[]>('gallery:list'),

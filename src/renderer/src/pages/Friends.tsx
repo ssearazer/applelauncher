@@ -203,6 +203,9 @@ export function Friends() {
           <Row label={t('friends.notify')} hint={t('friends.notifyHint')}>
             <Toggle label={t('friends.notify')} checked={settings.friendNotify} onChange={(v) => void setSettings({ friendNotify: v })} />
           </Row>
+          <Row label={t('friends.phone')} hint={t('friends.phoneHint')}>
+            <Toggle label={t('friends.phone')} checked={settings.phoneNotify} onChange={(v) => void setSettings({ phoneNotify: v })} />
+          </Row>
           {discord && (
             <Row label={t('friends.discord')} hint={t('friends.discordHint')}>
               <Toggle label={t('friends.discord')} checked={settings.discordRpc} onChange={(v) => void setSettings({ discordRpc: v })} />

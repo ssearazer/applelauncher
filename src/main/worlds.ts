@@ -1,10 +1,11 @@
 import { createWriteStream, existsSync } from 'node:fs'
-import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, relative } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import yauzl from 'yauzl'
 import yazl from 'yazl'
-import type { WorldBackup, WorldInfo } from '../shared/types'
+import type { CloudWorld, WorldBackup, WorldInfo } from '../shared/types'
+import * as siteAccount from './site-account'
 import { gameRoot, getInstance, getSettings, instanceDir, safeJoin } from './store'
 import { isSupporter } from './supporter'
 
@@ -144,4 +145,44 @@ export async function restore(instanceId: string, world: string, backupId: strin
 export async function removeBackup(instanceId: string, world: string, backupId: string): Promise<void> {
   if (!NAME.test(backupId)) throw new Error('Неверная копия')
   await rm(safeJoin(backupsDir(instanceId, world), backupId), { force: true })
+}
+
+/* ---------- worlds in the cloud (supporters, up to 5 worlds of 50 MB each zipped) ---------- */
+
+const CLOUD_MAX = 50 * 1024 * 1024
+
+export async function cloudList(): Promise<{ worlds: CloudWorld[]; slots: number }> {
+  return siteAccount.api<{ worlds: CloudWorld[]; slots: number }>('cloud/worlds')
+}
+
+/** Zips the world (the copy also stays here as a manual backup) and puts it in the cloud under this build's name. */
+export async function cloudUpload(instanceId: string, world: string): Promise<CloudWorld> {
+  if (!isSupporter()) throw new Error('Миры в облаке доступны поддерживающим проект')
+  const inst = getInstance(instanceId)
+  if (!existsSync(join(safeJoin(savesDir(instanceId), world), 'level.dat'))) throw new Error('Мир не найден')
+  const copy = await zipWorld(instanceId, world, 'manual')
+  if (copy.size > CLOUD_MAX) throw new Error(`Мир весит ${Math.ceil(copy.size / 1048576)} МБ в архиве, а в облако помещается до 50 МБ`)
+  const bytes = await readFile(join(backupsDir(instanceId, world), copy.id))
+  const q = new URLSearchParams({ pack: inst.name, world })
+  const r = await siteAccount.apiRaw(`cloud/worlds/upload?${q}`, { method: 'POST', body: bytes }, 600_000)
+  return (await r.json()) as CloudWorld
+}
+
+/** Downloads a cloud copy into this build: saved as a backup of that world, then put back like any backup (the current world is kept as a copy first). */
+export async function cloudRestore(instanceId: string, id: string, world: string): Promise<void> {
+  if (!isSupporter()) throw new Error('Миры в облаке доступны поддерживающим проект')
+  getInstance(instanceId)
+  const name = world.replace(/[\\/:*?"<>|]/g, '_').trim() || 'World'
+  const r = await siteAccount.apiRaw(`cloud/worlds/file?id=${encodeURIComponent(id)}`, {}, 600_000)
+  const bytes = new Uint8Array(await r.arrayBuffer())
+  if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) throw new Error('Облако вернуло повреждённый архив')
+  const dir = backupsDir(instanceId, name)
+  await mkdir(dir, { recursive: true })
+  const backupId = `${Date.now()}-manual.zip`
+  await writeFile(join(dir, backupId), bytes)
+  await restore(instanceId, name, backupId)
+}
+
+export async function cloudRemove(id: string): Promise<void> {
+  await siteAccount.api('cloud/worlds/remove', { id })
 }

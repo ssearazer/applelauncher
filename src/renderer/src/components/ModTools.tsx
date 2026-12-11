@@ -188,3 +188,110 @@ export function SnapshotsDialog({ inst, open, onClose, onChanged }: { inst: Inst
     </Modal>
   )
 }
+
+/* ---------- updates across every build ---------- */
+
+/** Checks every modded build for newer add-ons and updates the chosen builds in one go; each build gets a snapshot first. */
+export function AllUpdatesDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { t, attempt, instances } = useApp()
+  const modded = instances.filter((i) => i.loader !== 'vanilla')
+  const [found, setFound] = useState<{ inst: Instance; list: ModUpdate[] }[]>()
+  const [checked, setChecked] = useState(0)
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [running, setRunning] = useState<string>()
+  const [done, setDone] = useState<{ name: string; updated: number; failed: number }[]>()
+
+  useEffect(() => {
+    if (!open) return
+    let gone = false
+    setFound(undefined)
+    setDone(undefined)
+    setChecked(0)
+    void (async () => {
+      const out: { inst: Instance; list: ModUpdate[] }[] = []
+      // one build at a time: Modrinth and CurseForge limit how fast they may be asked
+      for (const inst of modded) {
+        const list = await api.mods.checkUpdates(inst.id).catch(() => [] as ModUpdate[])
+        if (gone) return
+        if (list.length) out.push({ inst, list })
+        setChecked((n) => n + 1)
+      }
+      setFound(out)
+      setPicked(new Set(out.map((f) => f.inst.id)))
+    })()
+    return () => {
+      gone = true
+    }
+    // the list of builds is read once per opening
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+
+  const run = async () => {
+    if (!found) return
+    const results: { name: string; updated: number; failed: number }[] = []
+    for (const { inst, list } of found.filter((f) => picked.has(f.inst.id))) {
+      setRunning(inst.name)
+      const r = await attempt(() => api.mods.update(inst.id, list.map(({ file, title, source, projectId, versionId }) => ({ file, title, source, projectId, versionId }))))
+      results.push({ name: inst.name, updated: r?.updated ?? 0, failed: r ? r.failed.length : list.length })
+    }
+    setRunning(undefined)
+    setDone(results)
+  }
+  const total = found?.filter((f) => picked.has(f.inst.id)).reduce((n, f) => n + f.list.length, 0) ?? 0
+  const toggle = (id: string) => setPicked((p) => {
+    const n = new Set(p)
+    if (n.has(id)) n.delete(id)
+    else n.add(id)
+    return n
+  })
+
+  const footer = done ? (
+    <Button variant="primary" onClick={onClose}>{t('common.close')}</Button>
+  ) : found?.length ? (
+    <>
+      <Button onClick={onClose} disabled={!!running}>{t('common.cancel')}</Button>
+      <Button variant="primary" onClick={() => void run()} disabled={!!running || total === 0}>{t('upd.run', { n: total })}</Button>
+    </>
+  ) : undefined
+
+  return (
+    <Modal open={open} onClose={() => !running && onClose()} title={t('updAll.title')} width={600} footer={footer}>
+      {!found && (
+        <div className="space-y-2">
+          <p className="text-[13px] text-muted">{t('updAll.checking', { n: checked, total: modded.length })}</p>
+          <Progress value={modded.length ? checked / modded.length : undefined} />
+        </div>
+      )}
+      {found && !done && !running && found.length === 0 && <p className="py-6 text-center text-[13px] text-muted">{t('updAll.none')}</p>}
+      {found && !done && !running && found.length > 0 && (
+        <>
+          <p className="mb-2 text-[12px] text-muted">{t('updAll.hint')}</p>
+          <ul className="flex max-h-[50vh] flex-col gap-1.5 overflow-y-auto">
+            {found.map(({ inst, list }) => (
+              <li key={inst.id}>
+                <label className={cx('flex cursor-pointer items-start gap-3 rounded-[12px] border border-line p-3 transition-colors hover:bg-hover', !picked.has(inst.id) && 'opacity-60')}>
+                  <input type="checkbox" checked={picked.has(inst.id)} onChange={() => toggle(inst.id)} className="mt-1 accent-[var(--accent)]" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[13px] font-medium">{inst.name} · {t('upd.found', { n: list.length })}</span>
+                    <span className="block truncate text-[12px] text-muted">{list.map((u) => u.title).join(', ')}</span>
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {running && <p className="py-6 text-center text-[13px] text-muted">{t('updAll.running', { name: running })}</p>}
+      {done && (
+        <ul className="flex flex-col gap-1.5">
+          {done.map((d) => (
+            <li key={d.name} className="flex justify-between rounded-[12px] border border-line p-3 text-[13px]">
+              <span className="truncate font-medium">{d.name}</span>
+              <span className="text-muted">{t('updAll.result', { n: d.updated })}{d.failed ? ` · ${t('updAll.failed', { n: d.failed })}` : ''}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Modal>
+  )
+}

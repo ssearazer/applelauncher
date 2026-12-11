@@ -8,8 +8,11 @@ const PAGE = 60
 const keyOf = (s: GalleryItem) => `${s.instanceId}/${s.file}`
 
 /** Every screenshot from every profile: search, tags and sending to Telegram (the last two for supporters). */
-export function Screenshots({ embedded = false }: { embedded?: boolean }) {
+export function Screenshots({ embedded = false, instanceId }: { embedded?: boolean; instanceId?: string }) {
   const { t, attempt, settings } = useApp()
+  // one build's screenshots, or all of them ('')
+  const [pack, setPack] = useState(instanceId ?? '')
+  useEffect(() => setPack(instanceId ?? ''), [instanceId])
   const [items, setItems] = useState<GalleryItem[]>()
   const [query, setQuery] = useState('')
   const [tag, setTag] = useState('')
@@ -18,11 +21,22 @@ export function Screenshots({ embedded = false }: { embedded?: boolean }) {
   const load = () => void attempt(() => api.gallery.list()).then((r) => r && setItems(r))
   useEffect(load, [])
 
+  // builds that have screenshots, with how many each, the most recent first
+  const packs = useMemo(() => {
+    const m = new Map<string, { name: string; n: number; last: number }>()
+    for (const s of items ?? []) {
+      const e = m.get(s.instanceId) ?? { name: s.instance, n: 0, last: 0 }
+      e.n++
+      e.last = Math.max(e.last, s.time)
+      m.set(s.instanceId, e)
+    }
+    return [...m].sort((a, b) => b[1].last - a[1].last)
+  }, [items])
   const allTags = useMemo(() => [...new Set((items ?? []).flatMap((s) => s.tags))].sort(), [items])
   const list = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return (items ?? []).filter((s) => (!tag || s.tags.includes(tag)) && (!q || s.instance.toLowerCase().includes(q) || s.file.toLowerCase().includes(q) || s.tags.some((x) => x.includes(q))))
-  }, [items, query, tag])
+    return (items ?? []).filter((s) => (!pack || s.instanceId === pack) && (!tag || s.tags.includes(tag)) && (!q || s.instance.toLowerCase().includes(q) || s.file.toLowerCase().includes(q) || s.tags.some((x) => x.includes(q))))
+  }, [items, query, tag, pack])
   const date = (ms: number) => new Date(ms).toLocaleString(settings.language === 'en' ? 'en-GB' : 'ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
   if (items && !items.length)
@@ -41,6 +55,15 @@ export function Screenshots({ embedded = false }: { embedded?: boolean }) {
   return (
     <div>
       {!embedded && <PageHeader title={t('shots.title')} subtitle={items ? t('shots.count', { n: items.length }) : undefined} />}
+      {packs.length > 1 && (
+        <div className="mb-3 flex flex-wrap gap-1.5" role="group" aria-label={t('shots.byPack')}>
+          {[['', { name: t('shots.allPacks'), n: items?.length ?? 0 }] as const, ...packs].map(([id, p]) => (
+            <button key={id || 'all'} onClick={() => { setPack(id); setShown(PAGE) }} aria-pressed={pack === id} className={cx('flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12.5px] transition-colors', pack === id ? 'border-accent bg-hover text-fg' : 'border-line text-muted hover:bg-hover')}>
+              <span className="max-w-[180px] truncate">{p.name}</span><span className="text-[11px] text-muted">{p.n}</span>
+            </button>
+          ))}
+        </div>
+      )}
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Input className="w-72" placeholder={t('shots.search')} aria-label={t('shots.search')} value={query} onChange={(e) => { setQuery(e.target.value); setShown(PAGE) }} />
         {allTags.map((x) => (
