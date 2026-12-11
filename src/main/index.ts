@@ -64,6 +64,7 @@ let chatOpen = 0
 const send = (channel: string, payload: unknown) => win?.webContents.send(channel, payload)
 
 // acrylic / mica exist from Windows 11 22H2 (build 22621); older systems get a solid colour instead
+const isMac = process.platform === 'darwin'
 const materialSupported = process.platform === 'win32' && Number(release().split('.')[2] ?? 0) >= 22621
 
 // experimental: a truly per-pixel transparent window (start with LAUNCHER_TRANSPARENT=1) for machines where the system backdrop stays flat
@@ -78,7 +79,7 @@ function applyTheme() {
   if (!materialSupported) win?.setBackgroundColor(p.bg)
   win?.setBackgroundMaterial?.(p.material)
   console.log(`[theme] ${getSettings().theme} material=${p.material} supported=${materialSupported} build=${release()} transparentWindow=${transparentWindow}`)
-  win?.setTitleBarOverlay?.({ color: '#00000000', symbolColor: p.fg, height: 44 })
+  if (!isMac) win?.setTitleBarOverlay?.({ color: '#00000000', symbolColor: p.fg, height: 44 })
 }
 
 function createWindow() {
@@ -97,9 +98,10 @@ function createWindow() {
     backgroundColor: materialSupported ? '#00000000' : first.bg,
     ...(materialSupported ? { backgroundMaterial: first.material } : {}),
     ...(transparentWindow ? { transparent: true } : {}),
-    titleBarStyle: 'hidden',
-    // native Windows caption buttons keep Snap Layouts and familiar hit targets
-    titleBarOverlay: { color: '#00000000', symbolColor: first.fg, height: 44 },
+    // macOS: the traffic lights sit in the sidebar's top bar; Windows/Linux: native caption buttons keep Snap Layouts and familiar hit targets
+    ...(isMac
+      ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 18, y: 21 } }
+      : { titleBarStyle: 'hidden' as const, titleBarOverlay: { color: '#00000000', symbolColor: first.fg, height: 44 } }),
     webPreferences: {
       preload: join(here, '../preload/index.cjs'),
       contextIsolation: true,
@@ -367,6 +369,14 @@ function registerIpc() {
     if (process.platform === 'win32') {
       const file = join(app.getPath('desktop'), `${name}.lnk`)
       if (!shell.writeShortcutLink(file, 'create', { target: process.execPath, args, description: `AppleLauncher: ${inst.name}`, icon: process.execPath, iconIndex: 0 })) throw new Error('Не удалось создать ярлык')
+      return file
+    }
+    if (isMac) {
+      // a double-clickable script: opens AppleLauncher (or passes the build to the running one) and closes its Terminal window
+      const file = join(app.getPath('desktop'), `${name}.command`)
+      const bundle = app.isPackaged ? process.execPath.replace(/\/Contents\/MacOS\/[^/]+$/, '') : ''
+      const run = bundle ? `open -a "${bundle}" --args --play=${inst.id}` : `"${process.execPath}" ${args} &`
+      await writeFile(file, `#!/bin/sh\n${run}\nosascript -e 'tell application "Terminal" to close front window' >/dev/null 2>&1 &\n`, { mode: 0o755 })
       return file
     }
     const exe = process.env.APPIMAGE || process.execPath
@@ -1009,6 +1019,14 @@ app.on('second-instance', (_e, argv) => {
     pendingPack = f
     flushPack()
   }
+})
+// macOS hands a double-clicked .applepack over by event, not in argv
+app.on('open-file', (e, file) => {
+  if (!file.toLowerCase().endsWith(`.${SHARE_EXT}`)) return
+  e.preventDefault()
+  pendingPack = file
+  if (win) showWindow()
+  flushPack()
 })
 app.on('window-all-closed', () => app.quit())
 // friends see the launcher go offline at once

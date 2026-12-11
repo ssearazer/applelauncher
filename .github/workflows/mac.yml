@@ -1,0 +1,25 @@
+name: macOS test build
+# Started by hand: builds the current main branch as unsigned .dmg files (Apple silicon and Intel) to try out
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: macos-latest
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist:mac
+      - run: shasum -a 256 dist/*.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AppleLauncher-mac
+          compression-level: 0
+          path: dist/*.dmg

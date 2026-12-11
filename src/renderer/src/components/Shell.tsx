@@ -34,6 +34,8 @@ function useSiteProfile() {
   return p
 }
 
+const IS_MAC = (window as unknown as { platform?: string }).platform === 'darwin'
+
 const NAV: { id: Page; icon: typeof Home }[] = [
   { id: 'home', icon: Home },
   { id: 'packs', icon: Layers },
@@ -63,7 +65,9 @@ export function Sidebar() {
   }, [go])
   return (
     <aside className="flex w-[228px] shrink-0 flex-col border-r border-line bg-surface">
-      <div className="drag flex h-[60px] items-center gap-3 px-5">
+      {/* macOS: the window buttons sit here, so the logo moves under them */}
+      {IS_MAC && <div className="drag h-[38px] shrink-0" />}
+      <div className={cx('drag flex items-center gap-3 px-5', IS_MAC ? 'h-[40px]' : 'h-[60px]')}>
         <AppIcon size={26} />
         <span className="text-[15px] font-semibold tracking-[-0.01em]">AppleLauncher</span>
       </div>
@@ -144,7 +148,7 @@ export function TitleBar() {
   }, [open])
 
   return (
-    <div className="drag flex h-11 shrink-0 items-center justify-end pr-[150px]">
+    <div className={cx('drag flex h-11 shrink-0 items-center justify-end', IS_MAC ? 'pr-4' : 'pr-[150px]')}>
       <AnimatePresence>
         {label && (
           <motion.div ref={root} initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="no-drag relative z-50 w-64">

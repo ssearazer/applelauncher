@@ -26,11 +26,16 @@ const brief = (e: unknown) => (e instanceof Error ? e.message : String(e)).split
 // AppleLauncher-Installer-1.3.0.exe is what gets published; the plain AppleLauncher-Setup-*.exe is accepted too (both run with /S)
 const INSTALLER = /^AppleLauncher[-.\s](Installer|Setup)[-.\s].*\.exe$/i
 const LINUX_PACKAGE = /^AppleLauncher[-.\s].*\.(AppImage|deb)$/i
+// macOS: one .dmg per processor, AppleLauncher-1.6.6-arm64.dmg / AppleLauncher-1.6.6-x64.dmg
+const MAC_PACKAGE = new RegExp(`^AppleLauncher[-.\\s].*-${process.arch === 'arm64' ? 'arm64' : 'x64'}\\.dmg$`, 'i')
 const isLinux = process.platform === 'linux'
+const isMac = process.platform === 'darwin'
 const findInstaller = (assets: GhAsset[]) =>
   isLinux
     ? assets.find((a) => LINUX_PACKAGE.test(a.name))
-    : assets.find((a) => /Installer/i.test(a.name) && INSTALLER.test(a.name)) ?? assets.find((a) => INSTALLER.test(a.name))
+    : isMac
+      ? assets.find((a) => MAC_PACKAGE.test(a.name))
+      : assets.find((a) => /Installer/i.test(a.name) && INSTALLER.test(a.name)) ?? assets.find((a) => INSTALLER.test(a.name))
 
 /** Version of a release: from the tag, or from the title / installer name when the tag has no number. */
 const releaseVersion = (r: GhRelease) =>
@@ -62,7 +67,7 @@ async function checkGithub(): Promise<UpdateInfo> {
   if (!best || !isNewer(best.version, app.getVersion())) return { status: 'latest' }
   const { rel, version } = best
   const asset = findInstaller(rel.assets)
-  if (isLinux && !asset) return { status: 'latest' }
+  if ((isLinux || isMac) && !asset) return { status: 'latest' }
   if (!asset || !asset.browser_download_url.startsWith(`https://github.com/${REPO}/releases/download/`)) {
     throw new Error(`В релизе ${rel.tag_name} нет установщика AppleLauncher-Installer-${version}.exe`)
   }
