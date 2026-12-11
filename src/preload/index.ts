@@ -284,3 +284,5 @@ const api = {
 
 export type Api = typeof api
 contextBridge.exposeInMainWorld('api', api)
+// lets the page make room for the macOS window buttons
+contextBridge.exposeInMainWorld('platform', process.platform)

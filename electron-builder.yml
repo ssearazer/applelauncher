@@ -33,6 +33,20 @@ win:
   # ready-made .ico: electron-builder's own png→ico converter crashed on some machines
   icon: build/icon.ico
   artifactName: AppleLauncher-Setup-${version}.${ext}
+# macOS: a .dmg per processor (Apple silicon and Intel). Not signed yet: the first start needs right-click → Open
+# (or System Settings → Privacy & Security → Open Anyway). Built on a Mac runner: `npm run dist:mac`
+mac:
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+  icon: build/icon.png
+  category: public.app-category.games
+  artifactName: AppleLauncher-${version}-${arch}.${ext}
+  identity: null
+  hardenedRuntime: false
+  darkModeSupport: true
+dmg:
+  title: AppleLauncher ${version}
 # Linux: AppImage (runs anywhere) and deb (Debian, Ubuntu, Mint). Build on Linux or in WSL: `npm run dist:linux`
 linux:
   target: [AppImage, deb]

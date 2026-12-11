@@ -21,6 +21,7 @@
     "test": "node --test tests/*.test.ts",
     "dist": "npm run typecheck && electron-vite build && node scripts/build-agent.mjs && electron-builder --win",
     "dist:linux": "npm run typecheck && electron-vite build && node scripts/check-no-embedded-key.mjs && electron-builder --linux --x64 --publish never",
+    "dist:mac": "npm run typecheck && electron-vite build && node scripts/check-no-embedded-key.mjs && electron-builder --mac --publish never",
     "installer": "node scripts/build-installer.mjs",
     "installer:dev": "electron installer --dry-run",
     "release": "node scripts/check-release-notes.mjs && npm run typecheck && electron-vite build && node scripts/check-no-embedded-key.mjs && node scripts/build-agent.mjs && electron-builder --win --publish always"

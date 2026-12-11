@@ -1,5 +1,5 @@
 name: Release
-# A pushed tag v* builds the Windows installer and the Linux packages, runs the tests and publishes the release
+# A pushed tag v* builds the Windows installer, the Linux packages and the macOS disk images, runs the tests and publishes the release
 # with build/release-notes.md as its description. The launcher updates itself from these assets.
 # Started by hand (the Telegram beta bot does this), it builds the current main branch as a beta: a pre-release
 # that only supporters with beta versions switched on receive.
@@ -96,8 +96,28 @@ jobs:
           path: |
             dist/*.AppImage
             dist/*.deb
+  mac:
+    runs-on: macos-latest
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - if: github.event_name == 'workflow_dispatch'
+        run: node scripts/prepare-beta.mjs
+      - run: npm test
+      - run: npm run dist:mac
+      - run: ls -la dist/*.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          compression-level: 0
+          path: dist/*.dmg
   release:
-    needs: [windows, linux]
+    needs: [windows, linux, mac]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -112,6 +132,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: linux
+          path: assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: mac
           path: assets
       - uses: softprops/action-gh-release@v2
         with:

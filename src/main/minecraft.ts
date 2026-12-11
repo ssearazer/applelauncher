@@ -152,7 +152,8 @@ async function javaRuntimeManifest(component: string): Promise<JavaRuntimeManife
   const all = await getJson<Record<string, Record<string, Entry[]>>>('https://launchermeta.mojang.com/v1/products/java-runtime/2ec0cc96c44e5a76b9c8b7c39df7210883d12871/all.json')
   const platform = mojangRuntimePlatform(process.platform, process.arch)
   if (!platform) throw new Error(`Mojang не публикует Java для ${process.platform}-${process.arch}. Установите Java 17/21 и укажите путь к ней в Настройки → Java`)
-  const target = all[platform]?.[component]?.[0]
+  // Apple silicon: Mojang has no arm64 build of the old runtimes (Java 8), so those run the Intel one through Rosetta
+  const target = all[platform]?.[component]?.[0] ?? (platform === 'mac-os-arm64' ? all['mac-os']?.[component]?.[0] : undefined)
   if (!target) throw new Error(`Mojang не публикует Java «${component}» для ${platform}`)
   const m = await getJson<{ files: JavaRuntimeManifest['files'] }>(target.manifest.url)
   return { files: m.files, target: component, version: target.version }
