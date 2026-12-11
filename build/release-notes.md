@@ -1,13 +1,17 @@
-## 🍎 AppleLauncher v1.6.1
+## 🍎 AppleLauncher v1.6.2
 
 ### ✨ New
-- **Play from your phone.** Open [applelauncher.site/remote](https://applelauncher.site/remote) on your phone, sign in to the same account as in the launcher and press "Send request to the PC". The launcher asks for permission once and then sets up a small helper that starts with Windows. From the phone you can then pick a pack and start the game, close it, and see a picture of the game window, even when the launcher is closed. Add the page to your home screen to use it like an app. Turn it off any time in Settings → Launcher or from the phone. Windows only for now.
+- **Choose a mod version.** A mod's page in the catalog now has a "Choose version" button next to "Install": pick an older release instead of the newest one, or turn on "All game versions" to see the rest. Installed mods can still be rolled back with the clock icon.
+- **A clearer Mods page.** Mods, resource packs, shaders and datapacks are now tabs on top with the number installed, and one "Installed / Catalog" switch below works the same for each of them and stays put when you switch tabs.
+
+### 🛠 Fixes
+- In the version list, a release made for another loader now says which one (for example "for NeoForge") instead of "not for" your game version.
 
 ### 📥 Installation
-Download **AppleLauncher-Installer-1.6.1.exe** below, or use the update prompt in AppleLauncher 1.3.1 or newer. Your profiles, worlds, settings and servers are kept.
+Download **AppleLauncher-Installer-1.6.2.exe** below, or use the update prompt in AppleLauncher 1.3.1 or newer. Your profiles, worlds, settings and servers are kept.
 
 ### 🐧 Linux x86_64
-Download **AppleLauncher-1.6.1.AppImage** and mark it executable, or install **AppleLauncher-1.6.1.deb** on Debian, Ubuntu or Linux Mint.
+Download **AppleLauncher-1.6.2.AppImage** and mark it executable, or install **AppleLauncher-1.6.2.deb** on Debian, Ubuntu or Linux Mint.
 
 ### 💬 Need help?
 Questions, bugs or ideas? Write to [@applelauncherbot](https://t.me/applelauncherbot), [@applelaunchersupport](https://t.me/applelaunchersupport) or follow the news in the [Telegram channel](https://t.me/applelauncher).
