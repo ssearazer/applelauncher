@@ -37,23 +37,23 @@ function useSiteProfile() {
 const NAV: { id: Page; icon: typeof Home }[] = [
   { id: 'home', icon: Home },
   { id: 'packs', icon: Layers },
-  { id: 'servers', icon: Server },
-  { id: 'friends', icon: Users },
   { id: 'mods', icon: Boxes },
-  { id: 'versions', icon: Blocks },
-  { id: 'skins', icon: Shirt },
-  { id: 'screenshots', icon: Images },
-  { id: 'settings', icon: Settings }
+  { id: 'servers', icon: Server },
+  { id: 'friends', icon: Users }
 ]
+/** pages that have no button of their own light up the section they belong to */
+const SECTION: Partial<Record<Page, Page>> = { versions: 'packs', screenshots: 'packs' }
+const PAGES: Page[] = ['home', 'versions', 'mods', 'packs', 'servers', 'friends', 'skins', 'screenshots', 'settings']
 export function Sidebar() {
   const { page, go, t, account, dialogs, supporter } = useApp()
+  const section = SECTION[page] ?? page
   const site = useSiteProfile()
   // friend requests waiting for an answer; a click on the system notice opens Friends
   const [requests, setRequests] = useState(0)
   useEffect(() => {
     const offReq = api.friends.onRequests(setRequests)
     const offNav = api.app.onNav((p) => {
-      if (NAV.some((n) => n.id === p)) go(p as Page)
+      if (PAGES.includes(p as Page)) go(p as Page)
     })
     return () => {
       offReq()
@@ -75,10 +75,10 @@ export function Sidebar() {
           <button
             key={id}
             onClick={() => go(id)}
-            aria-current={page === id ? 'page' : undefined}
-            className={cx('relative flex h-11 items-center gap-3.5 rounded-[12px] px-4 text-[14px] transition-colors duration-150', page === id ? 'text-fg' : 'text-muted hover:bg-hover hover:text-fg')}
+            aria-current={section === id ? 'page' : undefined}
+            className={cx('relative flex h-11 items-center gap-3.5 rounded-[12px] px-4 text-[14px] transition-colors duration-150', section === id ? 'text-fg' : 'text-muted hover:bg-hover hover:text-fg')}
           >
-            {page === id && <motion.span layoutId="nav" transition={{ type: 'spring', stiffness: 550, damping: 45 }} className="absolute inset-0 rounded-[12px] bg-press" />}
+            {section === id && <motion.span layoutId="nav" transition={{ type: 'spring', stiffness: 550, damping: 45 }} className="absolute inset-0 rounded-[12px] bg-press" />}
             <Icon size={18} strokeWidth={1.6} className="relative" aria-hidden />
             <span className="relative">{t(`nav.${id}`)}</span>
             {id === 'friends' && requests > 0 && (
@@ -90,7 +90,9 @@ export function Sidebar() {
         ))}
       </nav>
       <div className="m-3">
-      <button onClick={() => dialogs.setAccounts(true)} className="flex w-full items-center gap-3 rounded-[14px] p-2.5 text-left transition-colors hover:bg-hover" aria-label={t('accounts.manage')}>
+      <div className="flex items-center gap-1">
+      {/* the card opens skins (accounts are switched there); without an account it signs in */}
+      <button onClick={() => (account ? go('skins') : dialogs.setAccounts(true))} aria-current={page === 'skins' ? 'page' : undefined} className={cx('flex min-w-0 flex-1 items-center gap-3 rounded-[14px] p-2.5 text-left transition-colors hover:bg-hover', page === 'skins' && 'bg-press')} aria-label={account ? t('nav.skins') : t('accounts.manage')}>
         {site?.id && site.avatar ? <SiteAvatar user={{ id: site.id, nick: site.nick ?? '', avatar: site.avatar, frame: site.frame }} size={34} /> : account ? <Avatar accountId={account.id} skinUrl={account.skinUrl} name={account.name} size={34} /> : <div className="grid size-[34px] place-items-center rounded-[8px] border border-line text-muted"><UserRound size={16} /></div>}
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1.5">
@@ -104,6 +106,10 @@ export function Sidebar() {
           <div className="truncate text-[12px] text-muted">{account ? t(account.offline ? 'accounts.offline' : account.valid ? 'accounts.licensed' : 'accounts.expired') : t('accounts.signInHint')}</div>
         </div>
       </button>
+      <IconButton label={t('nav.settings')} title={t('nav.settings')} aria-current={page === 'settings' ? 'page' : undefined} onClick={() => go('settings')} className={cx('shrink-0', page === 'settings' && 'bg-press text-fg')}>
+        <Settings size={18} strokeWidth={1.6} />
+      </IconButton>
+      </div>
       <button
         onClick={() => dialogs.setSupport(supporter.active ? 'cosmetics' : 'perks')}
         className="ml-[56px] mt-0.5 inline-flex items-center gap-1.5 rounded-full border border-accent/40 bg-accent/10 px-2.5 py-1 text-[11.5px] font-medium text-accent transition-colors hover:bg-accent/20"

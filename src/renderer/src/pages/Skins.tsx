@@ -1,4 +1,4 @@
-import { RotateCcw, Shirt, Upload } from 'lucide-react'
+import { RotateCcw, Shirt, Upload, Users } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { IdleAnimation, SkinViewer, WalkingAnimation } from 'skinview3d'
 import { useSkin } from '../components/Avatar'
@@ -10,6 +10,7 @@ import { Button, Empty, Group, PageHeader, Row, Segmented, Toggle } from '../ui'
 
 export function Skins() {
   const { t, account, attempt, reloadAccounts, toast, dialogs, settings, supporter } = useApp()
+  const accountsBtn = <Button onClick={() => dialogs.setAccounts(true)}><Users size={14} /> {t('accounts.manage')}</Button>
   const skin = useSkin(account?.id, account?.skinUrl)
   const canvas = useRef<HTMLCanvasElement>(null)
   const viewer = useRef<SkinViewer>(null)
@@ -52,14 +53,14 @@ export function Skins() {
   if (account?.offline)
     return (
       <div>
-        <PageHeader title={t('nav.skins')} />
+        <PageHeader title={t('nav.skins')}>{accountsBtn}</PageHeader>
         <Empty icon={<Shirt size={20} />} title={t('skins.offline')} text={t('skins.offlineText')} />
       </div>
     )
   if (!account)
     return (
       <div>
-        <PageHeader title={t('nav.skins')} />
+        <PageHeader title={t('nav.skins')}>{accountsBtn}</PageHeader>
         <Empty icon={<Shirt size={20} />} title={t('skins.signIn')} text={t('skins.signInText')} action={<Button variant="primary" onClick={() => dialogs.setAccounts(true)}>{t('accounts.signIn')}</Button>} />
       </div>
     )
@@ -74,7 +75,7 @@ export function Skins() {
   }
   return (
     <div>
-      <PageHeader title={t('nav.skins')} subtitle={t('skins.subtitle', { name: account.name })} />
+      <PageHeader title={t('nav.skins')} subtitle={t('skins.subtitle', { name: account.name })}>{accountsBtn}</PageHeader>
       <div className="flex gap-6">
         <div className="grid h-[440px] w-[340px] shrink-0 place-items-center rounded-[20px] border border-line bg-card">
           <canvas ref={canvas} aria-label={t('skins.preview', { name: account.name })} role="img" className="cursor-grab active:cursor-grabbing" />

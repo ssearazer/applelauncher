@@ -8,7 +8,7 @@ const PAGE = 60
 const keyOf = (s: GalleryItem) => `${s.instanceId}/${s.file}`
 
 /** Every screenshot from every profile: search, tags and sending to Telegram (the last two for supporters). */
-export function Screenshots() {
+export function Screenshots({ embedded = false }: { embedded?: boolean }) {
   const { t, attempt, settings } = useApp()
   const [items, setItems] = useState<GalleryItem[]>()
   const [query, setQuery] = useState('')
@@ -28,7 +28,7 @@ export function Screenshots() {
   if (items && !items.length)
     return (
       <div>
-        <PageHeader title={t('shots.title')} />
+        {!embedded && <PageHeader title={t('shots.title')} />}
         <Empty icon={<ImageIcon size={20} />} title={t('shots.empty')} text={t('shots.emptyText')} />
       </div>
     )
@@ -40,7 +40,7 @@ export function Screenshots() {
 
   return (
     <div>
-      <PageHeader title={t('shots.title')} subtitle={items ? t('shots.count', { n: items.length }) : undefined} />
+      {!embedded && <PageHeader title={t('shots.title')} subtitle={items ? t('shots.count', { n: items.length }) : undefined} />}
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Input className="w-72" placeholder={t('shots.search')} aria-label={t('shots.search')} value={query} onChange={(e) => { setQuery(e.target.value); setShown(PAGE) }} />
         {allTags.map((x) => (

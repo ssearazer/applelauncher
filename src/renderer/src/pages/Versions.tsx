@@ -15,7 +15,7 @@ const KINDS: { value: Kind; label: string }[] = [
   { value: 'quilt', label: 'Quilt' }
 ]
 
-export function Versions() {
+export function Versions({ embedded = false }: { embedded?: boolean }) {
   const { t, settings, setSettings, attempt, instances, launch, toast, go } = useApp()
   const { list, error } = useMinecraftVersions()
   const [installed, setInstalled] = useState<InstalledVersion[]>()
@@ -51,7 +51,7 @@ export function Versions() {
 
   return (
     <div>
-      <PageHeader title={t('nav.versions')} subtitle={t('versions.subtitle')} />
+      {!embedded && <PageHeader title={t('nav.versions')} subtitle={t('versions.subtitle')} />}
 
       <section className="mb-8">
         <div className="mb-3 flex items-center justify-between">

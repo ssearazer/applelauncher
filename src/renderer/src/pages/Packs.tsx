@@ -10,13 +10,17 @@ import { useAi } from '../ai-session'
 import { api, shareSummary, useApp } from '../state'
 import { Button, Empty, IconButton, Input, Modal, PageHeader, SearchField, Segmented, Skeleton } from '../ui'
 import { AiBuilder } from './AiBuilder'
+import { Screenshots } from './Screenshots'
+import { Versions } from './Versions'
 import { Market } from '../components/Market'
 import { CatalogFilters, InstalledMods, ModIcon, compact, useCatalogFilters, useModrinth } from './Mods'
 
-export function Packs() {
+export type PacksTab = 'mine' | 'shots' | 'versions' | 'browse' | 'market' | 'ai'
+
+export function Packs({ initial = 'mine' }: { initial?: PacksTab }) {
   const { t, attempt, reloadInstances, setSettings, toast } = useApp()
   const ai = useAi()
-  const [tab, setTab] = useState<'mine' | 'browse' | 'market' | 'ai'>(() => (ai.pendingOpen ? 'ai' : 'mine'))
+  const [tab, setTab] = useState<PacksTab>(() => (ai.pendingOpen ? 'ai' : initial))
   const { pendingOpen, clearOpen } = ai
   // the corner widget asks for the assistant tab, also when this page is already open
   useEffect(() => {
@@ -81,9 +85,11 @@ export function Packs() {
         <Button variant="primary" onClick={() => setCreating(true)}><Plus size={14} /> {t('instance.new')}</Button>
       </PageHeader>
       <div className="mb-4">
-        <Segmented label={t('nav.packs')} value={tab} onChange={setTab} options={[{ value: 'mine', label: t('packs.mine') }, { value: 'browse', label: 'Modrinth' }, { value: 'market', label: t('market.tab') }, { value: 'ai', label: t('ai.tab') }]} />
+        <Segmented label={t('nav.packs')} value={tab} onChange={setTab} options={[{ value: 'mine', label: t('packs.mine') }, { value: 'shots', label: t('nav.screenshots') }, { value: 'versions', label: t('packs.versions') }, { value: 'browse', label: 'Modrinth' }, { value: 'market', label: t('market.tab') }, { value: 'ai', label: t('ai.tab') }]} />
       </div>
       {tab === 'mine' && <MyPacks onCreate={() => setCreating(true)} />}
+      {tab === 'shots' && <Screenshots embedded />}
+      {tab === 'versions' && <Versions embedded />}
       {tab === 'browse' && <BrowsePacks onInstalled={() => setTab('mine')} />}
       {tab === 'market' && <Market onInstalled={() => setTab('mine')} />}
       {tab === 'ai' && <AiBuilder onCreated={() => setTab('mine')} />}
