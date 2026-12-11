@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { Blocks, Boxes, Users, Lock, Sparkles, Copy, ExternalLink, Home, Images, Layers, LogIn, Plus, Server, Settings, Shirt, Trash2, UserRound, X } from 'lucide-react'
+import { Blocks, Boxes, Users, Lock, Sparkles, Copy, ExternalLink, Home, Images, Layers, LogIn, Plus, Server, ServerCog, Settings, Shirt, Trash2, UserRound, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { api, formatBytes, useApp, type Page } from '../state'
 import { Button, IconButton, Input, Modal, Progress, cx } from '../ui'
@@ -41,12 +41,13 @@ const NAV: { id: Page; icon: typeof Home }[] = [
   { id: 'packs', icon: Layers },
   { id: 'mods', icon: Boxes },
   { id: 'servers', icon: Server },
+  { id: 'hosting', icon: ServerCog },
   { id: 'friends', icon: Users },
   { id: 'cosmetics', icon: Sparkles }
 ]
 /** pages that have no button of their own light up the section they belong to */
 const SECTION: Partial<Record<Page, Page>> = { versions: 'packs', screenshots: 'packs' }
-const PAGES: Page[] = ['home', 'versions', 'mods', 'packs', 'servers', 'friends', 'skins', 'screenshots', 'settings', 'cosmetics']
+const PAGES: Page[] = ['home', 'versions', 'mods', 'packs', 'servers', 'hosting', 'friends', 'skins', 'screenshots', 'settings', 'cosmetics']
 export function Sidebar() {
   const { page, go, t, account, dialogs, supporter } = useApp()
   const section = SECTION[page] ?? page

@@ -38,6 +38,13 @@ export async function listMinecraft(): Promise<McVersion[]> {
   return (await versionManifest()).map(({ id, type, releaseTime }) => ({ id, type: type as McVersion['type'], releaseTime }))
 }
 
+/** Mojang's description of one version: where its server jar is and which Java it needs. */
+export async function versionMeta(mc: string): Promise<{ server?: { url: string; sha1: string }; java: { component: string; majorVersion: number } }> {
+  const v = (await versionManifest()).find((x) => x.id === mc)
+  if (!v) throw new Error(`Версия Minecraft ${mc} не найдена`)
+  const j = await getJson<{ downloads?: { server?: { url: string; sha1: string } }; javaVersion?: { component: string; majorVersion: number } }>(v.url)
+  return { server: j.downloads?.server, java: j.javaVersion ?? { component: 'jre-legacy', majorVersion: 8 } }
+}
 
 export async function listLoaderVersions(loader: Loader, mc: string): Promise<string[]> {
   switch (loader) {
@@ -175,6 +182,25 @@ async function ensureJava(version: ResolvedVersion, inst: Instance, emit: Emit):
   await run(installJavaRuntimeTask({ destination: dest, manifest: javaManifest, dispatcher }), (d, t, x) =>
     emit({ phase: 'downloading', detail: `Java ${version.javaVersion?.majorVersion ?? 8}`, progress: t ? d / t : undefined, doneBytes: d, totalBytes: t, ...x })
   )
+  return exe
+}
+
+/** A Mojang Java runtime by component name (for the server builder), downloaded once into the game folder's runtime/. */
+export async function ensureJavaComponent(component: string, onProgress?: (done: number, total: number) => void): Promise<string> {
+  if (!/^[a-z0-9-]+$/.test(component)) throw new Error('Недопустимая версия Java')
+  const dest = join(gameRoot(), 'runtime', component)
+  const exe = javaExecutable(dest, process.platform)
+  if (existsSync(exe)) return exe
+  const task = installJavaRuntimeTask({ destination: dest, manifest: await javaRuntimeManifest(component), dispatcher })
+  let last = 0
+  await task.startAndWait({
+    onUpdate() {
+      const now = Date.now()
+      if (now - last < 150) return
+      last = now
+      onProgress?.(task.progress, task.total)
+    }
+  })
   return exe
 }
 

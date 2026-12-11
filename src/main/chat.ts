@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import type { ChatEntry, ChatKind, ChatMessage } from '../shared/types'
+import type { ChatPage, ChatEntry, ChatKind, ChatMessage } from '../shared/types'
 import * as siteAccount from './site-account'
 
 /*
@@ -50,7 +50,7 @@ export const edit = (chat: number, change: { title?: string; add?: number[]; rem
 export const leave = (chat: number) => siteAccount.api<{ ok: true }>('chat/leave', { chat })
 /** the newest messages (or older ones before `before`); `ver` is what the page has, so an unchanged chat answers `same` */
 export async function messages(chat: number, ver?: number, before?: number) {
-  const r = await siteAccount.api<{ ver: number; same?: boolean; messages?: ChatMessage[]; more?: boolean }>('chat/msgs', { chat, ver, before })
+  const r = await siteAccount.api<ChatPage>('chat/msgs', { chat, ver, before })
   // reading a chat clears its unread count at once
   if (lastUnread.delete(chat)) {
     seen = ''
@@ -58,7 +58,9 @@ export async function messages(chat: number, ver?: number, before?: number) {
   }
   return r
 }
-export const send = (chat: number, text: string) => siteAccount.api<ChatMessage>('chat/send', { chat, text })
+export const send = (chat: number, text: string, reply?: number) => siteAccount.api<ChatMessage>('chat/send', { chat, text, ...(reply ? { reply } : {}) })
+export const editMsg = (chat: number, msg: number, text: string) => siteAccount.api<ChatMessage>('chat/msg-edit', { chat, msg, text })
+export const pin = (chat: number, msg: number) => siteAccount.api<{ seen: number; pinned: ChatMessage | null }>('chat/pin', { chat, msg })
 export const poll = (chat: number, question: string, options: string[], multi: boolean) => siteAccount.api<ChatMessage>('chat/poll', { chat, question, options, multi })
 export const ask = (chat: number) => siteAccount.api<ChatMessage>('chat/ask', { chat })
 export const vote = (msg: number, options: number[]) => siteAccount.api<ChatMessage>('chat/vote', { msg, options })

@@ -412,8 +412,15 @@ export interface ChatMessage {
   /** length in seconds (voice, round video) and picture size */
   meta?: { dur?: number; w?: number; h?: number }
   poll?: { q: string; options: string[]; multi: boolean; counts: number[]; voters: number; mine: number[] }
+  /** the message this one answers */
+  reply?: { id: number; nick: string; kind: ChatKind | 'deleted'; text: string }
+  /** when the text was last changed */
+  edited?: number
 }
 /** A chat in the list: with one friend (dm) or a group. */
+/** one page of a chat; `seen` is the newest message another member has read, `pinned` the chat's pinned message */
+export interface ChatPage { ver: number; same?: boolean; messages?: ChatMessage[]; more?: boolean; seen?: number; pinned?: ChatMessage | null }
+
 export interface ChatEntry {
   id: number
   kind: 'dm' | 'group'
