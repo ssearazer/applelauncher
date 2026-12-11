@@ -1,16 +1,15 @@
 import { Check, Download, FolderOpen, Image, Sparkles, Trash2, Database } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ContentFile, ContentKind, Instance, ModrinthHit } from '../../../shared/types'
-import { ModIcon, compact } from '../pages/Mods'
+import { ModIcon, ViewBar, compact, type ModsView } from '../pages/Mods'
 import { api, formatBytes, useApp } from '../state'
-import { Button, Empty, IconButton, SearchField, Segmented, Select, Skeleton } from '../ui'
+import { Button, Empty, IconButton, SearchField, Select, Skeleton } from '../ui'
 
 const ICON = { resourcepack: Image, shader: Sparkles, datapack: Database }
 
 /** Resource packs, shader packs (Iris or Oculus come along by themselves) and data packs of one world. */
-export function ContentTab({ inst, kind }: { inst: Instance; kind: ContentKind }) {
+export function ContentTab({ inst, kind, view, onView }: { inst: Instance; kind: ContentKind; view: ModsView; onView: (v: ModsView) => void }) {
   const { t, attempt, toast, jobs } = useApp()
-  const [view, setView] = useState<'installed' | 'browse'>('installed')
   const [worlds, setWorlds] = useState<string[]>()
   const [world, setWorld] = useState<string>()
   const [files, setFiles] = useState<ContentFile[]>()
@@ -67,14 +66,12 @@ export function ContentTab({ inst, kind }: { inst: Instance; kind: ContentKind }
 
   return (
     <div>
-      <div className="mb-3 flex flex-wrap items-center gap-3">
-        <Segmented label={t(`content.${kind}`)} value={view} onChange={setView} options={[{ value: 'installed', label: t('mods.installed') }, { value: 'browse', label: t('mods.catalog') }]} />
+      <ViewBar view={view} onView={onView}>
         {needWorld && worlds && worlds.length > 0 && (
           <Select className="w-56" label={t('content.world')} value={world ?? ''} onChange={setWorld} options={worlds.map((w) => ({ value: w, label: w }))} />
         )}
-        <span className="flex-1" />
         {(!needWorld || world) && <Button size="sm" onClick={() => void attempt(() => api.content.folder(kind, inst.id, world))}><FolderOpen size={13} /> {t('common.openFolder')}</Button>}
-      </div>
+      </ViewBar>
       {kind === 'shader' && <p className="mb-3 text-[12px] text-muted">{inst.loader === 'vanilla' ? t('content.shaderVanilla') : t('content.shaderHint')}</p>}
       {needWorld && worlds && !worlds.length ? (
         <Empty icon={<Database size={20} />} title={t('content.noWorlds')} text={t('content.noWorldsText')} />
@@ -82,7 +79,7 @@ export function ContentTab({ inst, kind }: { inst: Instance; kind: ContentKind }
         !files ? (
           <div className="space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-[60px] rounded-[14px]" />)}</div>
         ) : !files.length ? (
-          <Empty icon={<Icon size={20} />} title={t(`content.empty.${kind}`)} text={t('content.emptyText')} action={<Button variant="primary" onClick={() => setView('browse')}>{t('content.openCatalog')}</Button>} />
+          <Empty icon={<Icon size={20} />} title={t(`content.empty.${kind}`)} text={t('content.emptyText')} action={<Button variant="primary" onClick={() => onView('browse')}>{t('content.openCatalog')}</Button>} />
         ) : (
           <ul className="flex flex-col gap-2">
             {files.map((f) => (
