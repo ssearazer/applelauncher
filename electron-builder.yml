@@ -11,6 +11,9 @@ files:
 extraResources:
   - from: build/icon.png
     to: icon.png
+  # the supporter cape mod for Fabric (source in cape-mod/), put into new Fabric modpacks
+  - from: build/capes
+    to: capes
 # double-clicking a .applepack file opens AppleLauncher and imports the pack
 fileAssociations:
   - ext: applepack

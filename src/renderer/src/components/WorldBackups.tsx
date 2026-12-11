@@ -1,6 +1,6 @@
-import { Archive, Globe, Lock, RotateCcw, Trash2 } from 'lucide-react'
+import { Archive, CloudDownload, CloudUpload, Globe, Lock, RotateCcw, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import type { Instance, WorldInfo } from '../../../shared/types'
+import type { CloudWorld, Instance, WorldInfo } from '../../../shared/types'
 import { api, formatBytes, useApp } from '../state'
 import { Button, IconButton, Modal, Skeleton, Toggle } from '../ui'
 import { useSnapshotDate } from './ModTools'
@@ -11,7 +11,16 @@ export function WorldBackupsDialog({ inst, open, onClose }: { inst: Instance; op
   const when = useSnapshotDate()
   const [list, setList] = useState<WorldInfo[]>()
   const [busy, setBusy] = useState(false)
-  const reload = async () => setList((await attempt(() => api.worlds.list(inst.id))) ?? [])
+  // worlds in the cloud: only with a site account (and for supporters)
+  const [cloud, setCloud] = useState<{ worlds: CloudWorld[]; slots: number } | null>()
+  const reloadCloud = async () => {
+    if (!supporter.active || !(await api.account.get().catch(() => null))) return setCloud(null)
+    setCloud(await api.worlds.cloudList().catch(() => null))
+  }
+  const reload = async () => {
+    setList((await attempt(() => api.worlds.list(inst.id))) ?? [])
+    await reloadCloud()
+  }
   useEffect(() => {
     if (open) {
       setList(undefined)
@@ -58,6 +67,11 @@ export function WorldBackupsDialog({ inst, open, onClose }: { inst: Instance; op
                   <Archive size={13} /> {t('worlds.backupNow')}
                 </Button>
               )}
+              {cloud && w.exists && (
+                <IconButton label={t('worlds.toCloud')} disabled={busy || running} onClick={() => void act(() => api.worlds.cloudUpload(inst.id, w.name), t('worlds.inCloud', { world: w.name }))}>
+                  <CloudUpload size={15} />
+                </IconButton>
+              )}
             </div>
             {w.backups.length > 0 && (
               <ul className="mt-2 flex flex-col gap-1 border-t border-line pt-2">
@@ -85,6 +99,32 @@ export function WorldBackupsDialog({ inst, open, onClose }: { inst: Instance; op
           </li>
         ))}
       </ul>
+      {cloud && (
+        <section className="mt-4 border-t border-line pt-3">
+          <div className="mb-2 flex items-baseline justify-between">
+            <h3 className="text-[13px] font-semibold">{t('worlds.cloud')}</h3>
+            <span className="text-[12px] text-muted">{t('worlds.cloudSlots', { n: cloud.worlds.length, max: cloud.slots })}</span>
+          </div>
+          {cloud.worlds.length === 0 ? (
+            <p className="text-[12px] text-muted">{t('worlds.cloudEmpty')}</p>
+          ) : (
+            <ul className="flex flex-col gap-1">
+              {cloud.worlds.map((c) => (
+                <li key={c.id} className="flex items-center gap-2 text-[12px]">
+                  <span className="min-w-0 flex-1 truncate"><span className="font-medium text-fg">{c.world}</span> <span className="text-muted">· {c.pack} · {when(c.saved)} · {formatBytes(c.size)}</span></span>
+                  <Button size="sm" variant="ghost" disabled={busy || running} onClick={() => {
+                    if (!confirm(t('worlds.cloudConfirm', { world: c.world, pack: inst.name }))) return
+                    void act(() => api.worlds.cloudRestore(inst.id, c.id, c.world), t('worlds.restored'))
+                  }}><CloudDownload size={12} /> {t('worlds.cloudGet')}</Button>
+                  <IconButton label={t('common.remove')} disabled={busy} onClick={() => { if (confirm(t('worlds.cloudRemove', { world: c.world }))) void act(() => api.worlds.cloudRemove(c.id), t('worlds.removed')) }}>
+                    <Trash2 size={13} />
+                  </IconButton>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
     </Modal>
   )
 }

@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "site.applelauncher.capes.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": ["CapeMixin"],
+  "injectors": { "defaultRequire": 1 }
+}

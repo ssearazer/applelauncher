@@ -114,6 +114,8 @@ export interface Settings {
   fpsOverlay: boolean
   /** a system notice when a friend starts the launcher or a game */
   friendNotify: boolean
+  /** the bot writes to the account's Telegram when the game crashes or a friend starts playing while the launcher is in the background */
+  phoneNotify: boolean
   /** show what you play in Discord (Rich Presence) */
   discordRpc: boolean
   /** the year recap already opened for this year (so the home card can be dismissed) */
@@ -507,3 +509,6 @@ export interface MarketItem {
   mine?: boolean
   unlisted?: boolean
 }
+
+/** A world zipped into the account's cloud (supporters). */
+export interface CloudWorld { id: string; pack: string; world: string; size: number; saved: number }

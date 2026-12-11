@@ -71,6 +71,7 @@ const defaults = (): Settings => ({
   worldBackups: true,
   fpsOverlay: false,
   friendNotify: true,
+  phoneNotify: false,
   discordRpc: true,
   recapSeen: 0
 })

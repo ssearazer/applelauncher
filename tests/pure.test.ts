@@ -208,3 +208,18 @@ test('isNewer puts a beta before its release and after the previous one', () => 
   assert.equal(isNewer('1.4.2-beta.1', '1.4.2-beta.1'), false)
   assert.equal(isNewer('v1.4.1', 'v1.4.1'), false)
 })
+
+test('capeModFor picks the cape mod build for a game version', async () => {
+  const { capeModFor } = await import('../src/shared/pure.ts')
+  assert.equal(capeModFor('26.3'), 'mc26.jar')
+  assert.equal(capeModFor('26.1.2'), 'mc26.jar')
+  assert.equal(capeModFor('1.21.11'), 'mc1.21.9.jar')
+  assert.equal(capeModFor('1.21.9'), 'mc1.21.9.jar')
+  assert.equal(capeModFor('1.21.8'), 'mc1.21.5.jar')
+  assert.equal(capeModFor('1.21.5'), 'mc1.21.5.jar')
+  assert.equal(capeModFor('1.21.4'), 'mc1.20.2.jar')
+  assert.equal(capeModFor('1.21'), 'mc1.20.2.jar')
+  assert.equal(capeModFor('1.20.2'), 'mc1.20.2.jar')
+  assert.equal(capeModFor('1.20.1'), undefined)
+  assert.equal(capeModFor('25w14a'), undefined)
+})

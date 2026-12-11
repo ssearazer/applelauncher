@@ -1,0 +1,13 @@
+pluginManagement {
+    repositories {
+        maven { url = 'https://maven.fabricmc.net/' }
+        gradlePluginPortal()
+        mavenCentral()
+    }
+    plugins {
+        id 'net.fabricmc.fabric-loom' version '1.20.1'
+        id 'net.fabricmc.fabric-loom-remap' version '1.20.1'
+    }
+}
+rootProject.name = 'applelauncher-capes'
+include 'mc26', 'mc1219', 'mc1202', 'mc1215'

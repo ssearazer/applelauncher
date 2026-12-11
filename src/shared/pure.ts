@@ -186,3 +186,16 @@ export function aiEndpoint(model: string, proxy?: string): string {
   const base = proxy && /^https:\/\/[^\s/]+/i.test(proxy.trim()) ? proxy.trim().replace(/\/+$/, '') : GEMINI_HOST
   return `${base}/v1beta/models/${encodeURIComponent(model)}:generateContent`
 }
+
+/** The bundled cape mod build for this game version (Fabric 1.20.2+), or undefined. */
+export function capeModFor(minecraft: string): string | undefined {
+  const m = /^(\d+)\.(\d+)(?:\.(\d+))?$/.exec(minecraft)
+  if (!m) return undefined
+  const [a, b, c] = [Number(m[1]), Number(m[2]), Number(m[3] ?? 0)]
+  if (a >= 26) return 'mc26.jar'
+  if (a !== 1) return undefined
+  if (b === 21 && c >= 9) return 'mc1.21.9.jar'
+  if (b === 21 && c >= 5) return 'mc1.21.5.jar'
+  if ((b === 20 && c >= 2) || b === 21) return 'mc1.20.2.jar'
+  return undefined
+}

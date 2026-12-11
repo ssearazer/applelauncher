@@ -75,7 +75,8 @@ const ERRORS: Record<string, string> = {
   owner_only: 'Это может сделать только создатель группы',
   forbidden: 'Нет доступа',
   too_many_pcs: 'К аккаунту уже подключено 5 компьютеров. Отвяжите лишний на телефоне',
-  pc_offline: 'Компьютер не на связи'
+  pc_offline: 'Компьютер не на связи',
+  slots_full: 'В облаке уже 5 миров. Удалите один, чтобы загрузить новый'
 }
 
 /** Calls the site API; the server's error codes become readable messages. */

@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "applelauncher_capes",
+  "version": "${version}",
+  "name": "AppleLauncher Capes",
+  "description": "Shows the capes of AppleLauncher supporters. Comes with modpacks made in AppleLauncher; you can remove it. Needs Fabric API for the cape pictures.",
+  "authors": ["AppleLauncher"],
+  "contact": { "homepage": "https://applelauncher.site" },
+  "license": "All-Rights-Reserved",
+  "environment": "client",
+  "mixins": ["applelauncher_capes.mixins.json"],
+  "recommends": { "fabric-api": "*" },
+  "depends": { "fabricloader": ">=0.15.0", "minecraft": ">=26.1" }
+}

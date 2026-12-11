@@ -1,4 +1,4 @@
-import { Blocks, Boxes, ExternalLink, Globe, Link2, ClipboardPaste, Copy, Download, FileArchive, FileDown, FolderInput, FileUp, FolderOpen, Package, Pencil, Play, Plus, Share2, Sparkles, Trash2 } from 'lucide-react'
+import { Blocks, Boxes, Images, MonitorPlay, RefreshCw, ExternalLink, Globe, Link2, ClipboardPaste, Copy, Download, FileArchive, FileDown, FolderInput, FileUp, FolderOpen, Package, Pencil, Play, Plus, Share2, Sparkles, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { Instance, LinkImport, ShareExport, ShareImportResult } from '../../../shared/types'
 import { InstanceDialog, LOADER_NAME } from '../components/InstanceDialog'
@@ -10,6 +10,7 @@ import { useAi } from '../ai-session'
 import { api, shareSummary, useApp } from '../state'
 import { Button, Empty, IconButton, Input, Modal, PageHeader, SearchField, Segmented, Skeleton } from '../ui'
 import { AiBuilder } from './AiBuilder'
+import { AllUpdatesDialog } from '../components/ModTools'
 import { Screenshots } from './Screenshots'
 import { Versions } from './Versions'
 import { Market } from '../components/Market'
@@ -21,6 +22,8 @@ export function Packs({ initial = 'mine' }: { initial?: PacksTab }) {
   const { t, attempt, reloadInstances, setSettings, toast } = useApp()
   const ai = useAi()
   const [tab, setTab] = useState<PacksTab>(() => (ai.pendingOpen ? 'ai' : initial))
+  // the screenshots tab opened from one build's card shows that build first
+  const [shotsOf, setShotsOf] = useState<string>()
   const { pendingOpen, clearOpen } = ai
   // the corner widget asks for the assistant tab, also when this page is already open
   useEffect(() => {
@@ -29,6 +32,7 @@ export function Packs({ initial = 'mine' }: { initial?: PacksTab }) {
     clearOpen()
   }, [pendingOpen, clearOpen])
   const [creating, setCreating] = useState(false)
+  const [updating, setUpdating] = useState(false)
   const [importing, setImporting] = useState(false)
   const [codeOpen, setCodeOpen] = useState(false)
   const [code, setCode] = useState('')
@@ -80,6 +84,7 @@ export function Packs({ initial = 'mine' }: { initial?: PacksTab }) {
   return (
     <div>
       <PageHeader title={t('nav.packs')} subtitle={t('packs.subtitle')}>
+        <Button onClick={() => setUpdating(true)}><RefreshCw size={14} /> {t('updAll.button')}</Button>
         <Button onClick={() => setTab('ai')}><Sparkles size={14} /> {t('ai.headerBtn')}</Button>
         <Button onClick={() => setImporting(true)}><FileUp size={14} /> {t('packs.import')}</Button>
         <Button variant="primary" onClick={() => setCreating(true)}><Plus size={14} /> {t('instance.new')}</Button>
@@ -87,13 +92,14 @@ export function Packs({ initial = 'mine' }: { initial?: PacksTab }) {
       <div className="mb-4">
         <Segmented label={t('nav.packs')} value={tab} onChange={setTab} options={[{ value: 'mine', label: t('packs.mine') }, { value: 'shots', label: t('nav.screenshots') }, { value: 'versions', label: t('packs.versions') }, { value: 'browse', label: 'Modrinth' }, { value: 'market', label: t('market.tab') }, { value: 'ai', label: t('ai.tab') }]} />
       </div>
-      {tab === 'mine' && <MyPacks onCreate={() => setCreating(true)} />}
-      {tab === 'shots' && <Screenshots embedded />}
+      {tab === 'mine' && <MyPacks onCreate={() => setCreating(true)} onShots={(id) => { setShotsOf(id); setTab('shots') }} />}
+      {tab === 'shots' && <Screenshots embedded instanceId={shotsOf} />}
       {tab === 'versions' && <Versions embedded />}
       {tab === 'browse' && <BrowsePacks onInstalled={() => setTab('mine')} />}
       {tab === 'market' && <Market onInstalled={() => setTab('mine')} />}
       {tab === 'ai' && <AiBuilder onCreated={() => setTab('mine')} />}
       <InstanceDialog open={creating} onClose={() => setCreating(false)} />
+      <AllUpdatesDialog open={updating} onClose={() => setUpdating(false)} />
       <Modal open={importing} onClose={() => setImporting(false)} title={t('packs.importTitle')}>
         <div className="flex flex-col gap-1.5">
           {([
@@ -150,7 +156,7 @@ export function Packs({ initial = 'mine' }: { initial?: PacksTab }) {
   )
 }
 
-function MyPacks({ onCreate }: { onCreate: () => void }) {
+function MyPacks({ onCreate, onShots }: { onCreate: () => void; onShots: (id: string) => void }) {
   const { t, instances, selected, attempt, reloadInstances, setSettings, launch, account, dialogs, toast } = useApp()
   const ai = useAi()
   const [edit, setEdit] = useState<Instance>()
@@ -200,6 +206,8 @@ function MyPacks({ onCreate }: { onCreate: () => void }) {
               <IconButton label={t('instance.edit')} onClick={() => setEdit(i)}><Pencil size={15} /></IconButton>
               <IconButton label={t('common.openFolder')} onClick={() => attempt(() => api.instances.open(i.id))}><FolderOpen size={15} /></IconButton>
               <IconButton label={t('worlds.button')} onClick={() => setWorlds(i)}><Globe size={15} /></IconButton>
+              <IconButton label={t('nav.screenshots')} onClick={() => onShots(i.id)}><Images size={15} /></IconButton>
+              <IconButton label={t('packs.shortcut')} onClick={async () => { if (await attempt(() => api.instances.shortcut(i.id))) toast(t('packs.shortcutDone', { name: i.name })) }}><MonitorPlay size={15} /></IconButton>
               <IconButton label={t('share.button')} onClick={() => setSharing(i)}><Share2 size={15} /></IconButton>
               <IconButton label={t('packs.export')} onClick={async () => { if (await attempt(() => api.instances.exportPack(i.id))) toast(t('packs.exported')) }}><FileDown size={15} /></IconButton>
               <IconButton label={t('common.remove')} onClick={() => setRemoving(i)}><Trash2 size={15} /></IconButton>
