@@ -54,6 +54,8 @@ test('console lines: joins, leaves and the ready line', () => {
   assert.deepEqual(playerEvent('[14:05:40 INFO]: Steve joined the game'), { join: 'Steve' })
   assert.deepEqual(playerEvent('[14:05:40] [Server thread/INFO]: Alex_2 left the game'), { leave: 'Alex_2' })
   assert.deepEqual(playerEvent('[14:05:40 INFO]: <Steve> Bob joined the game'), {})
+  assert.deepEqual(playerEvent('[14:05:40 INFO]: <Bob> ]: Steve joined the game'), {})
+  assert.deepEqual(playerEvent('[14:05:40] [Server thread/INFO] [minecraft/MinecraftServer]: Steve joined the game'), { join: 'Steve' })
   assert.ok(isReadyLine('[14:02:18 INFO]: Done (6.912s)! For help, type "help"'))
   assert.ok(!isReadyLine('Loading libraries'))
 })

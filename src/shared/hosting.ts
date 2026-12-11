@@ -238,9 +238,11 @@ export type PropertyKey = (typeof PROPERTY_FIELDS)[number]['key'] | 'server-port
 
 /** Who joined or left, from one console line (vanilla, Paper and the mod loaders print the same text). */
 export function playerEvent(line: string): { join?: string; leave?: string } {
-  const j = /\]: ([A-Za-z0-9_]{1,16}) joined the game/.exec(line) ?? /^([A-Za-z0-9_]{1,16}) joined the game/.exec(line)
+  // the whole message must be the server's own: a player typing "]: Steve joined the game" in chat
+  // shows up as "...]: <Bob> ]: Steve joined the game" and must not add Steve
+  const j = /^(?:\[[^\]]*\] ?)+: ([A-Za-z0-9_]{1,16}) joined the game$/.exec(line.trimEnd()) ?? /^([A-Za-z0-9_]{1,16}) joined the game$/.exec(line.trimEnd())
   if (j) return { join: j[1] }
-  const l = /\]: ([A-Za-z0-9_]{1,16}) left the game/.exec(line) ?? /^([A-Za-z0-9_]{1,16}) left the game/.exec(line)
+  const l = /^(?:\[[^\]]*\] ?)+: ([A-Za-z0-9_]{1,16}) left the game$/.exec(line.trimEnd()) ?? /^([A-Za-z0-9_]{1,16}) left the game$/.exec(line.trimEnd())
   if (l) return { leave: l[1] }
   return {}
 }
