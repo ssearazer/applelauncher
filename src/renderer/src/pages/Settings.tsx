@@ -407,7 +407,7 @@ function TelegramGroup() {
 
 /** Codes are bought from the developer in Telegram; the launcher only checks their signature. */
 function SupporterGroup() {
-  const { t, settings: s, attempt, toast, supporter, setSettings, dialogs } = useApp()
+  const { t, settings: s, attempt, toast, supporter, setSettings, dialogs, go } = useApp()
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const date = (ms: number) => new Date(ms).toLocaleDateString(s.language === 'en' ? 'en-GB' : 'ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
@@ -419,7 +419,7 @@ function SupporterGroup() {
     setCode('')
     await supporter.reload()
     toast(t('sup.activated'))
-    dialogs.setSupport('cosmetics')
+    go('cosmetics')
   }
   const status = supporter.active
     ? supporter.expires ? t('sup.until', { date: date(supporter.expires) }) : t('sup.forever')

@@ -4,10 +4,10 @@ import { HERO_STYLES, type HeroStyle } from '../../../shared/types'
 import { THEMES } from '../../../shared/themes'
 import { CAPES } from '../../../shared/capes'
 import { CAPE_URLS } from '../capes'
-import { ThanksDialog } from './Thanks'
+import { ThanksCard } from './Thanks'
 import { BOT_BUY_URL, ThemePreview } from '../pages/Settings'
 import { api, useApp } from '../state'
-import { Button, Input, Modal, Toggle, cx } from '../ui'
+import { Button, Input, Modal, PageHeader, Toggle, cx } from '../ui'
 
 const PERKS = [
   { key: 'themes', icon: Palette },
@@ -20,27 +20,23 @@ const PERKS = [
 
 const HERO_ICONS: Record<HeroStyle, typeof Image> = { classic: Image, pan: Move, aurora: Wand2, stars: Star, custom: ImagePlus }
 
-/** What a supporter code gives, where to buy it and where to enter it. Opened from the pill under the name. */
-export function SupportDialog() {
-  const { t, dialogs, attempt, supporter, toast } = useApp()
+/** What a supporter code gives, where to buy it and where to enter it. */
+function PerksBody({ onActivated }: { onActivated: () => void }) {
+  const { t, attempt, supporter, toast } = useApp()
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
-  const open = dialogs.support === 'perks'
-  useEffect(() => {
-    if (open) setCode('')
-  }, [open])
   const activate = async () => {
     setBusy(true)
     const ok = await attempt(async () => (await api.supporter.activate(code.trim()), true))
     setBusy(false)
     if (!ok) return
+    setCode('')
     await supporter.reload()
     toast(t('sup.activated'))
-    // everything switches on at once, so there is nothing to restart: straight to the cosmetics
-    dialogs.setSupport('cosmetics')
+    onActivated()
   }
   return (
-    <Modal open={open} onClose={() => dialogs.setSupport(undefined)} title={t('sup.dialogTitle')} width={500}>
+    <>
       <p className="mb-4 text-[13px] text-muted">{t('sup.dialogPitch')}</p>
       <ul className="mb-5 grid grid-cols-2 gap-2">
         {PERKS.map(({ key, icon: Icon }) => (
@@ -56,15 +52,34 @@ export function SupportDialog() {
         <Input id="sup-code" className="flex-1 font-mono text-[12px]" value={code} placeholder="ALS1-…" aria-label={t('sup.code')} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && code.trim() && !busy && void activate()} />
         <Button disabled={!code.trim() || busy} onClick={activate}>{t('sup.activate')}</Button>
       </div>
+    </>
+  )
+}
+
+/** The perks as a dialog, for buttons outside the cosmetics page (polls, recap, backups). */
+export function SupportDialog() {
+  const { t, dialogs, go } = useApp()
+  return (
+    <Modal open={dialogs.support === 'perks'} onClose={() => dialogs.setSupport(undefined)} title={t('sup.dialogTitle')} width={500}>
+      {/* everything switches on at once, so there is nothing to restart: straight to the cosmetics */}
+      <PerksBody onActivated={() => { dialogs.setSupport(undefined); go('cosmetics') }} />
     </Modal>
   )
 }
 
-/** Shown right after a code is activated, and from the pill under the name for supporters. */
-export function CosmeticsDialog() {
-  const { t, dialogs, settings: s, setSettings, supporter, attempt } = useApp()
-  const open = dialogs.support === 'cosmetics' && supporter.active
-  const [thanks, setThanks] = useState(false)
+/** The Cosmetics page: supporter looks, or what a subscription gives while there is none. */
+export function Cosmetics() {
+  const { t, supporter } = useApp()
+  return (
+    <div className="pb-6">
+      <PageHeader title={t('cos.title')} subtitle={supporter.active ? undefined : t('cos.lockedHint')} />
+      <div className="max-w-[720px]">{supporter.active ? <CosmeticsBody /> : <PerksBody onActivated={() => undefined} />}</div>
+    </div>
+  )
+}
+
+function CosmeticsBody() {
+  const { t, settings: s, setSettings, supporter, attempt } = useApp()
   const themes = THEMES.filter((d) => d.group === 'supporter')
   const date = (ms: number) => new Date(ms).toLocaleDateString(s.language === 'en' ? 'en-GB' : 'ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
   const hero = async (v: HeroStyle) => {
@@ -75,25 +90,14 @@ export function CosmeticsDialog() {
     if (await attempt(async () => (await api.supporter.pickHero(), true))) await supporter.reload()
   }
   return (
-    <Modal
-      open={open}
-      onClose={() => dialogs.setSupport(undefined)}
-      title={t('cos.title')}
-      width={620}
-      footer={
-        <>
-          <Button variant="ghost" onClick={() => setThanks(true)}>{t('thanks.title')}</Button>
-          <Button variant="primary" onClick={() => dialogs.setSupport(undefined)}>{t('cos.done')}</Button>
-        </>
-      }
-    >
+    <>
       <p className="mb-1 text-[13px]">{t('cos.thanks')}</p>
       <p className="mb-5 text-[12px] text-muted">
         {supporter.active && (supporter.expires ? t('sup.until', { date: date(supporter.expires) }) : t('sup.forever'))} · {t('cos.badge')}
       </p>
 
       <h3 className="mb-2 text-[12px] font-medium text-muted">{t('cos.themes')}</h3>
-      <div role="radiogroup" aria-label={t('cos.themes')} className="mb-5 grid grid-cols-5 gap-2">
+      <div role="radiogroup" aria-label={t('cos.themes')} className="mb-5 grid grid-cols-6 gap-2">
         {themes.map((d) => {
           const on = s.theme === d.id
           return (
@@ -109,7 +113,7 @@ export function CosmeticsDialog() {
       </div>
 
       <h3 className="mb-2 text-[12px] font-medium text-muted">{t('cos.hero')}</h3>
-      <div role="radiogroup" aria-label={t('cos.hero')} className="mb-2 grid grid-cols-5 gap-2">
+      <div role="radiogroup" aria-label={t('cos.hero')} className="mb-2 grid grid-cols-6 gap-2">
         {HERO_STYLES.map((v) => {
           const on = s.heroStyle === v
           const Icon = HERO_ICONS[v]
@@ -149,7 +153,7 @@ export function CosmeticsDialog() {
         </div>
         <Toggle label={t('sup.beta')} checked={s.betaUpdates} onChange={(v) => void setSettings({ betaUpdates: v })} />
       </div>
-      <ThanksDialog open={thanks} onClose={() => setThanks(false)} />
-    </Modal>
+      <ThanksCard />
+    </>
   )
 }

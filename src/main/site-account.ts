@@ -247,4 +247,4 @@ export async function setCape(cape: string): Promise<void> {
   const p = await profile()
   if (p.nick) await api('profile/cosmetics', { cape })
 }
-export const credits = () => api<{ people: { id: number; nick: string; avatar: number; months: number }[] }>('credits', undefined, false)
+export const credits = () => api<{ people: { id: number; nick: string; avatar: number; months: number; role?: 'admin' | 'life' | 'year' }[] }>('credits', undefined, false)

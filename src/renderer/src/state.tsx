@@ -19,7 +19,7 @@ export function shareSummary(t: T, r: ShareImportResult): string {
   return parts.join(' ')
 }
 
-export type Page = 'home' | 'versions' | 'mods' | 'packs' | 'servers' | 'friends' | 'skins' | 'screenshots' | 'settings'
+export type Page = 'home' | 'versions' | 'mods' | 'packs' | 'servers' | 'friends' | 'skins' | 'screenshots' | 'settings' | 'cosmetics'
 export interface Toast { id: number; text: string; kind: 'info' | 'error' }
 
 interface Ctx {
@@ -44,7 +44,7 @@ interface Ctx {
   t: T
   /** a found update the player is being asked about, and the release notes shown after an update */
   update: { offer?: { version: string }; setOffer: (o?: { version: string }) => void; changelog: ChangelogEntry[]; closeChangelog: () => void }
-  dialogs: { accounts: boolean; logs: boolean; setAccounts: (v: boolean) => void; setLogs: (v: boolean) => void; support?: 'perks' | 'cosmetics'; setSupport: (v?: 'perks' | 'cosmetics') => void }
+  dialogs: { accounts: boolean; logs: boolean; setAccounts: (v: boolean) => void; setLogs: (v: boolean) => void; support?: 'perks'; setSupport: (v?: 'perks') => void }
   /** whether a valid supporter code is active (checked in the main process) */
   supporter: SupporterState & { reload: () => Promise<void> }
   /** the window that asks which profile to join a server with (rendered once, opened from the Servers page and the home page) */
@@ -77,7 +77,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([])
   const [accountsOpen, setAccountsOpen] = useState(false)
   const [logsOpen, setLogsOpen] = useState(false)
-  const [support, setSupport] = useState<'perks' | 'cosmetics'>()
+  const [support, setSupport] = useState<'perks'>()
   const [offer, setOffer] = useState<{ version: string }>()
   const [changelog, setChangelog] = useState<ChangelogEntry[]>([])
   const [supporter, setSupporter] = useState<SupporterState>({ active: false, reason: 'none' })
