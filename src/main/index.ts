@@ -41,6 +41,9 @@ import { FRAMES, NICK_COLORS } from '../shared/look'
 import * as screenshots from './screenshots'
 import * as worlds from './worlds'
 import * as servers from './servers'
+import * as hosting from './hosting'
+import * as playit from './playit'
+import { CORE_IDS } from '../shared/hosting'
 import * as updater from './updater'
 import * as stability from './stability'
 import * as crashReport from './crash-report'
@@ -61,7 +64,10 @@ let requestCount = 0
 let unreadCount = 0
 /** the chat open in the window (0: none), so its messages need no notice */
 let chatOpen = 0
-const send = (channel: string, payload: unknown) => win?.webContents.send(channel, payload)
+// after the window closes, background work (a hosted server's log, a download) may still report: drop it
+const send = (channel: string, payload: unknown) => {
+  if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send(channel, payload)
+}
 
 // acrylic / mica exist from Windows 11 22H2 (build 22621); older systems get a solid colour instead
 const isMac = process.platform === 'darwin'
@@ -525,7 +531,9 @@ function registerIpc() {
   handle('chat:closed', [], () => {
     chatOpen = 0
   })
-  handle('chat:send', [chatId, z.string().trim().min(1, 'Напишите сообщение').max(2000)], (c, text) => chat.send(c, text))
+  handle('chat:send', [chatId, z.string().trim().min(1, 'Напишите сообщение').max(2000), chatId.optional()], (c, text, reply) => chat.send(c, text, reply))
+  handle('chat:editMsg', [chatId, chatId, z.string().trim().min(1, 'Напишите сообщение').max(2000)], (c, m, text) => chat.editMsg(c, m, text))
+  handle('chat:pin', [chatId, z.number().int().min(0)], (c, m) => chat.pin(c, m))
   handle('chat:poll', [chatId, z.string().trim().min(1, 'Напишите вопрос').max(200), z.array(z.string().max(100)).min(2).max(10), z.boolean()], (c, q, o, m) => chat.poll(c, q, o, m))
   handle('chat:ask', [chatId], (c) => chat.ask(c))
   handle('chat:vote', [chatId, z.array(z.number().int().min(0).max(9)).max(10)], (m, o) => chat.vote(m, o))
@@ -614,6 +622,82 @@ function registerIpc() {
   handle('servers:remove', [id], (i) => servers.removeServer(i))
   // never throws: an unreachable server is an answer, not an error
   handle('servers:status', [id], (i) => servers.ping(servers.getServer(i).address))
+
+  // the server builder: Minecraft servers that run on this computer
+  const core = z.enum(CORE_IDS)
+  const mcVer = z.string().regex(/^[\w.\-]{1,32}$/)
+  const addonKind = z.enum(['mods', 'plugins'])
+  const addonFile = z.string().regex(/^[^\\/:*?"<>|]{1,200}\.jar(\.disabled)?$/)
+  const port = z.number().int().min(1024).max(65535)
+  const memory = z.number().int().min(512).max(131072)
+  hosting.bind({ log: (i, line) => send('hosting:log', { id: i, line }), status: (s) => send('hosting:status', s) })
+  handle('hosting:list', [], () => hosting.list())
+  handle('hosting:statuses', [], () => hosting.statuses())
+  handle('hosting:info', [], () => hosting.info())
+  handle('hosting:versions', [core], (c) => hosting.coreVersions(c))
+  handle('hosting:builds', [core, mcVer], (c, v) => hosting.coreBuilds(c, v))
+  handle(
+    'hosting:create',
+    [z.object({ name: z.string().trim().min(1).max(60), core, minecraft: mcVer, build: z.string().max(64).regex(/^[\w.\-+]*$/).optional(), memory, port, motd: z.string().max(120).optional(), maxPlayers: z.number().int().min(1).max(1000).optional(), starter: z.array(z.string().regex(/^[\w-]{1,64}$/)).max(12).optional(), eula: z.literal(true) })],
+    ({ eula: _eula, ...input }) => withJob('hosting:create', 'Создание сервера', (p) => hosting.create(input, (v, d) => p(v ?? 0, d)))
+  )
+  handle('hosting:start', [id], (i) => hosting.start(i))
+  handle('hosting:stop', [id], (i) => hosting.stop(i))
+  handle('hosting:restart', [id], (i) => hosting.restart(i))
+  handle('hosting:command', [id, z.string().trim().min(1).max(500)], (i, c) => hosting.command(i, c))
+  handle('hosting:log', [id], (i) => hosting.log(i))
+  handle('hosting:update', [id, z.object({ name: z.string().trim().min(1).max(60), memory, port }).partial()], (i, p) => hosting.update(i, p))
+  handle('hosting:properties', [id], (i) => hosting.properties(i))
+  handle('hosting:setProperties', [id, z.record(z.string().regex(/^[a-z0-9.\-]{1,64}$/), z.string().max(500))], (i, p) => hosting.setProperties(i, p))
+  handle('hosting:remove', [id], (i) => hosting.remove(i))
+  handle('hosting:open', [id], (i) => shell.openPath(hosting.serverDir(hosting.get(i).id)))
+  handle('hosting:searchAddons', [id, addonKind, z.string().max(200), z.number().int().min(0).max(10000), z.string().max(40).optional()], (i, k, q, o, c) => hosting.searchAddons(i, k, q, o, c))
+  handle('hosting:installAddon', [id, addonKind, projectId], (i, k, p) => withJob(`hosting:addon:${p}`, 'Установка', () => hosting.installAddon(i, p, k)))
+  handle('hosting:addons', [id], (i) => hosting.listAddons(i))
+  handle('hosting:toggleAddon', [id, addonKind, addonFile], (i, k, f) => hosting.toggleAddon(i, k, f))
+  handle('hosting:removeAddon', [id, addonKind, addonFile], (i, k, f) => hosting.removeAddon(i, k, f))
+  handle('hosting:backups', [id], (i) => hosting.backups(i))
+  handle('hosting:backup', [id], (i) => withJob(`hosting:backup:${i}`, 'Бэкап сервера', () => hosting.backup(i)))
+  handle('hosting:restore', [id, z.string().regex(/^\d{13}\.zip$/)], (i, b) => hosting.restoreBackup(i, b))
+  handle('hosting:removeBackup', [id, z.string().regex(/^\d{13}\.zip$/)], (i, b) => hosting.removeBackup(i, b))
+  // Playit: the public address of a hosted server
+  handle('hosting:playitStatus', [], () => ({ linked: playit.linked(), running: playit.agentRunning() }))
+  handle('hosting:playitLink', [], () => withJob('playit:link', 'Привязка Playit', async () => playit.link()))
+  handle('hosting:playitCancel', [], () => playit.cancelLink())
+  handle('hosting:playitUnlink', [], async () => {
+    for (const s of hosting.list()) if (s.playit) await hosting.setPlayit(s.id, false)
+    await playit.unlink()
+  })
+  handle('hosting:setPlayit', [id, z.boolean()], (i, on) => withJob(`hosting:playit:${i}`, 'Доступ через интернет', () => hosting.setPlayit(i, on)))
+  // "play on this server": the matching client pack (made once per pack contents), then the game joins it
+  handle('hosting:play', [id], (i) =>
+    withJob('join', 'Сборка под сервер', async (p) => {
+      if (launchState.phase !== 'idle' && launchState.phase !== 'error') throw new Error('Игра уже запущена или запускается')
+      const s = hosting.get(i)
+      const { pack, skipped } = await hosting.clientPack(i)
+      const key = 'host:' + createHash('sha256').update(serializePack(pack)).digest('hex').slice(0, 24)
+      const known = getSettings().joinPacks[key]
+      let instId = known && getInstances().some((x) => x.id === known) ? known : ''
+      if (!instId) {
+        const r = await instances.importShared({ ...pack, name: `${pack.name} (сервер)`.slice(0, 64) }, p)
+        instId = r.instance.id
+        const ids = new Set(getInstances().map((x) => x.id))
+        setSettings({ joinPacks: { ...Object.fromEntries(Object.entries(getSettings().joinPacks).filter(([, v]) => ids.has(v))), [key]: instId } })
+      }
+      if (hosting.status(i).state === 'stopped') await hosting.start(i)
+      startGame(instId, { ip: '127.0.0.1', port: s.port, name: s.name, address: `127.0.0.1:${s.port}` })
+      return { instanceId: instId, skipped }
+    })
+  )
+  // "send to a friend": the same pack and the server's Playit address, as an invite card in a chat
+  handle('hosting:send', [id, chatId], async (i, c) => {
+    const s = hosting.get(i)
+    let address = s.playit ? s.address : undefined
+    if (s.playit && hosting.status(i).state !== 'stopped') address = await hosting.openToInternet(i)
+    if (!address || !isPublicServer(address)) throw new Error('Включите «Доступ через интернет»: локальный адрес друг из другой сети не откроет')
+    const { pack } = await hosting.clientPack(i)
+    return chat.invite(c, serializePack(pack), address)
+  })
 
   handle('screenshots:list', [z.number().int().min(1).max(12)], (n) => screenshots.listScreenshots(n))
   handle('screenshots:open', [id, fileName], (i, f) => shell.openPath(screenshots.screenshotPath(i, f)))
@@ -1036,5 +1120,5 @@ app.on('will-quit', (e) => {
   offlineSent = true
   stability.cleanExit()
   e.preventDefault()
-  void Promise.all([friends.goOffline(), remote.shutdown()]).finally(() => app.quit())
+  void Promise.all([friends.goOffline(), remote.shutdown(), hosting.stopAll()]).finally(() => app.quit())
 })

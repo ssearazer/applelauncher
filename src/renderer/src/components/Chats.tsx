@@ -1,5 +1,6 @@
-import { BarChart3, Check, Gamepad2, Globe, Download, FileText, Mic, Paperclip, Pause, Play, Plus, SendHorizontal, Settings2, Smile, Trash2, Users, Video } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { BarChart3, Check, CheckCheck, CircleAlert, Clock, Copy, Forward, Gamepad2, Globe, Download, FileText, Mic, Paperclip, Pause, Pencil, Pin, PinOff, Play, Plus, Reply, RotateCcw, SendHorizontal, Settings2, Smile, SquareCheck, Trash2, Users, Video, X } from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { createPortal } from 'react-dom'
 import type { ChatEntry, ChatKind, ChatMessage, Friend } from '../../../shared/types'
 import { api, useApp } from '../state'
 import { Button, IconButton, Input, Modal, Toggle, cx } from '../ui'
@@ -79,7 +80,7 @@ export function Chats({ friends, openChat, onOpened }: { friends: Friend[]; open
         </div>
       </aside>
       {chat ? (
-        <ChatView key={chat.id} chat={chat} me={me} onSettings={() => setGroupOpen(chat)} onRead={() => void load()} />
+        <ChatView key={chat.id} chat={chat} chats={chats ?? []} me={me} onSettings={() => setGroupOpen(chat)} onRead={() => void load()} />
       ) : (
         <div className="grid flex-1 place-items-center p-6 text-center text-[13px] text-muted">{t('chat.pick')}</div>
       )}
@@ -124,13 +125,42 @@ function ChatAvatar({ chat, me }: { chat: ChatEntry; me?: number }) {
 
 /* ---------- one chat ---------- */
 
-function ChatView({ chat, me, onSettings, onRead }: { chat: ChatEntry; me?: number; onSettings: () => void; onRead: () => void }) {
+/** a text message not yet on the server: shown with a clock, or a red mark when it failed (kept across restarts) */
+interface Pending extends ChatMessage {
+  status: 'sending' | 'error'
+  replyTo?: number
+}
+const pendingKey = (chat: number) => `al-chat-pending:${chat}`
+const loadPending = (chat: number): Pending[] => {
+  try {
+    return (JSON.parse(localStorage.getItem(pendingKey(chat)) ?? '[]') as Pending[]).map((p) => ({ ...p, status: 'error' }))
+  } catch {
+    return []
+  }
+}
+const savePending = (chat: number, list: Pending[]) => {
+  const failed = list.filter((p) => p.status === 'error')
+  if (failed.length) localStorage.setItem(pendingKey(chat), JSON.stringify(failed))
+  else localStorage.removeItem(pendingKey(chat))
+}
+
+function ChatView({ chat, chats, me, onSettings, onRead }: { chat: ChatEntry; chats: ChatEntry[]; me?: number; onSettings: () => void; onRead: () => void }) {
   const { t, toast } = useApp()
   const [msgs, setMsgs] = useState<ChatMessage[]>()
   const [more, setMore] = useState(false)
+  const [seen, setSeen] = useState(0)
+  const [pinned, setPinned] = useState<ChatMessage | null>(null)
+  const [pending, setPending] = useState<Pending[]>(() => loadPending(chat.id))
+  const [menu, setMenu] = useState<{ m: ChatMessage; x: number; y: number }>()
+  const [reply, setReply] = useState<ChatMessage>()
+  const [editing, setEditing] = useState<ChatMessage>()
+  const [selected, setSelected] = useState<Set<number>>()
+  const [forward, setForward] = useState<string>()
+  const [flash, setFlash] = useState<number>()
   const ver = useRef<number | undefined>(undefined)
   const list = useRef<HTMLDivElement>(null)
   const stick = useRef(true) // the view follows new messages only while it is at the bottom
+  useEffect(() => savePending(chat.id, pending), [chat.id, pending])
 
   // the newest messages replace the window; older ones loaded by scrolling up are kept
   const merge = (fresh: ChatMessage[]) =>
@@ -142,6 +172,8 @@ function ChatView({ chat, me, onSettings, onRead }: { chat: ChatEntry; me?: numb
   read.current = onRead
   const poll = useCallback(async () => {
     const r = await api.chat.messages(chat.id, ver.current)
+    if (r.seen !== undefined) setSeen(r.seen)
+    if (r.pinned !== undefined) setPinned(r.pinned)
     if (r.same) return
     if (ver.current === undefined) setMore(!!r.more)
     ver.current = r.ver
@@ -164,7 +196,7 @@ function ChatView({ chat, me, onSettings, onRead }: { chat: ChatEntry; me?: numb
   }, [poll])
   useLayoutEffect(() => {
     if (stick.current) list.current?.scrollTo({ top: list.current.scrollHeight })
-  }, [msgs])
+  }, [msgs, pending])
 
   const older = async () => {
     const first = msgs?.[0]?.id
@@ -182,12 +214,14 @@ function ChatView({ chat, me, onSettings, onRead }: { chat: ChatEntry; me?: numb
     setMsgs((old) => [...(old ?? []).filter((x) => x.id !== m.id), m])
     ver.current = undefined // the next poll brings the server's view of the chat
   }
+  const fail = (e: unknown) => toast((e as Error).message, 'error')
   const remove = async (m: ChatMessage) => {
+    if (m.id < 0) return setPending((p) => p.filter((x) => x.id !== m.id))
     try {
       await api.chat.remove(m.id)
-      setMsgs((old) => old?.map((x) => (x.id === m.id ? { ...x, kind: 'deleted', text: '', file: undefined, poll: undefined } : x)))
+      setMsgs((old) => old?.map((x) => (x.id === m.id ? { ...x, kind: 'deleted', text: '', file: undefined, poll: undefined, reply: undefined } : x)))
     } catch (e) {
-      toast((e as Error).message, 'error')
+      fail(e)
     }
   }
   const vote = async (m: ChatMessage, options: number[]) => {
@@ -195,30 +229,142 @@ function ChatView({ chat, me, onSettings, onRead }: { chat: ChatEntry; me?: numb
       const v = await api.chat.vote(m.id, options)
       setMsgs((old) => old?.map((x) => (x.id === v.id ? v : x)))
     } catch (e) {
-      toast((e as Error).message, 'error')
+      fail(e)
     }
   }
+
+  // a text goes into the list at once with a clock; the answer swaps it for the real message or marks it failed
+  const deliver = async (p: Pending) => {
+    setPending((old) => [...old.filter((x) => x.id !== p.id), { ...p, status: 'sending' }])
+    stick.current = true
+    try {
+      const m = await api.chat.send(chat.id, p.text, p.replyTo)
+      setPending((old) => old.filter((x) => x.id !== p.id))
+      sent(m)
+    } catch {
+      setPending((old) => old.map((x) => (x.id === p.id ? { ...x, status: 'error' } : x)))
+    }
+  }
+  const onText = async (text: string) => {
+    if (editing) {
+      try {
+        const m = await api.chat.editMsg(chat.id, editing.id, text)
+        setMsgs((old) => old?.map((x) => (x.id === m.id ? m : x)))
+        setEditing(undefined)
+        return true
+      } catch (e) {
+        fail(e)
+        return false
+      }
+    }
+    const self = chat.members.find((x) => x.id === me) ?? { id: me ?? 0, nick: '', avatar: 0 }
+    const r = reply
+    setReply(undefined)
+    void deliver({
+      id: -Date.now(),
+      author: self,
+      mine: true,
+      kind: 'text',
+      text,
+      at: Date.now(),
+      status: 'sending',
+      replyTo: r?.id,
+      ...(r ? { reply: { id: r.id, nick: r.author.nick, kind: r.kind, text: r.text } } : {})
+    })
+    return true
+  }
+
+  const jump = (id: number) => {
+    const el = list.current?.querySelector(`[data-msg="${id}"]`)
+    if (!el) return toast(t('chat.tooOld'))
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    setFlash(id)
+    setTimeout(() => setFlash((f) => (f === id ? undefined : f)), 1400)
+  }
+  const pin = async (msg: number) => {
+    try {
+      const r = await api.chat.pin(chat.id, msg)
+      setPinned(r.pinned)
+    } catch (e) {
+      fail(e)
+    }
+  }
+  const canPin = chat.kind === 'dm' || chat.owner
+  const all: (ChatMessage | Pending)[] = [...(msgs ?? []), ...pending]
+  const picked = all.filter((m) => selected?.has(m.id))
+  const toggle = (id: number) =>
+    setSelected((s) => {
+      const n = new Set(s)
+      if (n.has(id)) n.delete(id)
+      else n.add(id)
+      return n.size ? n : undefined
+    })
+  const copy = (text: string) => void navigator.clipboard.writeText(text).then(() => toast(t('chat.copied')))
+  const textOf = (ms: ChatMessage[]) => ms.filter((m) => m.text && m.kind !== 'invite').map((m) => (ms.length > 1 ? `${m.author.nick}: ${m.text}` : m.text)).join('\n')
 
   return (
     <section className="flex min-w-0 flex-1 flex-col">
       <header className="flex items-center gap-2.5 border-b border-line px-4 py-2.5">
-        <ChatAvatar chat={chat} me={me} />
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[14px] font-semibold">{chat.title}</p>
-          {chat.kind === 'group' && <p className="truncate text-[11px] text-muted">{t('chat.members', { n: chat.members.length })}</p>}
-        </div>
-        {chat.kind === 'group' && (
-          <IconButton label={t('chat.groupSettings')} onClick={onSettings}>
-            <Settings2 size={15} />
-          </IconButton>
+        {selected ? (
+          <>
+            <IconButton label={t('common.cancel')} onClick={() => setSelected(undefined)}>
+              <X size={15} />
+            </IconButton>
+            <p className="flex-1 text-[14px] font-semibold">{t('chat.selected', { n: selected.size })}</p>
+            {textOf(picked) && (
+              <Button size="sm" variant="ghost" onClick={() => setForward(textOf(picked))}>
+                <Forward size={13} /> {t('chat.m.forward')}
+              </Button>
+            )}
+            {textOf(picked) && (
+              <Button size="sm" variant="ghost" onClick={() => { copy(textOf(picked)); setSelected(undefined) }}>
+                <Copy size={13} /> {t('chat.m.copy')}
+              </Button>
+            )}
+            {picked.every((m) => m.mine) && (
+              <Button size="sm" variant="ghost" onClick={() => { for (const m of picked) void remove(m); setSelected(undefined) }}>
+                <Trash2 size={13} /> {t('chat.delete')}
+              </Button>
+            )}
+          </>
+        ) : (
+          <>
+            <ChatAvatar chat={chat} me={me} />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[14px] font-semibold">{chat.title}</p>
+              {chat.kind === 'group' && <p className="truncate text-[11px] text-muted">{t('chat.members', { n: chat.members.length })}</p>}
+            </div>
+            {chat.kind === 'group' && (
+              <IconButton label={t('chat.groupSettings')} onClick={onSettings}>
+                <Settings2 size={15} />
+              </IconButton>
+            )}
+          </>
         )}
       </header>
+      {pinned && (
+        <div className="flex items-center gap-2 border-b border-line px-4 py-1.5">
+          <button onClick={() => jump(pinned.id)} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
+            <span className="h-7 w-[3px] shrink-0 rounded-full bg-fg" aria-hidden />
+            <span className="min-w-0">
+              <span className="block text-[11px] font-semibold">{t('chat.pinned')}</span>
+              <span className="block truncate text-[12px] text-muted">{preview(t, pinned.kind as ChatKind, pinned.kind === 'poll' ? pinned.poll?.q ?? '' : pinned.text)}</span>
+            </span>
+          </button>
+          {canPin && (
+            <IconButton label={t('chat.m.unpin')} onClick={() => void pin(0)}>
+              <PinOff size={14} />
+            </IconButton>
+          )}
+        </div>
+      )}
       <div
         ref={list}
         className="min-h-0 flex-1 overflow-y-auto px-4 py-3"
         onScroll={(e) => {
           const el = e.currentTarget
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+          setMenu(undefined)
         }}
         aria-live="polite"
       >
@@ -228,19 +374,162 @@ function ChatView({ chat, me, onSettings, onRead }: { chat: ChatEntry; me?: numb
           </div>
         )}
         {msgs === undefined && <p className="py-10 text-center text-[13px] text-muted">{t('friends.chatLoading')}</p>}
-        {msgs?.length === 0 && <p className="py-10 text-center text-[13px] text-muted">{t('friends.chatEmpty')}</p>}
+        {msgs?.length === 0 && !pending.length && <p className="py-10 text-center text-[13px] text-muted">{t('friends.chatEmpty')}</p>}
         <div className="flex flex-col gap-1.5">
-          {msgs?.map((m, i) => (
-            <Bubble key={m.id} m={m} group={chat.kind === 'group'} firstOfRun={i === 0 || msgs[i - 1].author.id !== m.author.id} onDelete={() => void remove(m)} onVote={(o) => void vote(m, o)} />
+          {all.map((m, i) => (
+            <Bubble
+              key={m.id}
+              m={m}
+              group={chat.kind === 'group'}
+              firstOfRun={i === 0 || all[i - 1].author.id !== m.author.id}
+              status={'status' in m ? m.status : m.mine ? (m.id <= seen ? 'read' : 'sent') : undefined}
+              selecting={!!selected}
+              selected={!!selected?.has(m.id)}
+              flash={flash === m.id}
+              onDelete={() => void remove(m)}
+              onVote={(o) => void vote(m, o)}
+              onMenu={(e) => setMenu({ m, x: e.clientX, y: e.clientY })}
+              onSelect={() => toggle(m.id)}
+              onJump={jump}
+            />
           ))}
         </div>
       </div>
-      <Composer chat={chat} onSent={sent} />
+      <Composer chat={chat} onSent={sent} onText={onText} reply={reply} editing={editing} onCancel={() => { setReply(undefined); setEditing(undefined) }} />
+      {menu && (
+        <MessageMenu
+          at={menu}
+          onClose={() => setMenu(undefined)}
+          items={
+            'status' in menu.m
+              ? [
+                  ...((menu.m as Pending).status === 'error' ? [{ icon: RotateCcw, label: t('chat.m.retry'), run: () => void deliver(menu.m as Pending) }] : []),
+                  { icon: Copy, label: t('chat.m.copy'), run: () => copy(menu.m.text) },
+                  { icon: Trash2, label: t('chat.delete'), danger: true, run: () => void remove(menu.m) }
+                ]
+              : [
+                  { icon: Reply, label: t('chat.m.reply'), run: () => { setEditing(undefined); setReply(menu.m) } },
+                  ...(menu.m.text && menu.m.kind !== 'invite' ? [{ icon: Copy, label: t('chat.m.copy'), run: () => copy(menu.m.text) }] : []),
+                  ...(menu.m.text && menu.m.kind !== 'invite' ? [{ icon: Forward, label: t('chat.m.forward'), run: () => setForward(menu.m.text) }] : []),
+                  ...(canPin ? [pinned?.id === menu.m.id ? { icon: PinOff, label: t('chat.m.unpin'), run: () => void pin(0) } : { icon: Pin, label: t('chat.m.pin'), run: () => void pin(menu.m.id) }] : []),
+                  ...(menu.m.mine && menu.m.kind === 'text' ? [{ icon: Pencil, label: t('chat.m.edit'), run: () => { setReply(undefined); setEditing(menu.m) } }] : []),
+                  ...(menu.m.file ? [{ icon: Download, label: t('chat.m.saveAs'), run: () => void api.chat.save(menu.m.id, menu.m.file!.name).then((ok) => ok && toast(t('chat.saved')), fail) }] : []),
+                  { icon: SquareCheck, label: t('chat.m.select'), run: () => toggle(menu.m.id) },
+                  ...(menu.m.mine ? [{ icon: Trash2, label: t('chat.delete'), danger: true, sep: true, run: () => void remove(menu.m) }] : [])
+                ]
+          }
+        />
+      )}
+      <Modal open={forward !== undefined} onClose={() => setForward(undefined)} title={t('chat.forwardTo')} width={380}>
+        <div className="flex max-h-[360px] flex-col overflow-y-auto">
+          {chats.map((c) => (
+            <button
+              key={c.id}
+              className="flex items-center gap-2.5 rounded-[10px] px-2 py-2 text-left hover:bg-hover"
+              onClick={async () => {
+                const text = forward!
+                setForward(undefined)
+                setSelected(undefined)
+                try {
+                  await api.chat.send(c.id, text)
+                  toast(t('chat.forwarded', { name: c.title }))
+                  if (c.id === chat.id) ver.current = undefined
+                } catch (e) {
+                  fail(e)
+                }
+              }}
+            >
+              <ChatAvatar chat={c} me={me} />
+              <span className="truncate text-[13px] font-medium">{c.title}</span>
+            </button>
+          ))}
+        </div>
+      </Modal>
     </section>
   )
 }
 
-function Bubble({ m, group, firstOfRun, onDelete, onVote }: { m: ChatMessage; group: boolean; firstOfRun: boolean; onDelete: () => void; onVote: (options: number[]) => void }) {
+interface MenuItem {
+  icon: typeof Copy
+  label: string
+  run: () => void
+  danger?: boolean
+  sep?: boolean
+}
+/** the right-click menu of a message, Telegram-style: frosted, kept inside the window, closed by Esc or a click elsewhere */
+function MessageMenu({ at, items, onClose }: { at: { x: number; y: number }; items: MenuItem[]; onClose: () => void }) {
+  const box = useRef<HTMLDivElement>(null)
+  const [pos, setPos] = useState({ left: at.x, top: at.y })
+  useLayoutEffect(() => {
+    const r = box.current!.getBoundingClientRect()
+    setPos({ left: Math.min(at.x, window.innerWidth - r.width - 8), top: Math.min(at.y, window.innerHeight - r.height - 8) })
+    box.current!.querySelector('button')?.focus()
+  }, [at.x, at.y])
+  useEffect(() => {
+    const down = (e: MouseEvent) => !box.current?.contains(e.target as Node) && onClose()
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('mousedown', down)
+    window.addEventListener('keydown', key)
+    window.addEventListener('blur', onClose)
+    window.addEventListener('resize', onClose)
+    return () => {
+      window.removeEventListener('mousedown', down)
+      window.removeEventListener('keydown', key)
+      window.removeEventListener('blur', onClose)
+      window.removeEventListener('resize', onClose)
+    }
+  }, [onClose])
+  return createPortal(
+    <div
+      ref={box}
+      role="menu"
+      style={pos}
+      onContextMenu={(e) => e.preventDefault()}
+      className="msg-menu fixed z-[200] w-[210px] rounded-[12px] border border-white/10 bg-[rgba(28,28,30,0.88)] p-1 text-[13px] text-white shadow-[0_16px_40px_rgba(0,0,0,0.5)] backdrop-blur-xl"
+      onKeyDown={(e) => {
+        if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+        e.preventDefault()
+        const all = [...box.current!.querySelectorAll('button')]
+        const i = all.indexOf(document.activeElement as HTMLButtonElement)
+        all[(i + (e.key === 'ArrowDown' ? 1 : all.length - 1)) % all.length]?.focus()
+      }}
+    >
+      {items.map(({ icon: Icon, label, run, danger, sep }) => (
+        <div key={label}>
+          {sep && <div className="mx-1.5 my-1 h-px bg-white/10" />}
+          <button
+            role="menuitem"
+            className={cx('flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-left outline-none hover:bg-white/10 focus-visible:bg-white/10', danger && 'text-[#ff453a]')}
+            onClick={() => {
+              onClose()
+              run()
+            }}
+          >
+            <Icon size={15} aria-hidden /> {label}
+          </button>
+        </div>
+      ))}
+    </div>,
+    document.body
+  )
+}
+
+type Status = 'sending' | 'error' | 'sent' | 'read'
+interface BubbleProps {
+  m: ChatMessage
+  group: boolean
+  firstOfRun: boolean
+  status?: Status
+  selecting: boolean
+  selected: boolean
+  flash: boolean
+  onDelete: () => void
+  onVote: (options: number[]) => void
+  onMenu: (e: ReactMouseEvent) => void
+  onSelect: () => void
+  onJump: (id: number) => void
+}
+function Bubble({ m, group, firstOfRun, status, selecting, selected, flash, onDelete, onVote, onMenu, onSelect, onJump }: BubbleProps) {
   const { t, toast } = useApp()
   const [full, setFull] = useState(false)
   const [host, setHost] = useState(false)
@@ -254,10 +543,48 @@ function Bubble({ m, group, firstOfRun, onDelete, onVote }: { m: ChatMessage; gr
     }
   }
   return (
-    <div className={cx('group/msg flex max-w-[78%] items-end gap-2', m.mine ? 'self-end flex-row-reverse' : 'self-start')}>
+    <div
+      data-msg={m.id}
+      onContextMenu={(e) => {
+        if (m.kind === 'deleted') return
+        e.preventDefault()
+        onMenu(e)
+      }}
+      onClickCapture={(e) => {
+        if (!selecting) return
+        e.preventDefault()
+        e.stopPropagation()
+        onSelect()
+      }}
+      className={cx(
+        'group/msg relative flex max-w-[78%] items-end gap-2 rounded-[16px] transition-[background-color,box-shadow] duration-300',
+        m.mine ? 'self-end flex-row-reverse' : 'self-start',
+        selecting && 'cursor-pointer',
+        (selected || flash) && 'bg-hover shadow-[0_0_0_4px_var(--hover)]'
+      )}
+    >
+      {selecting && (
+        <span className={cx('grid size-5 shrink-0 place-items-center self-center rounded-full border', selected ? 'border-transparent bg-accent text-accent-fg' : 'border-line')} aria-hidden>
+          {selected && <Check size={12} />}
+        </span>
+      )}
+      {status === 'error' && (
+        <span className="grid size-5 shrink-0 place-items-center self-center rounded-full bg-[#ff453a] text-white" aria-label={t('chat.notSent')}>
+          <CircleAlert size={13} />
+        </span>
+      )}
       {group && !m.mine && <span className="w-7 shrink-0">{firstOfRun && <SiteAvatar user={m.author} size={28} />}</span>}
-      <div className={cx('min-w-0', !bare && 'rounded-[14px] px-3 py-1.5', !bare && (m.mine ? 'bg-accent text-accent-fg' : 'border border-line bg-hover'))} title={time}>
+      <div className={cx('min-w-0', !bare && 'rounded-[14px] px-3 py-1.5', !bare && (status === 'error' ? 'border border-[#ff453a]/50 bg-[#ff453a]/12' : m.mine ? 'bg-accent text-accent-fg' : 'border border-line bg-hover'), status === 'sending' && 'opacity-75')} title={time}>
         {group && !m.mine && firstOfRun && <p className="mb-0.5 text-[11px] font-semibold text-muted">{m.author.nick}</p>}
+        {m.reply && (
+          <button
+            onClick={() => onJump(m.reply!.id)}
+            className={cx('mb-1 block max-w-[280px] rounded-[6px] border-l-2 py-0.5 pr-2 pl-2 text-left text-[12px]', m.mine && status !== 'error' ? 'border-accent-fg/60 bg-black/10' : 'border-fg/50 bg-hover')}
+          >
+            <span className="block font-semibold">{m.reply.nick || t('chat.deleted')}</span>
+            <span className="block truncate opacity-80">{m.reply.kind === 'deleted' ? t('chat.deleted') : preview(t, m.reply.kind, m.reply.text)}</span>
+          </button>
+        )}
         {m.kind === 'deleted' && <p className="text-[12px] italic opacity-70">{t('chat.deleted')}</p>}
         {m.kind === 'image' && (
           <button onClick={() => setFull(true)} className="block overflow-hidden rounded-[12px]" aria-label={t('chat.k.image')}>
@@ -294,7 +621,13 @@ function Bubble({ m, group, firstOfRun, onDelete, onVote }: { m: ChatMessage; gr
         {m.kind === 'ask' && !m.mine && <WorldHost open={host} onClose={() => setHost(false)} nick={m.author.nick} />}
         {m.kind === 'invite' && <InviteCard m={m} />}
         {m.text && m.kind !== 'deleted' && m.kind !== 'invite' && <p className={cx('select-text whitespace-pre-wrap break-words text-[13px]', m.kind !== 'text' && 'mt-1')}>{m.text}</p>}
-        {!bare && <p className={cx('mt-0.5 text-right text-[10px]', m.mine ? 'opacity-70' : 'text-muted')}>{time.split(', ').pop()}</p>}
+        {!bare && (
+          <p className={cx('mt-0.5 flex items-center justify-end gap-1 text-[10px]', status === 'error' ? 'text-[#ff8a80]' : m.mine ? 'opacity-70' : 'text-muted')}>
+            {m.edited && <span>{t('chat.edited')}</span>}
+            {status === 'error' ? t('chat.notSent') : time.split(', ').pop()}
+            {m.mine && status && status !== 'error' && <StatusMark status={status} />}
+          </p>
+        )}
       </div>
       <span className="flex shrink-0 flex-col gap-1 opacity-0 transition-opacity group-hover/msg:opacity-100 focus-within:opacity-100">
         {m.file && m.kind !== 'file' && (
@@ -302,7 +635,7 @@ function Bubble({ m, group, firstOfRun, onDelete, onVote }: { m: ChatMessage; gr
             <Download size={13} />
           </IconButton>
         )}
-        {m.mine && m.kind !== 'deleted' && (
+        {m.mine && m.kind !== 'deleted' && m.id > 0 && (
           <IconButton label={t('chat.delete')} onClick={onDelete}>
             <Trash2 size={13} />
           </IconButton>
@@ -315,6 +648,12 @@ function Bubble({ m, group, firstOfRun, onDelete, onVote }: { m: ChatMessage; gr
       )}
     </div>
   )
+}
+
+function StatusMark({ status }: { status: Exclude<Status, 'error'> }) {
+  const { t } = useApp()
+  const Icon = status === 'sending' ? Clock : status === 'read' ? CheckCheck : Check
+  return <Icon size={status === 'sending' ? 10 : 12} aria-label={t(`chat.st.${status}`)} />
 }
 
 function VoicePlayer({ id, dur, mine }: { id: number; dur: number; mine: boolean }) {
@@ -428,7 +767,15 @@ function InviteCard({ m }: { m: ChatMessage }) {
   )
 }
 
-function Composer({ chat, onSent }: { chat: ChatEntry; onSent: (m: ChatMessage) => void }) {
+function Composer({ chat, onSent, onText, reply, editing, onCancel }: {
+  chat: ChatEntry
+  onSent: (m: ChatMessage) => void
+  /** a text message: shown at once with a clock, sent by the chat view */
+  onText: (text: string) => Promise<boolean>
+  reply?: ChatMessage
+  editing?: ChatMessage
+  onCancel: () => void
+}) {
   const { t, toast, launch } = useApp()
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -448,12 +795,22 @@ function Composer({ chat, onSent }: { chat: ChatEntry; onSent: (m: ChatMessage) 
       return false
     }
   }
+  // the text being changed fills the box; leaving edit mode empties it
+  useEffect(() => {
+    setText(editing ? editing.text : '')
+    if (editing || reply) requestAnimationFrame(() => box.current?.focus())
+  }, [editing, reply])
   const send = async () => {
     const body = text.trim()
     if (!body || busy) return
-    setBusy(true)
-    if (await run(() => api.chat.send(chat.id, body))) setText('')
-    setBusy(false)
+    if (editing) {
+      setBusy(true)
+      if (await onText(body)) setText('')
+      setBusy(false)
+      return
+    }
+    setText('')
+    void onText(body)
   }
   const sendFiles = async (files: File[]) => {
     for (const f of files) {
@@ -489,6 +846,18 @@ function Composer({ chat, onSent }: { chat: ChatEntry; onSent: (m: ChatMessage) 
       }}
     >
       {progress && <p className="mb-2 truncate text-[12px] text-muted" role="status">{progress}</p>}
+      {(reply || editing) && (
+        <div className="mb-2 flex items-center gap-2.5 rounded-[10px] border-l-[3px] border-fg bg-hover py-1.5 pr-1.5 pl-3">
+          {editing ? <Pencil size={14} className="shrink-0 text-muted" /> : <Reply size={14} className="shrink-0 text-muted" />}
+          <div className="min-w-0 flex-1 text-[12px]">
+            <p className="font-semibold">{editing ? t('chat.editing') : t('chat.replyTo', { nick: reply!.author.nick })}</p>
+            <p className="truncate text-muted">{preview(t, (editing ?? reply)!.kind as ChatKind, (editing ?? reply)!.text)}</p>
+          </div>
+          <IconButton label={t('common.cancel')} onClick={onCancel}>
+            <X size={14} />
+          </IconButton>
+        </div>
+      )}
       {record ? (
         <Recorder
           mode={record}
@@ -542,7 +911,7 @@ function Composer({ chat, onSent }: { chat: ChatEntry; onSent: (m: ChatMessage) 
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault()
                 void send()
-              }
+              } else if (e.key === 'Escape' && (reply || editing)) onCancel()
             }}
           />
           <IconButton label={t('chat.emoji')} onClick={() => setEmoji((v) => !v)}>

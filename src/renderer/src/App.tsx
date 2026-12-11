@@ -1,5 +1,5 @@
 import { Cosmetics, SupportDialog } from './components/SupportDialogs'
-import { AnimatePresence, motion } from 'framer-motion'
+import { cx } from './ui'
 import { useEffect, useLayoutEffect } from 'react'
 import { AiDock } from './components/AiDock'
 import { Intro } from './components/Intro'
@@ -14,6 +14,7 @@ import { Home } from './pages/Home'
 import { Mods } from './pages/Mods'
 import { Packs } from './pages/Packs'
 import { Servers } from './pages/Servers'
+import { Hosting } from './pages/Hosting'
 import { Settings } from './pages/Settings'
 import { Skins } from './pages/Skins'
 import { Friends } from './pages/Friends'
@@ -27,7 +28,7 @@ import { setSoundTheme } from './sounds'
 // game versions and screenshots live on the packs page as tabs; their old page names open those tabs
 const PackVersions = () => <Packs initial="versions" />
 const PackShots = () => <Packs initial="shots" />
-const PAGES = { home: Home, versions: PackVersions, mods: Mods, packs: Packs, servers: Servers, friends: Friends, skins: Skins, screenshots: PackShots, settings: Settings, cosmetics: Cosmetics }
+const PAGES = { home: Home, versions: PackVersions, mods: Mods, packs: Packs, servers: Servers, hosting: Hosting, friends: Friends, skins: Skins, screenshots: PackShots, settings: Settings, cosmetics: Cosmetics }
 
 export function App() {
   const { page, settings, supporter, setSettings } = useApp()
@@ -51,11 +52,11 @@ export function App() {
       <div className="flex min-w-0 flex-1 flex-col">
         <TitleBar />
         <main className="min-h-0 flex-1 overflow-y-auto px-10 pb-8">
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div key={page} className="mx-auto h-full max-w-[1040px]" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.18, ease: 'easeOut' }}>
-              <Page />
-            </motion.div>
-          </AnimatePresence>
+          {/* a CSS fade-in, keyed by page: with AnimatePresence mode="wait" a quick run of clicks could leave the old page's exit
+              unfinished and the new page never mounted (a blank screen until it caught up) */}
+          <div key={page} className={cx('mx-auto h-full max-w-[1040px]', settings.animations && 'page-in')}>
+            <Page />
+          </div>
         </main>
       </div>
       <AccountsDialog />

@@ -5,6 +5,7 @@ import type {
   CloudRestoreResult,
   ChatEntry,
   ChatMessage,
+  ChatPage,
   FriendsView,
   SiteProfile,
   BoostPlan, ContentFile, ContentKind, GameSession, MarketItem, PackIssue, WardrobeSkin,
@@ -12,6 +13,7 @@ import type {
   CloudWorld
 } from '../shared/types'
 import type { Server, ServerStatus } from '../shared/servers'
+import type { CoreBuild, CoreId, CreateInput, HostAddon, HostBackup, HostInfo, HostLog, HostStatus, HostedServer } from '../shared/hosting'
 import type { SupporterState } from '../shared/supporter'
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string }
@@ -70,6 +72,45 @@ const api = {
     logs: () => call<string[]>('launch:logs'),
     onState: (cb: (s: LaunchState) => void) => on('launch:state', cb),
     onLog: (cb: (line: string) => void) => on('log', cb)
+  },
+  hosting: {
+    list: () => call<HostedServer[]>('hosting:list'),
+    statuses: () => call<HostStatus[]>('hosting:statuses'),
+    info: () => call<HostInfo>('hosting:info'),
+    versions: (core: CoreId) => call<string[]>('hosting:versions', core),
+    builds: (core: CoreId, mc: string) => call<CoreBuild[]>('hosting:builds', core, mc),
+    create: (input: CreateInput & { eula: true }) => call<HostedServer>('hosting:create', input),
+    start: (id: string) => call<void>('hosting:start', id),
+    stop: (id: string) => call<void>('hosting:stop', id),
+    restart: (id: string) => call<void>('hosting:restart', id),
+    command: (id: string, text: string) => call<void>('hosting:command', id, text),
+    log: (id: string) => call<string[]>('hosting:log', id),
+    update: (id: string, patch: { name?: string; memory?: number; port?: number }) => call<HostedServer>('hosting:update', id, patch),
+    properties: (id: string) => call<Record<string, string>>('hosting:properties', id),
+    setProperties: (id: string, patch: Record<string, string>) => call<Record<string, string>>('hosting:setProperties', id, patch),
+    remove: (id: string) => call<void>('hosting:remove', id),
+    open: (id: string) => call<string>('hosting:open', id),
+    searchAddons: (id: string, kind: 'mods' | 'plugins', query: string, offset: number, category?: string) =>
+      call<{ hits: { id: string; slug: string; title: string; description: string; icon?: string; downloads: number; author: string }[]; total: number }>('hosting:searchAddons', id, kind, query, offset, category),
+    installAddon: (id: string, kind: 'mods' | 'plugins', project: string) => call<string[]>('hosting:installAddon', id, kind, project),
+    addons: (id: string) => call<(HostAddon & { project?: string })[]>('hosting:addons', id),
+    toggleAddon: (id: string, kind: 'mods' | 'plugins', file: string) => call<void>('hosting:toggleAddon', id, kind, file),
+    removeAddon: (id: string, kind: 'mods' | 'plugins', file: string) => call<void>('hosting:removeAddon', id, kind, file),
+    backups: (id: string) => call<HostBackup[]>('hosting:backups', id),
+    backup: (id: string) => call<HostBackup>('hosting:backup', id),
+    restore: (id: string, backup: string) => call<void>('hosting:restore', id, backup),
+    removeBackup: (id: string, backup: string) => call<void>('hosting:removeBackup', id, backup),
+    playitStatus: () => call<{ linked: boolean; running: boolean }>('hosting:playitStatus'),
+    /** opens playit.gg in the browser and resolves once the player approved it there */
+    playitLink: () => call<boolean>('hosting:playitLink'),
+    playitCancel: () => call<void>('hosting:playitCancel'),
+    playitUnlink: () => call<void>('hosting:playitUnlink'),
+    setPlayit: (id: string, on: boolean) => call<HostedServer>('hosting:setPlayit', id, on),
+    /** builds the client pack for this server, starts the server if needed and joins it */
+    play: (id: string) => call<{ instanceId: string; skipped: string[] }>('hosting:play', id),
+    send: (id: string, chat: number) => call<ChatMessage>('hosting:send', id, chat),
+    onLog: (cb: (l: HostLog) => void) => on('hosting:log', cb),
+    onStatus: (cb: (s: HostStatus) => void) => on('hosting:status', cb)
   },
   servers: {
     list: () => call<Server[]>('servers:list'),
@@ -230,9 +271,11 @@ const api = {
     group: (title: string, members: number[]) => call<ChatEntry>('chat:group', title, members),
     edit: (chat: number, change: { title?: string; add?: number[]; remove?: number[] }) => call<ChatEntry>('chat:edit', chat, change),
     leave: (chat: number) => call<{ ok: true }>('chat:leave', chat),
-    messages: (chat: number, ver?: number, before?: number) => call<{ ver: number; same?: boolean; messages?: ChatMessage[]; more?: boolean }>('chat:messages', chat, ver, before),
+    messages: (chat: number, ver?: number, before?: number) => call<ChatPage>('chat:messages', chat, ver, before),
     closed: () => call<void>('chat:closed'),
-    send: (chat: number, text: string) => call<ChatMessage>('chat:send', chat, text),
+    send: (chat: number, text: string, reply?: number) => call<ChatMessage>('chat:send', chat, text, ...(reply ? [reply] : [])),
+    editMsg: (chat: number, msg: number, text: string) => call<ChatMessage>('chat:editMsg', chat, msg, text),
+    pin: (chat: number, msg: number) => call<{ seen: number; pinned: ChatMessage | null }>('chat:pin', chat, msg),
     poll: (chat: number, question: string, options: string[], multi: boolean) => call<ChatMessage>('chat:poll', chat, question, options, multi),
     vote: (msg: number, options: number[]) => call<ChatMessage>('chat:vote', msg, options),
     /** asks the friend in a one-to-one chat to open their single-player world */
