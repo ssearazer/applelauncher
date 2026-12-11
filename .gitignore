@@ -8,3 +8,4 @@ installer/.payload/
 installer/build/
 installer/payload/
 build/remote/
+build/icon.icns
