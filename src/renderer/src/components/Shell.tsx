@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { Blocks, Boxes, Heart, Users, Sparkles, Copy, ExternalLink, Home, Images, Layers, LogIn, Plus, Server, Settings, Shirt, Trash2, UserRound, X } from 'lucide-react'
+import { Blocks, Boxes, Users, Lock, Sparkles, Copy, ExternalLink, Home, Images, Layers, LogIn, Plus, Server, Settings, Shirt, Trash2, UserRound, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { api, formatBytes, useApp, type Page } from '../state'
 import { Button, IconButton, Input, Modal, Progress, cx } from '../ui'
@@ -39,11 +39,12 @@ const NAV: { id: Page; icon: typeof Home }[] = [
   { id: 'packs', icon: Layers },
   { id: 'mods', icon: Boxes },
   { id: 'servers', icon: Server },
-  { id: 'friends', icon: Users }
+  { id: 'friends', icon: Users },
+  { id: 'cosmetics', icon: Sparkles }
 ]
 /** pages that have no button of their own light up the section they belong to */
 const SECTION: Partial<Record<Page, Page>> = { versions: 'packs', screenshots: 'packs' }
-const PAGES: Page[] = ['home', 'versions', 'mods', 'packs', 'servers', 'friends', 'skins', 'screenshots', 'settings']
+const PAGES: Page[] = ['home', 'versions', 'mods', 'packs', 'servers', 'friends', 'skins', 'screenshots', 'settings', 'cosmetics']
 export function Sidebar() {
   const { page, go, t, account, dialogs, supporter } = useApp()
   const section = SECTION[page] ?? page
@@ -81,6 +82,8 @@ export function Sidebar() {
             {section === id && <motion.span layoutId="nav" transition={{ type: 'spring', stiffness: 550, damping: 45 }} className="absolute inset-0 rounded-[12px] bg-press" />}
             <Icon size={18} strokeWidth={1.6} className="relative" aria-hidden />
             <span className="relative">{t(`nav.${id}`)}</span>
+            {/* closed until a subscription: the page then shows what it gives */}
+            {id === 'cosmetics' && !supporter.active && <Lock size={14} strokeWidth={1.8} className="relative ml-auto" aria-label={t('cos.lockedHint')} />}
             {id === 'friends' && requests > 0 && (
               <span className="relative ml-auto grid h-[18px] min-w-[18px] place-items-center rounded-full bg-[#ff453a] px-1 text-[11px] font-semibold text-white" aria-label={t('friends.requestsN', { n: requests })}>
                 {requests}
@@ -110,13 +113,6 @@ export function Sidebar() {
         <Settings size={18} strokeWidth={1.6} />
       </IconButton>
       </div>
-      <button
-        onClick={() => dialogs.setSupport(supporter.active ? 'cosmetics' : 'perks')}
-        className="ml-[56px] mt-0.5 inline-flex items-center gap-1.5 rounded-full border border-accent/40 bg-accent/10 px-2.5 py-1 text-[11.5px] font-medium text-accent transition-colors hover:bg-accent/20"
-      >
-        {supporter.active ? <Sparkles size={12} aria-hidden /> : <Heart size={12} fill="currentColor" aria-hidden />}
-        {t(supporter.active ? 'cos.title' : 'sup.pill')}
-      </button>
       </div>
     </aside>
   )

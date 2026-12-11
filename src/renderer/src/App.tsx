@@ -1,4 +1,4 @@
-import { CosmeticsDialog, SupportDialog } from './components/SupportDialogs'
+import { Cosmetics, SupportDialog } from './components/SupportDialogs'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useEffect, useLayoutEffect } from 'react'
 import { AiDock } from './components/AiDock'
@@ -27,7 +27,7 @@ import { setSoundTheme } from './sounds'
 // game versions and screenshots live on the packs page as tabs; their old page names open those tabs
 const PackVersions = () => <Packs initial="versions" />
 const PackShots = () => <Packs initial="shots" />
-const PAGES = { home: Home, versions: PackVersions, mods: Mods, packs: Packs, servers: Servers, friends: Friends, skins: Skins, screenshots: PackShots, settings: Settings }
+const PAGES = { home: Home, versions: PackVersions, mods: Mods, packs: Packs, servers: Servers, friends: Friends, skins: Skins, screenshots: PackShots, settings: Settings, cosmetics: Cosmetics }
 
 export function App() {
   const { page, settings, supporter, setSettings } = useApp()
@@ -60,7 +60,6 @@ export function App() {
       </div>
       <AccountsDialog />
       <SupportDialog />
-      <CosmeticsDialog />
       <LogDialog />
       <JoinServerDialog />
       <PreflightDialog />
