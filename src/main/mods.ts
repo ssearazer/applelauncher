@@ -16,6 +16,7 @@ export interface MrVersion {
   project_id: string
   name?: string
   version_number: string
+  changelog?: string | null
   version_type?: 'release' | 'beta' | 'alpha'
   date_published?: string
   downloads?: number
@@ -368,7 +369,7 @@ export async function checkUpdates(instanceId: string): Promise<ModUpdate[]> {
       const v = latest[hashes[i]]
       const e = f.entry!
       if (v && v.id !== e.versionId && v.project_id === e.projectId) {
-        out.push({ file: f.file, title: e.title, iconUrl: e.iconUrl, source: 'modrinth', projectId: e.projectId, versionId: v.id, from: e.version, to: v.version_number })
+        out.push({ file: f.file, title: e.title, iconUrl: e.iconUrl, source: 'modrinth', projectId: e.projectId, versionId: v.id, from: e.version, to: v.version_number, ...(v.changelog?.trim() ? { changelog: v.changelog.trim().slice(0, 3000) } : {}) })
       }
     })
   }

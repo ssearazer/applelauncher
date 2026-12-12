@@ -13,6 +13,8 @@ export function AppIcon({ size = 22 }: { size?: number }) {
   return <img src={iconUrl} width={size} height={size} alt="" draggable={false} />
 }
 
+const RANK_STYLE = { moder: 'border-[#64d2ff]/60 text-[#64d2ff]', helper: 'border-[#30d158]/60 text-[#30d158]', tester: 'border-[#bf5af2]/60 text-[#bf5af2]' } as const
+
 /** Own applelauncher.site profile while an account is linked: reloaded on sign-in or sign-out and when the window comes back to focus (a new avatar uploaded on the site). */
 function useSiteProfile() {
   const [p, setP] = useState<SiteProfile | null>(null)
@@ -104,14 +106,21 @@ export function Sidebar() {
         {site?.id && site.avatar ? <SiteAvatar user={{ id: site.id, nick: site.nick ?? '', avatar: site.avatar, frame: site.frame }} size={34} /> : account ? <Avatar accountId={account.id} skinUrl={account.skinUrl} name={account.name} size={34} /> : <div className="grid size-[34px] place-items-center rounded-[8px] border border-line text-muted"><UserRound size={16} /></div>}
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate text-[14px] font-semibold">{account?.name ?? t('accounts.none')}</span>
-            {site?.mod ? (
-              <span className="shrink-0 rounded-full border border-[#ff453a]/60 bg-[#ff453a]/15 px-1.5 py-px text-[10px] font-semibold tracking-[0.02em] text-[#ff6961]">Admin</span>
-            ) : (
-              supporter.active && <span title={t('sup.active')} className="shrink-0 rounded-full border border-accent/50 px-1.5 py-px text-[10px] font-semibold tracking-[0.02em] text-accent">{t('sup.badge')}</span>
-            )}
+            <span className="text-[14px] leading-tight font-semibold break-all">{account?.name ?? t('accounts.none')}</span>
           </div>
-          <div className="truncate text-[12px] text-muted">{account ? t(account.offline ? 'accounts.offline' : account.valid ? 'accounts.licensed' : 'accounts.expired') : t('accounts.signInHint')}</div>
+          {/* the badge sits on the second line and the text wraps instead of being cut */}
+          <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+              {site?.owner ? (
+                <span className="shrink-0 rounded-full border border-[#ffd60a]/60 bg-[#ffd60a]/15 px-1.5 py-px text-[10px] font-semibold tracking-[0.02em] text-[#ffd60a]">{t('badge.owner')}</span>
+              ) : site?.mod ? (
+                <span className="shrink-0 rounded-full border border-[#ff453a]/60 bg-[#ff453a]/15 px-1.5 py-px text-[10px] font-semibold tracking-[0.02em] text-[#ff6961]">Admin</span>
+              ) : site?.rank ? (
+                <span className={cx('shrink-0 rounded-full border px-1.5 py-px text-[10px] font-semibold tracking-[0.02em]', RANK_STYLE[site.rank])}>{t(`badge.${site.rank}`)}</span>
+              ) : (
+                supporter.active && <span title={t('sup.active')} className="shrink-0 rounded-full border border-accent/50 px-1.5 py-px text-[10px] font-semibold tracking-[0.02em] text-accent">{t('sup.badge')}</span>
+              )}
+            <span className="text-[12px] leading-tight text-muted">{account ? t(account.offline ? 'accounts.offline' : account.valid ? 'accounts.licensed' : 'accounts.expired') : t('accounts.signInHint')}</span>
+          </div>
         </div>
       </button>
       <IconButton label={t('nav.settings')} title={t('nav.settings')} aria-current={page === 'settings' ? 'page' : undefined} onClick={() => go('settings')} className={cx('shrink-0', page === 'settings' && 'bg-press text-fg')}>

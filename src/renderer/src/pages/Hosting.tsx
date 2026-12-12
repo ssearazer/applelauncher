@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import {
-  ArchiveRestore, ArrowLeft, Blocks, Box, Check, CircleHelp, Copy, Download, ExternalLink, FolderOpen, Gamepad2, Globe, Layers, Play, Plus, Puzzle,
+  ArchiveRestore, ArrowLeft, Blocks, Box, Check, CircleHelp, Radar, Copy, Download, ExternalLink, FolderOpen, Gamepad2, Globe, Layers, Play, Plus, Puzzle,
   RotateCcw, Send, ServerCog, Sparkles, Square, Terminal, Trash2, Users, Wand2
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -736,9 +736,11 @@ function InternetBar({ server, status, onChanged }: { server: HostedServer; stat
     })
   const on = !!server.playit && linked
   const [guide, setGuide] = useState(false)
+  const [reach, setReach] = useState(false)
   return (
     <div className="mb-4 flex items-center gap-3.5 rounded-[16px] border border-line bg-card px-4 py-3">
       <PlayitGuide open={guide} onClose={() => setGuide(false)} />
+      <ReachCheck open={reach} onClose={() => setReach(false)} server={server} live={live} on={!!on} onGuide={() => { setReach(false); setGuide(true) }} />
       <span className={cx('grid size-9 shrink-0 place-items-center rounded-[10px]', on ? 'bg-[#30d158]/15 text-[#30d158]' : 'bg-hover text-muted')}>
         <Globe size={17} />
       </span>
@@ -757,6 +759,7 @@ function InternetBar({ server, status, onChanged }: { server: HostedServer; stat
         )}
       </div>
       <IconButton label={t('host.guide.open')} onClick={() => setGuide(true)}><CircleHelp size={16} /></IconButton>
+      {!linking && <Button size="sm" onClick={() => setReach(true)}><Radar size={13} /> {t('host.reach.btn')}</Button>}
       {linking ? (
         <Button size="sm" onClick={() => void api.hosting.playitCancel()}>{t('common.cancel')}</Button>
       ) : on ? (
@@ -787,6 +790,49 @@ function InternetBar({ server, status, onChanged }: { server: HostedServer; stat
         </Button>
       )}
     </div>
+  )
+}
+
+type ReachStep = { ok: boolean | null; title: string; text?: string }
+/** "Can friends see me?": the server is running, the tunnel has an address, and that address answers from the internet */
+function ReachCheck({ open, onClose, server, live, on, onGuide }: { open: boolean; onClose: () => void; server: HostedServer; live: boolean; on: boolean; onGuide: () => void }) {
+  const { t } = useApp()
+  const [steps, setSteps] = useState<ReachStep[]>()
+  const run = useCallback(async () => {
+    const out: ReachStep[] = [{ ok: live, title: t(live ? 'host.reach.running' : 'host.reach.stopped'), text: live ? undefined : t('host.reach.stoppedText') }]
+    out.push(on && server.address ? { ok: true, title: t('host.reach.tunnel', { a: server.address }) } : { ok: false, title: t('host.reach.noTunnel'), text: t('host.reach.noTunnelText') })
+    if (!live || !on || !server.address) {
+      out.push({ ok: null, title: t('host.reach.skipped') })
+      return setSteps(out)
+    }
+    setSteps([...out, { ok: null, title: t('host.reach.pinging') }])
+    const s = await api.hosting.reach(server.address).catch(() => ({ online: false }) as { online: boolean; ping?: number })
+    out.push(s.online ? { ok: true, title: t('host.reach.ok', { ms: s.ping ?? '—' }), text: t('host.reach.okText') } : { ok: false, title: t('host.reach.fail'), text: t('host.reach.failText') })
+    setSteps(out)
+  }, [live, on, server.address, t])
+  useEffect(() => {
+    if (open) void run()
+    else setSteps(undefined)
+  }, [open])
+  const busy = steps?.some((s) => s.ok === null && s.title === t('host.reach.pinging'))
+  return (
+    <Modal open={open} onClose={onClose} title={t('host.reach.title')} width={480}>
+      <ul className="flex flex-col gap-3">
+        {(steps ?? []).map((s, i) => (
+          <li key={i} className="flex gap-3">
+            <span className={cx('mt-[5px] size-2 shrink-0 rounded-full', s.ok === true ? 'bg-[#30d158]' : s.ok === false ? 'bg-[#ff9f0a]' : 'bg-line')} />
+            <div className="min-w-0">
+              <div className="text-[13px] font-medium break-words">{s.title}</div>
+              {s.text && <div className="mt-0.5 text-[12.5px] leading-[1.5] text-muted">{s.text}</div>}
+            </div>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-5 flex justify-end gap-2">
+        <Button size="sm" variant="ghost" onClick={onGuide}><CircleHelp size={13} /> {t('host.guide.open')}</Button>
+        <Button size="sm" disabled={busy} onClick={() => void run()}>{t('host.reach.again')}</Button>
+      </div>
+    </Modal>
   )
 }
 

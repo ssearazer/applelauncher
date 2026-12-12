@@ -4,7 +4,8 @@ import { useApp } from '../state'
 import { cx } from '../ui'
 
 /** Small tile with a profile's picture (cards, lists). */
-export function PackTile({ icon, size = 44, className }: { icon?: Id; size?: number; className?: string }) {
+export function PackTile({ icon, image, size = 44, className }: { icon?: Id; image?: string; size?: number; className?: string }) {
+  if (image) return <img src={image} alt="" draggable={false} style={{ width: size, height: size }} className={cx('shrink-0 rounded-[12px] border border-line object-cover', className)} />
   const G = PACK_GLYPH[icon ?? 'block']
   return (
     <span style={{ width: size, height: size }} className={cx('grid shrink-0 place-items-center rounded-[12px] border border-line bg-hover text-muted', className)}>

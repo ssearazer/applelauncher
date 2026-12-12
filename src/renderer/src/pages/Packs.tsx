@@ -194,7 +194,7 @@ function MyPacks({ onCreate, onShots }: { onCreate: () => void; onShots: (id: st
         {instances.map((i) => (
           <li key={i.id} className="flex flex-col rounded-[16px] border border-line bg-card p-4">
             <div className="flex items-start gap-3">
-              <PackTile icon={i.icon} />
+              <PackTile icon={i.icon} image={i.iconImage} />
               <div className="min-w-0 flex-1">
                 <h3 className="truncate text-[14px] font-semibold">{i.name}</h3>
                 <p className="text-[12px] text-muted">{i.loader === 'vanilla' ? `Minecraft ${i.minecraft}` : `${LOADER_NAME[i.loader]} ${i.loaderVersion ?? ''}, Minecraft ${i.minecraft}`}</p>

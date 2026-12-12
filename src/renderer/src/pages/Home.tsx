@@ -248,7 +248,7 @@ export function Home() {
             <li key={i.id} className={cx('relative flex h-[68px] items-center gap-1 rounded-[18px] border bg-card pr-3 pl-5 transition-colors hover:bg-hover', on ? 'border-accent/40' : 'border-line')}>
               <button onClick={() => setSettings({ selectedInstance: i.id })} aria-pressed={on} aria-label={i.name} title={`${i.minecraft} · ${LOADER_NAME[i.loader]}`} className="absolute inset-0 rounded-[18px]" />
               <span className="pointer-events-none relative flex min-w-0 flex-1 items-center gap-4">
-                {!i.icon || i.icon === 'block' ? <span className="grid size-10 shrink-0 place-items-center"><Block size={36} dark={dark} /></span> : <PackTile icon={i.icon} size={40} />}
+                {!i.iconImage && (!i.icon || i.icon === 'block') ? <span className="grid size-10 shrink-0 place-items-center"><Block size={36} dark={dark} /></span> : <PackTile icon={i.icon} image={i.iconImage} size={40} />}
                 <span className="min-w-0 flex-1 truncate text-[17px] font-semibold tracking-[-0.01em]">{i.name}</span>
               </span>
               <FavoriteStar inst={i} className="relative" />

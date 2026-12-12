@@ -37,6 +37,10 @@ export interface Instance {
   launches?: number
   /** picture of the profile; empty means the default block */
   icon?: PackIcon
+  /** the pack's own picture (a mod's icon or the player's file): a 128 px PNG data URL; wins over `icon` */
+  iconImage?: string
+  /** where `iconImage` came from, so the dialog opens on the right choice */
+  iconSource?: 'mod' | 'file'
   /** per-instance overrides; empty means "use global setting" */
   memory?: number
   javaPath?: string
@@ -342,7 +346,7 @@ export type SnapshotReason = 'manual' | 'update' | 'restore'
 export interface Snapshot { id: string; created: number; reason: SnapshotReason; label: string; mods: number; bytes: number }
 
 /** A newer release of an installed mod for the profile's game version and loader. */
-export interface ModUpdate { file: string; title: string; iconUrl?: string | null; source: ModSource; projectId: string; versionId: string; from: string; to: string }
+export interface ModUpdate { file: string; title: string; iconUrl?: string | null; source: ModSource; projectId: string; versionId: string; from: string; to: string; /** the new version's notes (Modrinth), markdown */ changelog?: string }
 export interface ModUpdateResult { updated: number; failed: { title: string; error: string }[]; snapshot: Snapshot }
 
 /** One finding about a crash, with what the window can offer to fix it. */
@@ -439,6 +443,10 @@ export interface SiteProfile {
   nick: string | null
   /** a forum admin (the team) */
   mod?: boolean
+  /** the project's owner (linked to the owner's Telegram) */
+  owner?: boolean
+  /** a title the team gave: a badge only */
+  rank?: 'moder' | 'helper' | 'tester'
   tenure: number
   cape: string
   supporter: boolean

@@ -24,10 +24,10 @@ function useDark() {
 
 export function ProfileIcon({ inst, size = 40 }: { inst: Instance; size?: number }) {
   const dark = useDark()
-  return !inst.icon || inst.icon === 'block' ? (
+  return !inst.iconImage && (!inst.icon || inst.icon === 'block') ? (
     <span className="grid shrink-0 place-items-center" style={{ width: size, height: size }}><Block size={size - 4} dark={dark} /></span>
   ) : (
-    <PackTile icon={inst.icon} size={size} />
+    <PackTile icon={inst.icon} image={inst.iconImage} size={size} />
   )
 }
 

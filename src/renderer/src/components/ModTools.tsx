@@ -1,10 +1,11 @@
-import { ArrowRight, Camera, RotateCcw, Trash2 } from 'lucide-react'
+import { ArrowRight, Camera, ChevronDown, RotateCcw, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { launchedAt } from '../../../shared/library'
 import type { Instance, ModUpdate, ModUpdateResult, Snapshot } from '../../../shared/types'
 import { api, formatBytes, useApp } from '../state'
 import { Button, IconButton, Modal, Progress, Skeleton, cx } from '../ui'
 import { ModIcon } from '../pages/Mods'
+import { Markdown } from './Markdown'
 
 /** "Today at 14:30" style date of a snapshot, in the launcher's language. */
 export function useSnapshotDate() {
@@ -19,6 +20,7 @@ export function UpdatesDialog({ inst, open, onClose, onDone }: { inst: Instance;
   const { t, attempt, jobs } = useApp()
   const [list, setList] = useState<ModUpdate[]>()
   const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [notes, setNotes] = useState<Set<string>>(new Set())
   const [running, setRunning] = useState(false)
   const [result, setResult] = useState<ModUpdateResult>()
   const job = jobs[`mod:update:${inst.id}`]
@@ -93,7 +95,20 @@ export function UpdatesDialog({ inst, open, onClose, onDone }: { inst: Instance;
                       <span className="truncate text-fg">{u.to}</span>
                     </span>
                   </span>
+                  {u.changelog && (
+                    <button
+                      type="button"
+                      aria-expanded={notes.has(u.file)}
+                      onClick={(e) => { e.preventDefault(); setNotes((n) => { const x = new Set(n); x.has(u.file) ? x.delete(u.file) : x.add(u.file); return x }) }}
+                      className="flex h-7 shrink-0 items-center gap-1 rounded-[8px] border border-line px-2.5 text-[12px] font-medium text-muted transition-colors hover:text-fg"
+                    >
+                      {t('upd.notes')} <ChevronDown size={12} className={cx('transition-transform', notes.has(u.file) && 'rotate-180')} aria-hidden />
+                    </button>
+                  )}
                 </label>
+                {u.changelog && notes.has(u.file) && (
+                  <div className="mx-2.5 mt-1 max-h-48 overflow-y-auto rounded-[10px] bg-hover px-3 py-2 text-[12px] leading-[1.5] text-muted"><Markdown text={u.changelog} /></div>
+                )}
               </li>
             ))}
           </ul>

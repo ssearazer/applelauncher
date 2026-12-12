@@ -34,6 +34,13 @@ async function modCount(instanceId: string): Promise<number> {
 /** Memory the pack wants, before the PC's limit. */
 const wanted = (mods: number) => (mods === 0 ? 2048 : mods <= 40 ? 4096 : mods <= 120 ? 6144 : mods <= 250 ? 8192 : 10240)
 
+/** What to give a pack on this PC: enough for its mods, at most half the RAM, and 2.5 GB always left to the system. */
+export async function recommendMemory(instanceId: string): Promise<{ ram: number; mods: number; memory: number }> {
+  const ram = Math.floor(totalmem() / MB)
+  const mods = await modCount(instanceId)
+  return { ram, mods, memory: round(Math.min(wanted(mods), ram * 0.5, Math.max(1024, ram - 2560))) }
+}
+
 export interface PerfPlan { memory: number; minMemory: number; jvmArgs: string[]; note: string }
 
 export async function perfPlan(inst: Instance, profile: PerfProfile, globalMemory: number, userArgs: string): Promise<PerfPlan> {

@@ -1,7 +1,7 @@
-import { ChevronLeft, ChevronRight, Copy, FolderOpen, Image as ImageIcon, Info, Lock, Send, Tag, Trash2, X } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Copy, FolderOpen, Image as ImageIcon, Info, Lock, Send, SendHorizontal, Tag, Trash2, Users, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { GalleryItem } from '../../../shared/types'
+import type { ChatEntry, GalleryItem } from '../../../shared/types'
 import { api, useApp } from '../state'
 import { Button, Empty, Input, Modal, PageHeader, cx } from '../ui'
 
@@ -132,6 +132,7 @@ function Lightbox({ list, current, onMove, onClose, onCopy, onDetails, date }: {
   const at = Math.max(0, list.findIndex((s) => keyOf(s) === current))
   const item = list[at]
   const [src, setSrc] = useState<{ key: string; url: string }>()
+  const [sending, setSending] = useState<GalleryItem>()
   const step = useCallback((d: number) => {
     if (list.length < 2) return
     const next = list[(at + d + list.length) % list.length]
@@ -149,13 +150,14 @@ function Lightbox({ list, current, onMove, onClose, onCopy, onDetails, date }: {
   }, [item?.instanceId, item?.file])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (sending) return // the chat picker is open: its own Esc closes it
       if (e.key === 'Escape') { e.preventDefault(); onClose() }
       else if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1) }
       else if (e.key === 'ArrowRight') { e.preventDefault(); step(1) }
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [step, onClose])
+  }, [step, onClose, sending])
   if (!item) return null
   const stop = (e: React.MouseEvent) => e.stopPropagation()
   const btn = 'grid size-9 place-items-center rounded-full bg-white/10 text-white/80 backdrop-blur transition-colors hover:bg-white/20 hover:text-white'
@@ -166,6 +168,7 @@ function Lightbox({ list, current, onMove, onClose, onCopy, onDetails, date }: {
         <span className="truncate">{item.instance} · {date(item.time)}</span>
         <span className="text-white/40">{at + 1} / {list.length}</span>
         <span className="flex-1" />
+        <button className={btn} aria-label={t('shots.toChat')} title={t('shots.toChat')} onClick={() => setSending(item)}><SendHorizontal size={15} /></button>
         <button className={btn} aria-label={t('shots.copy')} title={t('shots.copy')} onClick={() => onCopy(item)}><Copy size={15} /></button>
         <button className={btn} aria-label={t('shots.details')} title={t('shots.details')} onClick={() => onDetails(item)}><Info size={15} /></button>
         <button className={btn} aria-label={t('shots.close')} title={t('shots.close')} onClick={onClose}><X size={16} /></button>
@@ -177,8 +180,54 @@ function Lightbox({ list, current, onMove, onClose, onCopy, onDetails, date }: {
         </>
       )}
       <span className="pointer-events-none absolute bottom-4 text-[11.5px] text-white/40">{t('shots.viewerHint')}</span>
+      <div onClick={stop} onContextMenu={stop}><ChatPicker item={sending} onClose={() => setSending(undefined)} /></div>
     </div>,
     document.body
+  )
+}
+
+/** picks one of the player's chats and sends the screenshot there as a picture */
+function ChatPicker({ item, onClose }: { item?: GalleryItem; onClose: () => void }) {
+  const { t, attempt, toast } = useApp()
+  const [chats, setChats] = useState<ChatEntry[]>()
+  const [pick, setPick] = useState<number>()
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (!item) return
+    setPick(undefined)
+    setText('')
+    api.chat.list().then(setChats, () => setChats([]))
+  }, [item])
+  const send = async () => {
+    if (!item || !pick) return
+    setBusy(true)
+    const ok = await attempt(() => api.gallery.toChat(item.instanceId, item.file, pick, text).then(() => true))
+    setBusy(false)
+    if (ok) {
+      toast(t('shots.sentChat'))
+      onClose()
+    }
+  }
+  return (
+    <Modal open={!!item} onClose={onClose} title={t('shots.toChat')} width={420}>
+      <div className="flex max-h-[300px] flex-col overflow-y-auto">
+        {chats === undefined && <p className="py-6 text-center text-[13px] text-muted">…</p>}
+        {chats?.length === 0 && <p className="py-6 text-center text-[13px] text-muted">{t('shots.noChats')}</p>}
+        {chats?.map((c) => (
+          <button key={c.id} onClick={() => setPick(c.id)} className={cx('flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left hover:bg-hover', pick === c.id && 'bg-hover')}>
+            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-hover text-muted">{c.kind === 'group' ? <Users size={15} /> : c.title.slice(0, 1).toUpperCase()}</span>
+            <span className="flex-1 truncate text-[13px] font-medium">{c.title}</span>
+            <span className={cx('grid size-[18px] place-items-center rounded-full border', pick === c.id ? 'border-transparent bg-fg text-bg' : 'border-line')}>{pick === c.id && <Check size={11} />}</span>
+          </button>
+        ))}
+      </div>
+      <Input className="mt-3 w-full" placeholder={t('shots.chatCaption')} aria-label={t('shots.chatCaption')} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void send()} />
+      <div className="mt-4 flex justify-end gap-2">
+        <Button onClick={onClose}>{t('common.cancel')}</Button>
+        <Button variant="primary" disabled={!pick || busy} onClick={() => void send()}><Send size={13} /> {t('shots.toChatGo')}</Button>
+      </div>
+    </Modal>
   )
 }
 

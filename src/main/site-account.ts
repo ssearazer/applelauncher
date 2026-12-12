@@ -238,8 +238,16 @@ export async function logout(): Promise<void> {
 export const polls = () => api<{ canVote: boolean; polls: Poll[] }>('polls')
 export const vote = (poll: number, option: number) => api<Poll>('polls/vote', { poll, option })
 
-export interface SiteProfile { id: number | null; nick: string | null; tenure: number; mod?: boolean; cape: string; supporter: boolean; credits: boolean; creditsEligible: boolean; avatar: number; nickColor: string; frame: string; cover: number; gif: boolean }
-export const profile = () => api<SiteProfile>('profile')
+export interface SiteProfile { id: number | null; nick: string | null; tenure: number; mod?: boolean; owner?: boolean; rank?: 'moder' | 'helper' | 'tester'; cape: string; supporter: boolean; credits: boolean; creditsEligible: boolean; avatar: number; nickColor: string; frame: string; cover: number; gif: boolean }
+const RANKS = ['moder', 'helper', 'tester'] as const
+/** own profile; the owner flag and the rank come from the public card, as the site shows them */
+export async function profile(): Promise<SiteProfile> {
+  const p = await api<SiteProfile>('profile')
+  if (!p.id) return p
+  const u = await api<{ owner?: boolean; rank?: string }>(`user/${p.id}`).catch(() => undefined)
+  const rank = RANKS.find((r) => r === u?.rank)
+  return { ...p, owner: !!u?.owner, ...(rank ? { rank } : {}) }
+}
 /** supporters' forum look, the same choice as in the site's cabinet */
 export const setLook = (look: { nickColor?: string; frame?: string }) => api<SiteProfile>('profile/cosmetics', look)
 /** the cape chosen in the launcher goes to the forum profile too (needs a forum nickname) */

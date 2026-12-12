@@ -87,7 +87,7 @@ function Body({ open, server }: { open: boolean; server: Server }) {
                     onDoubleClick={play}
                     className={cx('flex w-full items-center gap-3 rounded-[14px] border p-2.5 text-left transition-colors hover:bg-hover', on ? 'border-accent/60 bg-hover' : 'border-line')}
                   >
-                    {!i.icon || i.icon === 'block' ? <span className="grid size-10 shrink-0 place-items-center"><Block size={34} dark={dark} /></span> : <PackTile icon={i.icon} size={40} />}
+                    {!i.iconImage && (!i.icon || i.icon === 'block') ? <span className="grid size-10 shrink-0 place-items-center"><Block size={34} dark={dark} /></span> : <PackTile icon={i.icon} image={i.iconImage} size={40} />}
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[14px] font-semibold">{i.name}</span>
                       <span className="block truncate text-[12px] text-muted">

@@ -36,7 +36,10 @@ const api = {
   instances: {
     list: () => call<Instance[]>('instances:list'),
     create: (i: { name: string; minecraft: string; loader: Loader; loaderVersion?: string; icon?: PackIcon }) => call<Instance>('instances:create', i),
-    update: (id: string, patch: Partial<Pick<Instance, 'name' | 'memory' | 'javaPath' | 'jvmArgs' | 'icon'>>) => call<Instance>('instances:update', id, patch),
+    iconFromFile: () => call<string | undefined>('instances:iconFromFile'),
+    iconFromMod: (id: string, skip?: string) => call<{ image: string; title: string }>('instances:iconFromMod', id, ...(skip ? [skip] : [])),
+    update: (id: string, patch: Partial<Pick<Instance, 'name' | 'memory' | 'javaPath' | 'jvmArgs' | 'icon' | 'iconImage' | 'iconSource'>>) => call<Instance>('instances:update', id, patch),
+    recommendMemory: (id: string) => call<{ ram: number; mods: number; memory: number }>('instances:recommendMemory', id),
     remove: (id: string, deleteFiles: boolean) => call<void>('instances:remove', id, deleteFiles),
     open: (id: string) => call<string>('instances:open', id),
     size: (id: string) => call<number>('instances:size', id),
@@ -109,6 +112,7 @@ const api = {
     /** builds the client pack for this server, starts the server if needed and joins it */
     play: (id: string) => call<{ instanceId: string; skipped: string[] }>('hosting:play', id),
     send: (id: string, chat: number) => call<ChatMessage>('hosting:send', id, chat),
+    reach: (address: string) => call<ServerStatus>('hosting:reach', address),
     onLog: (cb: (l: HostLog) => void) => on('hosting:log', cb),
     onStatus: (cb: (s: HostStatus) => void) => on('hosting:status', cb)
   },
@@ -144,6 +148,7 @@ const api = {
     thumb: (instanceId: string, file: string) => call<string>('gallery:thumb', instanceId, file),
     full: (instanceId: string, file: string) => call<string>('gallery:full', instanceId, file),
     copy: (instanceId: string, file: string) => call<boolean>('gallery:copy', instanceId, file),
+    toChat: (instanceId: string, file: string, chat: number, text: string) => call<ChatMessage>('gallery:toChat', instanceId, file, chat, text),
     tags: (instanceId: string, file: string, tags: string[]) => call<string[]>('gallery:tags', instanceId, file, tags),
     remove: (instanceId: string, file: string) => call<void>('gallery:remove', instanceId, file),
     telegram: (instanceId: string, file: string, caption: string) => call<void>('gallery:telegram', instanceId, file, caption)

@@ -41,6 +41,8 @@ import { FRAMES, NICK_COLORS } from '../shared/look'
 import * as screenshots from './screenshots'
 import * as worlds from './worlds'
 import * as servers from './servers'
+import { recommendMemory } from './perf'
+import * as packImage from './pack-image'
 import * as hosting from './hosting'
 import * as playit from './playit'
 import { CORE_IDS } from '../shared/hosting'
@@ -304,7 +306,9 @@ const instancePatch = z
     memory: z.number().int().min(0).max(65536),
     javaPath: z.string().max(1024).refine((p) => !p || isAbsolute(p), 'Нужен абсолютный путь'),
     jvmArgs: z.string().max(4096),
-    icon: z.enum(PACK_ICONS)
+    icon: z.enum(PACK_ICONS),
+    iconImage: z.union([z.literal(''), z.string().max(400_000).regex(/^data:image\/png;base64,[A-Za-z0-9+/=]+$/)]),
+    iconSource: z.enum(['mod', 'file'])
   })
   .partial()
   .strict()
@@ -621,7 +625,12 @@ function registerIpc() {
   handle('servers:update', [id, serverInput.partial()], (i, patch) => servers.updateServer(i, patch))
   handle('servers:remove', [id], (i) => servers.removeServer(i))
   // never throws: an unreachable server is an answer, not an error
+  handle('instances:iconFromFile', [], () => packImage.fromFile(win ?? null))
+  handle('instances:iconFromMod', [id, z.string().max(200).optional()], (i, skip) => packImage.fromMod(getInstance(i).id, skip))
+  handle('instances:recommendMemory', [id], (i) => recommendMemory(getInstance(i).id))
   handle('servers:status', [id], (i) => servers.ping(servers.getServer(i).address))
+  // hosting: does the public address answer from the internet (the check goes out through the tunnel and back)
+  handle('hosting:reach', [z.string().min(3).max(255)], (a) => servers.ping(a))
 
   // the server builder: Minecraft servers that run on this computer
   const core = z.enum(CORE_IDS)
@@ -723,6 +732,7 @@ function registerIpc() {
   handle('gallery:thumb', [id, fileName], (i, f) => screenshots.thumb(i, f))
   handle('gallery:full', [id, fileName], (i, f) => screenshots.full(i, f))
   handle('gallery:copy', [id, fileName], (i, f) => screenshots.copyImage(i, f))
+  handle('gallery:toChat', [id, fileName, z.number().int().positive().max(1e12), z.string().max(1000)], (i, f, c, text) => screenshots.sendToChat(i, f, c, text))
   handle('gallery:tags', [id, fileName, z.array(z.string().max(40)).max(20)], (i, f, t) => screenshots.setTags(i, f, t))
   handle('gallery:remove', [id, fileName], (i, f) => screenshots.remove(i, f))
   handle('gallery:telegram', [id, fileName, z.string().max(900)], (i, f, c) => screenshots.sendToTelegram(i, f, c))

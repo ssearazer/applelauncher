@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { GalleryItem, ScreenshotItem } from '../shared/types'
+import * as chat from './chat'
 import * as siteAccount from './site-account'
 import { gameRoot, getInstance, getInstances, instanceDir, readStore, safeJoin, writeJson } from './store'
 import { isSupporter } from './supporter'
@@ -102,6 +103,14 @@ export function copyImage(instanceId: string, file: string): boolean {
   // Electron 45 dropped clipboard.writeImage; PNG through ClipboardItem pastes everywhere, JPEG screenshots included
   clipboard.write([new ClipboardItem({ 'image/png': new Blob([new Uint8Array(img.toPNG())], { type: 'image/png' }) })])
   return true
+}
+
+/** Sends the screenshot to one of the player's chats as a picture, with an optional caption. */
+export async function sendToChat(instanceId: string, file: string, chatId: number, text: string) {
+  const path = screenshotPath(instanceId, file)
+  const bytes = await readFile(path)
+  const { width, height } = nativeImage.createFromPath(path).getSize()
+  return chat.upload({ chat: chatId, kind: 'image', name: file, mime: /\.png$/i.test(file) ? 'image/png' : 'image/jpeg', w: width, h: height, text: text.trim() || undefined }, new Uint8Array(bytes))
 }
 
 export function setTags(instanceId: string, file: string, list: string[]): string[] {
