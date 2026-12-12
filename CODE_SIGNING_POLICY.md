@@ -32,8 +32,19 @@ AppleLauncher connects only to the services a feature the player uses needs:
 - GitHub: checking for launcher updates and release notes (can be turned off in Settings).
 - Minecraft servers the player added: online status and ping.
 - Google Gemini, only when the AI helper is used and configured: the text of the request and a list of candidate mods.
+- Playit (playit.gg), only when the player turns on internet access for a hosted server: the tunnel for that server.
+- Server software sites (PaperMC, Purpur, Mohist): downloading a server for Hosting.
+- applelauncher.site, only after the player links an account there:
+  - the profile (nickname, avatar, badges) and the friends list; while the launcher runs it tells the site that the player is online and which pack they play, so friends can see it;
+  - chats with friends, including screenshots the player chooses to send;
+  - the players' marketplace, when the player publishes or installs a pack;
+  - the cloud copy of settings, servers and profiles, for supporters who turn it on;
+  - playing from the phone, when the player turns it on.
+- Crash reports about the launcher itself (not the game), sent to the developer only with the player's consent (asked on the first crash; "always" or "never" can be chosen): the launcher and system version, the error and the last lines of the launcher's log.
 
-The launcher has no telemetry, crash reporting, ads or analytics. Microsoft sign-in happens in the system browser; the launcher never receives the account password, and tokens are stored encrypted by the operating system.
+Discord Rich Presence talks only to the Discord app on the same computer.
+
+The launcher has no telemetry, ads or analytics. Microsoft sign-in happens in the system browser; the launcher never receives the account password, and tokens are stored encrypted by the operating system.
 
 ## Reporting
 
