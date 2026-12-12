@@ -56,6 +56,9 @@ test('console lines: joins, leaves and the ready line', () => {
   assert.deepEqual(playerEvent('[14:05:40 INFO]: <Steve> Bob joined the game'), {})
   assert.deepEqual(playerEvent('[14:05:40 INFO]: <Bob> ]: Steve joined the game'), {})
   assert.deepEqual(playerEvent('[14:05:40] [Server thread/INFO] [minecraft/MinecraftServer]: Steve joined the game'), { join: 'Steve' })
+  // Paper with EssentialsX colors the line
+  assert.deepEqual(playerEvent('[11:11:08 INFO]: \u001b[38;5;11mriffeds joined the game\u001b[0m'), { join: 'riffeds' })
+  assert.deepEqual(playerEvent('[11:11:40 INFO]: \u001b[38;5;11mriffeds left the game\u001b[0m'), { leave: 'riffeds' })
   assert.ok(isReadyLine('[14:02:18 INFO]: Done (6.912s)! For help, type "help"'))
   assert.ok(!isReadyLine('Loading libraries'))
 })

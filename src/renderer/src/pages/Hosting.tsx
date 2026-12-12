@@ -1,11 +1,12 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   ArchiveRestore, ArrowLeft, Blocks, Box, Check, CircleHelp, Radar, Copy, Download, ExternalLink, FolderOpen, Gamepad2, Globe, Layers, Play, Plus, Puzzle,
-  RotateCcw, Send, ServerCog, Sparkles, Square, Terminal, Trash2, Users, Wand2
+  RotateCcw, Send, ServerCog, Sparkles, Square, Terminal, Trash2, Users, Wand2,
+  Ban, ChevronRight, Eraser, Gift, Heart, LogOut, MessageCircle, Navigation, ShieldCheck, Skull, Utensils
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
-  CORES, CORE_IDS, PROPERTY_FIELDS, recommend, starterSet,
+  CORES, CORE_IDS, PROPERTY_FIELDS, compareMc, recommend, starterSet,
   type Content, type CoreBuild, type CoreId, type HostBackup, type HostInfo, type HostStatus, type HostedServer, type ModStyle
 } from '../../../shared/hosting'
 import type { ChatEntry } from '../../../shared/types'
@@ -1021,15 +1022,33 @@ function ConsoleTab({ server, status, info }: { server: HostedServer; status: Ho
   )
 }
 
+const NICK = /^[A-Za-z0-9_]{3,16}$/
+const EFFECTS = ['speed', 'night_vision', 'strength', 'invisibility', 'fire_resistance', 'slow_falling'] as const
+const KITS: { id: string; item: string; n: number; since?: string }[] = [
+  { id: 'diamonds', item: 'diamond', n: 64 },
+  { id: 'food', item: 'cooked_beef', n: 32 },
+  { id: 'sword', item: 'netherite_sword', n: 1, since: '1.16' },
+  { id: 'elytra', item: 'elytra', n: 1 },
+  { id: 'totem', item: 'totem_of_undying', n: 1 }
+]
+const MODES = ['survival', 'creative', 'adventure', 'spectator'] as const
+/** one line of text for a command: no line breaks, so nothing can start a second command */
+const oneLine = (s: string, max: number) => s.replace(/[\r\n\u2028\u2029]+/g, ' ').trim().slice(0, max)
+
 function PlayersTab({ server, status }: { server: HostedServer; status: HostStatus }) {
   const { t, attempt, toast } = useApp()
   const [nick, setNick] = useState('')
+  const [open, setOpen] = useState<string>()
   const live = status.state === 'running'
   const run = (c: string) => attempt(async () => {
     await api.hosting.command(server.id, c)
     toast(t('host.done'))
   })
-  const valid = /^[A-Za-z0-9_]{3,16}$/.test(nick)
+  const valid = NICK.test(nick)
+  // the window closes by itself when the player leaves
+  useEffect(() => {
+    if (open && !status.players.includes(open)) setOpen(undefined)
+  }, [open, status.players])
   return (
     <>
       <Group title={t('host.online', { n: status.players.length })}>
@@ -1037,11 +1056,12 @@ function PlayersTab({ server, status }: { server: HostedServer; status: HostStat
           <div className="px-4 py-6 text-center text-[13px] text-muted">{live ? t('host.nobody') : t('host.cmdOffline')}</div>
         ) : (
           status.players.map((p) => (
-            <Row key={p} label={p}>
-              <Button size="sm" onClick={() => run(`op ${p}`)}>{t('host.op')}</Button>
-              <Button size="sm" onClick={() => run(`kick ${p}`)}>{t('host.kick')}</Button>
-              <Button size="sm" onClick={() => run(`ban ${p}`)}>{t('host.ban')}</Button>
-            </Row>
+            <button key={p} type="button" onClick={() => setOpen(p)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-hover">
+              <span className="grid size-8 shrink-0 place-items-center rounded-[9px] bg-hover text-[13px] font-semibold text-muted">{p[0]}</span>
+              <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium">{p}</span>
+              <span className="text-[12px] text-muted">{t('host.pl.manage')}</span>
+              <ChevronRight size={15} className="text-muted" aria-hidden />
+            </button>
           ))
         )}
       </Group>
@@ -1055,7 +1075,143 @@ function PlayersTab({ server, status }: { server: HostedServer; status: HostStat
           ))}
         </Row>
       </Group>
+      {open && <PlayerDialog server={server} player={open} others={status.players.filter((p) => p !== open)} onClose={() => setOpen(undefined)} />}
     </>
+  )
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="border-t border-line py-3">
+      <div className="mb-2 text-[11.5px] font-semibold text-muted">{title}</div>
+      <div className="flex flex-wrap items-center gap-1.5">{children}</div>
+    </div>
+  )
+}
+function ActionButton({ onClick, children, red, busy }: { onClick: () => void; children: ReactNode; red?: boolean; busy: boolean }) {
+  return <Button size="sm" disabled={busy} onClick={onClick} className={red ? 'text-[#ff6961]' : undefined}>{children}</Button>
+}
+
+type Danger = { kind: 'kill' | 'clear' | 'kick' | 'ban'; reason: string }
+
+function PlayerDialog({ server, player, others, onClose }: { server: HostedServer; player: string; others: string[]; onClose: () => void }) {
+  const { t, attempt, toast } = useApp()
+  // effects, heal, feed and xp use the 1.13 command syntax; older servers get the rest
+  const modern = compareMc(server.minecraft, '1.13') >= 0
+  const [target, setTarget] = useState(others[0] ?? '')
+  const [item, setItem] = useState('diamond')
+  const [count, setCount] = useState('64')
+  const [msg, setMsg] = useState('')
+  const [danger, setDanger] = useState<Danger>()
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (!others.includes(target)) setTarget(others[0] ?? '')
+  }, [others, target])
+  // plugin servers (Paper, Purpur, Mohist): plugins such as EssentialsX replace /xp, /give, /tell with their own syntax,
+  // so the game's own commands are called by their full name
+  const bukkit = CORES[server.core].pluginLoaders.length > 0
+  const send = async (cmds: string[], done = t('host.done')) => {
+    setBusy(true)
+    const ok = await attempt(async () => {
+      for (const c of cmds) await api.hosting.command(server.id, bukkit ? `minecraft:${c}` : c)
+      return true
+    })
+    setBusy(false)
+    if (ok) toast(done)
+    return ok
+  }
+  const itemId = item.trim().toLowerCase().replace(/^minecraft:/, '')
+  const itemOk = /^[a-z0-9_.]{1,64}$/.test(itemId)
+  const n = Math.max(1, Math.min(6400, Math.round(Number(count)) || 1))
+  const confirmDanger = async () => {
+    if (!danger) return
+    const reason = oneLine(danger.reason, 120)
+    const cmd = { kill: `kill ${player}`, clear: `clear ${player}`, kick: `kick ${player}${reason ? ' ' + reason : ''}`, ban: `ban ${player}${reason ? ' ' + reason : ''}` }[danger.kind]
+    if (await send([cmd])) {
+      setDanger(undefined)
+      if (danger.kind === 'kick' || danger.kind === 'ban') onClose()
+    }
+  }
+  const B = (p: { onClick: () => void; children: ReactNode; red?: boolean }) => <ActionButton {...p} busy={busy} />
+  // the confirmation sits in the dialog's fixed footer, so it is in view however far the list is scrolled
+  const confirmCard = danger && (
+        <div className="w-full rounded-[12px] border border-[#ff453a44] bg-[#ff453a14] p-3 text-[12.5px]">
+          <div className="font-semibold">{t(`host.pl.confirm.${danger.kind}`, { name: player })}</div>
+          <div className="mt-0.5 text-muted">{t(`host.pl.confirmText.${danger.kind}`)}</div>
+          {(danger.kind === 'kick' || danger.kind === 'ban') && (
+            <Input value={danger.reason} onChange={(e) => setDanger({ ...danger, reason: e.target.value })} placeholder={t('host.pl.reason')} maxLength={120} className="mt-2 w-full" autoFocus />
+          )}
+          <div className="mt-2.5 flex justify-end gap-1.5">
+            <Button size="sm" onClick={() => setDanger(undefined)}>{t('common.cancel')}</Button>
+            <Button size="sm" disabled={busy} onClick={() => void confirmDanger()} className="text-[#ff6961]">{t(`host.pl.do.${danger.kind}`)}</Button>
+          </div>
+        </div>
+  )
+  return (
+    <Modal open onClose={onClose} title={player} width={600} footer={confirmCard || undefined}>
+      <div className="-mt-1 mb-2 flex items-center gap-2 text-[12.5px] text-muted">
+        <span className="size-2 rounded-full bg-[#30d158]" aria-hidden /> {t('host.pl.online')}
+        {!modern && <span>· {t('host.pl.legacy')}</span>}
+      </div>
+      {modern && (
+        <Section title={t('host.pl.health')}>
+          <B onClick={() => void send([`effect give ${player} minecraft:instant_health 1 10`, `effect give ${player} minecraft:regeneration 5 2`], t('host.pl.healed', { name: player }))}><Heart size={13} /> {t('host.pl.heal')}</B>
+          <B onClick={() => void send([`effect give ${player} minecraft:saturation 1 20`], t('host.pl.fed', { name: player }))}><Utensils size={13} /> {t('host.pl.feed')}</B>
+          <B onClick={() => void send([`effect clear ${player}`])}><Eraser size={13} /> {t('host.pl.clearFx')}</B>
+          <B red onClick={() => setDanger({ kind: 'kill', reason: '' })}><Skull size={13} /> {t('host.pl.kill')}</B>
+        </Section>
+      )}
+      <Section title={t('host.pl.mode')}>
+        {MODES.map((m) => (
+          <B key={m} onClick={() => void send([`gamemode ${m} ${player}`])}>{t(`host.opt.${m}`)}</B>
+        ))}
+      </Section>
+      {modern && (
+        <Section title={t('host.pl.effects')}>
+          {EFFECTS.map((e) => (
+            <B key={e} onClick={() => void send([`effect give ${player} minecraft:${e} 300 ${e === 'speed' || e === 'strength' ? 1 : 0}`])}>{t(`host.fx.${e}`)}</B>
+          ))}
+        </Section>
+      )}
+      <Section title={t('host.pl.move')}>
+        {others.length ? (
+          <>
+            <span className="text-[12px] text-muted">{t('host.pl.tpTo')}</span>
+            <Select label={t('host.pl.tpTo')} value={target} onChange={setTarget} options={others.map((o) => ({ value: o, label: o }))} className="w-40" />
+            <B onClick={() => void send([`tp ${player} ${target}`])}><Navigation size={13} /> {t('host.pl.tp')}</B>
+            <B onClick={() => void send([`tp @a ${player}`])}>{t('host.pl.summonAll')}</B>
+          </>
+        ) : (
+          <span className="text-[12px] text-muted">{t('host.pl.alone')}</span>
+        )}
+      </Section>
+      <Section title={t('host.pl.items')}>
+        <Input value={item} onChange={(e) => setItem(e.target.value)} placeholder="diamond" maxLength={74} className="w-40" aria-label={t('host.pl.item')} />
+        <Input value={count} onChange={(e) => setCount(e.target.value.replace(/\D/g, ''))} inputMode="numeric" maxLength={4} className="w-16" aria-label={t('host.pl.count')} />
+        <B onClick={() => itemOk && void send([`give ${player} minecraft:${itemId} ${n}`])}><Gift size={13} /> {t('host.pl.give')}</B>
+        {modern && <B onClick={() => void send([`xp add ${player} 10 levels`])}>{t('host.pl.xp')}</B>}
+        <B red onClick={() => setDanger({ kind: 'clear', reason: '' })}><Trash2 size={13} /> {t('host.pl.clearInv')}</B>
+        <div className="flex w-full flex-wrap items-center gap-1.5 pt-1">
+          <span className="text-[11.5px] text-muted">{t('host.pl.quick')}</span>
+          {KITS.filter((k) => !k.since || compareMc(server.minecraft, k.since) >= 0).map((k) => (
+            <button key={k.id} type="button" disabled={busy} onClick={() => void send([`give ${player} minecraft:${k.item} ${k.n}`])} className="rounded-full border border-line px-2 py-0.5 text-[11.5px] text-muted transition-colors hover:bg-hover hover:text-fg disabled:opacity-40">
+              {t(`host.kit.${k.id}` as Key)}
+            </button>
+          ))}
+        </div>
+      </Section>
+      <Section title={t('host.pl.rights')}>
+        <B onClick={() => void send([`op ${player}`])}><ShieldCheck size={13} /> {t('host.cmd.op')}</B>
+        <B onClick={() => void send([`deop ${player}`])}>{t('host.cmd.deop')}</B>
+        <B onClick={() => void send([`whitelist add ${player}`])}>{t('host.cmd.whitelist_add')}</B>
+        <B onClick={() => setDanger({ kind: 'kick', reason: '' })}><LogOut size={13} /> {t('host.pl.kick')}</B>
+        <B red onClick={() => setDanger({ kind: 'ban', reason: '' })}><Ban size={13} /> {t('host.pl.ban')}</B>
+      </Section>
+      <Section title={t('host.pl.message')}>
+        <Input value={msg} onChange={(e) => setMsg(e.target.value)} placeholder={t('host.pl.messagePh')} maxLength={200} className="min-w-0 flex-1" />
+        <B onClick={() => { const m = oneLine(msg, 200); if (m) void send([`tell ${player} ${m}`], t('host.pl.sent')).then((ok) => ok && setMsg('')) }}><MessageCircle size={13} /> {t('host.pl.send')}</B>
+      </Section>
+    </Modal>
   )
 }
 

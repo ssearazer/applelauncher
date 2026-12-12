@@ -237,7 +237,9 @@ export type PropertyKey = (typeof PROPERTY_FIELDS)[number]['key'] | 'server-port
 /* ---------- console ---------- */
 
 /** Who joined or left, from one console line (vanilla, Paper and the mod loaders print the same text). */
-export function playerEvent(line: string): { join?: string; leave?: string } {
+export function playerEvent(raw: string): { join?: string; leave?: string } {
+  // Paper and EssentialsX color these lines (ESC[38;5;11m…ESC[0m); chat text can never hold ESC, so stripping it is safe
+  const line = raw.replace(/\u001b\[[0-9;]*[A-Za-z]/g, '')
   // the whole message must be the server's own: a player typing "]: Steve joined the game" in chat
   // shows up as "...]: <Bob> ]: Steve joined the game" and must not add Steve
   const j = /^(?:\[[^\]]*\] ?)+: ([A-Za-z0-9_]{1,16}) joined the game$/.exec(line.trimEnd()) ?? /^([A-Za-z0-9_]{1,16}) joined the game$/.exec(line.trimEnd())
