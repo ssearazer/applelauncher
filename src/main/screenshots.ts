@@ -1,4 +1,4 @@
-import { app, nativeImage, shell } from 'electron'
+import { app, clipboard, ClipboardItem, nativeImage, shell } from 'electron'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'
@@ -93,6 +93,15 @@ export async function full(instanceId: string, file: string): Promise<string> {
   const path = screenshotPath(instanceId, file)
   const type = /\.png$/i.test(file) ? 'image/png' : 'image/jpeg'
   return `data:${type};base64,${(await readFile(path)).toString('base64')}`
+}
+
+/** Puts the picture itself (not its path) on the clipboard, so it pastes into chats and editors. */
+export function copyImage(instanceId: string, file: string): boolean {
+  const img = nativeImage.createFromPath(screenshotPath(instanceId, file))
+  if (img.isEmpty()) throw new Error('Не удалось прочитать скриншот')
+  // Electron 45 dropped clipboard.writeImage; PNG through ClipboardItem pastes everywhere, JPEG screenshots included
+  clipboard.write([new ClipboardItem({ 'image/png': new Blob([new Uint8Array(img.toPNG())], { type: 'image/png' }) })])
+  return true
 }
 
 export function setTags(instanceId: string, file: string, list: string[]): string[] {

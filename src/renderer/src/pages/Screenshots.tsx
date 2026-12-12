@@ -1,5 +1,6 @@
-import { FolderOpen, Image as ImageIcon, Lock, Send, Tag, Trash2, X } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { ChevronLeft, ChevronRight, Copy, FolderOpen, Image as ImageIcon, Info, Lock, Send, Tag, Trash2, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { GalleryItem } from '../../../shared/types'
 import { api, useApp } from '../state'
 import { Button, Empty, Input, Modal, PageHeader, cx } from '../ui'
@@ -9,7 +10,7 @@ const keyOf = (s: GalleryItem) => `${s.instanceId}/${s.file}`
 
 /** Every screenshot from every profile: search, tags and sending to Telegram (the last two for supporters). */
 export function Screenshots({ embedded = false, instanceId }: { embedded?: boolean; instanceId?: string }) {
-  const { t, attempt, settings } = useApp()
+  const { t, attempt, settings, toast } = useApp()
   // one build's screenshots, or all of them ('')
   const [pack, setPack] = useState(instanceId ?? '')
   useEffect(() => setPack(instanceId ?? ''), [instanceId])
@@ -18,6 +19,11 @@ export function Screenshots({ embedded = false, instanceId }: { embedded?: boole
   const [tag, setTag] = useState('')
   const [shown, setShown] = useState(PAGE)
   const [open, setOpen] = useState<GalleryItem>()
+  // the full-screen view: a key into the filtered list, so the arrows follow the search and filters
+  const [full, setFull] = useState<string>()
+  const copy = useCallback(async (s: GalleryItem) => {
+    if (await attempt(() => api.gallery.copy(s.instanceId, s.file))) toast(t('shots.copied'))
+  }, [attempt, toast, t])
   const load = () => void attempt(() => api.gallery.list()).then((r) => r && setItems(r))
   useEffect(load, [])
 
@@ -80,7 +86,7 @@ export function Screenshots({ embedded = false, instanceId }: { embedded?: boole
         <>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
             {list.slice(0, shown).map((s) => (
-              <Thumb key={keyOf(s)} item={s} label={`${s.instance} · ${date(s.time)}`} onOpen={() => setOpen(s)} />
+              <Thumb key={keyOf(s)} item={s} label={`${s.instance} · ${date(s.time)}`} hint={t('shots.mouseHint')} onOpen={() => setFull(keyOf(s))} onCopy={() => void copy(s)} />
             ))}
           </div>
           {shown < list.length && (
@@ -90,13 +96,14 @@ export function Screenshots({ embedded = false, instanceId }: { embedded?: boole
           )}
         </>
       )}
+      {full && <Lightbox list={list} current={full} onMove={setFull} onClose={() => setFull(undefined)} onCopy={copy} onDetails={(s) => { setFull(undefined); setOpen(s) }} date={date} />}
       <Viewer item={open} onClose={() => setOpen(undefined)} onChange={update} date={date} />
     </div>
   )
 }
 
 /** One preview; the picture is loaded only when the card scrolls into view. */
-function Thumb({ item, label, onOpen }: { item: GalleryItem; label: string; onOpen: () => void }) {
+function Thumb({ item, label, hint, onOpen, onCopy }: { item: GalleryItem; label: string; hint: string; onOpen: () => void; onCopy: () => void }) {
   const ref = useRef<HTMLButtonElement>(null)
   const [src, setSrc] = useState<string>()
   useEffect(() => {
@@ -111,11 +118,67 @@ function Thumb({ item, label, onOpen }: { item: GalleryItem; label: string; onOp
     return () => io.disconnect()
   }, [item.instanceId, item.file])
   return (
-    <button ref={ref} onClick={onOpen} className="group overflow-hidden rounded-[12px] border border-line bg-card text-left transition-colors hover:border-accent/60">
+    <button ref={ref} onClick={onOpen} onContextMenu={(e) => { e.preventDefault(); onCopy() }} title={hint} className="group overflow-hidden rounded-[12px] border border-line bg-card text-left transition-colors hover:border-accent/60">
       <span className="block aspect-video bg-hover">{src && <img src={src} alt="" className="size-full object-cover" draggable={false} />}</span>
       <span className="block truncate px-2.5 py-1.5 text-[11.5px] text-muted">{label}</span>
       {item.tags.length > 0 && <span className="block truncate px-2.5 pb-2 text-[11px] text-accent">{item.tags.map((x) => `#${x}`).join(' ')}</span>}
     </button>
+  )
+}
+
+/** Full screen, on black: arrows browse, Esc or a click closes, right-click copies. */
+function Lightbox({ list, current, onMove, onClose, onCopy, onDetails, date }: { list: GalleryItem[]; current: string; onMove: (key: string) => void; onClose: () => void; onCopy: (s: GalleryItem) => void; onDetails: (s: GalleryItem) => void; date: (ms: number) => string }) {
+  const { t } = useApp()
+  const at = Math.max(0, list.findIndex((s) => keyOf(s) === current))
+  const item = list[at]
+  const [src, setSrc] = useState<{ key: string; url: string }>()
+  const step = useCallback((d: number) => {
+    if (list.length < 2) return
+    const next = list[(at + d + list.length) % list.length]
+    if (next) onMove(keyOf(next))
+  }, [list, at, onMove])
+  useEffect(() => {
+    if (!item) return
+    let live = true
+    const k = keyOf(item)
+    void api.gallery.full(item.instanceId, item.file).then((url) => live && setSrc({ key: k, url }), () => undefined)
+    // the next picture loads in the background, so the arrow shows it at once
+    const next = list[(at + 1) % list.length]
+    if (next && next !== item) void api.gallery.full(next.instanceId, next.file).catch(() => undefined)
+    return () => { live = false }
+  }, [item?.instanceId, item?.file])
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.preventDefault(); onClose() }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1) }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); step(1) }
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [step, onClose])
+  if (!item) return null
+  const stop = (e: React.MouseEvent) => e.stopPropagation()
+  const btn = 'grid size-9 place-items-center rounded-full bg-white/10 text-white/80 backdrop-blur transition-colors hover:bg-white/20 hover:text-white'
+  return createPortal(
+    <div role="dialog" aria-modal aria-label={`${item.instance} · ${date(item.time)}`} className="fixed inset-0 z-50 grid place-items-center bg-black" onClick={onClose} onContextMenu={(e) => { e.preventDefault(); onCopy(item) }}>
+      {src?.key === keyOf(item) ? <img src={src.url} alt="" draggable={false} className="max-h-[100vh] max-w-[100vw] object-contain" /> : <span className="text-[12px] text-white/50">…</span>}
+      <div className="absolute inset-x-0 top-0 flex items-center gap-2 bg-gradient-to-b from-black/60 to-transparent px-5 pt-4 pb-8 text-[12.5px] text-white/80" onClick={stop} onContextMenu={stop}>
+        <span className="truncate">{item.instance} · {date(item.time)}</span>
+        <span className="text-white/40">{at + 1} / {list.length}</span>
+        <span className="flex-1" />
+        <button className={btn} aria-label={t('shots.copy')} title={t('shots.copy')} onClick={() => onCopy(item)}><Copy size={15} /></button>
+        <button className={btn} aria-label={t('shots.details')} title={t('shots.details')} onClick={() => onDetails(item)}><Info size={15} /></button>
+        <button className={btn} aria-label={t('shots.close')} title={t('shots.close')} onClick={onClose}><X size={16} /></button>
+      </div>
+      {list.length > 1 && (
+        <>
+          <button className={cx(btn, 'absolute top-1/2 left-4 -translate-y-1/2')} aria-label={t('shots.prev')} onClick={(e) => { stop(e); step(-1) }} onContextMenu={stop}><ChevronLeft size={18} /></button>
+          <button className={cx(btn, 'absolute top-1/2 right-4 -translate-y-1/2')} aria-label={t('shots.next')} onClick={(e) => { stop(e); step(1) }} onContextMenu={stop}><ChevronRight size={18} /></button>
+        </>
+      )}
+      <span className="pointer-events-none absolute bottom-4 text-[11.5px] text-white/40">{t('shots.viewerHint')}</span>
+    </div>,
+    document.body
   )
 }
 

@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { Check, ChevronDown, Search, X } from 'lucide-react'
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useApp } from './state'
 
@@ -78,6 +78,35 @@ export function Segmented<V extends string>({ value, onChange, options, label }:
           <span className="relative">{o.label}</span>
         </button>
       ))}
+    </div>
+  )
+}
+
+/** Page tabs: plain text over a hairline, the active one white with a line under it. Groups are split by a thin divider; `end` pushes a tab to the right. */
+export function TabBar<V extends string>({ value, onChange, groups, end, label }: { value: V; onChange: (v: V) => void; groups: { value: V; label: string }[][]; end?: { value: V; label: string; icon?: ReactNode }; label: string }) {
+  const id = useId()
+  const tab = (o: { value: V; label: string; icon?: ReactNode }) => (
+    <button
+      key={o.value}
+      role="tab"
+      aria-selected={o.value === value}
+      onClick={() => onChange(o.value)}
+      className={cx('relative flex h-9 items-center gap-1.5 text-[13px] font-medium transition-colors duration-150', o.value === value ? 'text-fg' : 'text-muted hover:text-fg')}
+    >
+      {o.icon}
+      {o.label}
+      {o.value === value && <motion.span layoutId={id} transition={{ type: 'spring', stiffness: 600, damping: 45 }} className="absolute inset-x-0 -bottom-px h-[2px] rounded-full bg-fg" />}
+    </button>
+  )
+  return (
+    <div role="tablist" aria-label={label} className="flex items-center gap-5 border-b border-line">
+      {groups.map((g, i) => (
+        <Fragment key={i}>
+          {i > 0 && <span aria-hidden className="h-3.5 w-px bg-line" />}
+          {g.map(tab)}
+        </Fragment>
+      ))}
+      {end && <span className="ml-auto flex">{tab(end)}</span>}
     </div>
   )
 }

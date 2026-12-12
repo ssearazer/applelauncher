@@ -722,6 +722,7 @@ function registerIpc() {
   handle('gallery:list', [], () => screenshots.gallery())
   handle('gallery:thumb', [id, fileName], (i, f) => screenshots.thumb(i, f))
   handle('gallery:full', [id, fileName], (i, f) => screenshots.full(i, f))
+  handle('gallery:copy', [id, fileName], (i, f) => screenshots.copyImage(i, f))
   handle('gallery:tags', [id, fileName, z.array(z.string().max(40)).max(20)], (i, f, t) => screenshots.setTags(i, f, t))
   handle('gallery:remove', [id, fileName], (i, f) => screenshots.remove(i, f))
   handle('gallery:telegram', [id, fileName, z.string().max(900)], (i, f, c) => screenshots.sendToTelegram(i, f, c))

@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import {
-  ArchiveRestore, ArrowLeft, Blocks, Box, Check, Copy, Download, FolderOpen, Gamepad2, Globe, Layers, Play, Plus, Puzzle,
+  ArchiveRestore, ArrowLeft, Blocks, Box, Check, CircleHelp, Copy, Download, ExternalLink, FolderOpen, Gamepad2, Globe, Layers, Play, Plus, Puzzle,
   RotateCcw, Send, ServerCog, Sparkles, Square, Terminal, Trash2, Users, Wand2
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -735,8 +735,10 @@ function InternetBar({ server, status, onChanged }: { server: HostedServer; stat
       return true
     })
   const on = !!server.playit && linked
+  const [guide, setGuide] = useState(false)
   return (
     <div className="mb-4 flex items-center gap-3.5 rounded-[16px] border border-line bg-card px-4 py-3">
+      <PlayitGuide open={guide} onClose={() => setGuide(false)} />
       <span className={cx('grid size-9 shrink-0 place-items-center rounded-[10px]', on ? 'bg-[#30d158]/15 text-[#30d158]' : 'bg-hover text-muted')}>
         <Globe size={17} />
       </span>
@@ -754,6 +756,7 @@ function InternetBar({ server, status, onChanged }: { server: HostedServer; stat
           <div className="text-[13px] text-muted">{t('host.net.hint')}</div>
         )}
       </div>
+      <IconButton label={t('host.guide.open')} onClick={() => setGuide(true)}><CircleHelp size={16} /></IconButton>
       {linking ? (
         <Button size="sm" onClick={() => void api.hosting.playitCancel()}>{t('common.cancel')}</Button>
       ) : on ? (
@@ -784,6 +787,40 @@ function InternetBar({ server, status, onChanged }: { server: HostedServer; stat
         </Button>
       )}
     </div>
+  )
+}
+
+const GUIDE_STEPS = ['s1', 's2', 's3', 's4', 's5', 's6'] as const
+const GUIDE_TROUBLE = ['sock', 'ver', 'addr'] as const
+
+/** step by step: from a running server to the address friends type in */
+function PlayitGuide({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { t } = useApp()
+  return (
+    <Modal open={open} onClose={onClose} title={t('host.guide.title')} width={560}>
+      <p className="mb-3 text-[13px] text-muted">{t('host.guide.intro')}</p>
+      <Button size="sm" className="mb-5" onClick={() => void api.app.openLink('https://playit.gg/account/tunnels')}><ExternalLink size={13} /> {t('host.guide.site')}</Button>
+      <ol className="flex flex-col gap-3.5">
+        {GUIDE_STEPS.map((k, i) => (
+          <li key={k} className="flex gap-3">
+            <span className="grid size-6 shrink-0 place-items-center rounded-full border border-line text-[12px] font-semibold text-muted">{i + 1}</span>
+            <div className="min-w-0">
+              <div className="text-[13.5px] font-semibold">{t(`host.guide.${k}.t` as Key)}</div>
+              <div className="mt-0.5 text-[12.5px] leading-[1.5] text-muted">{t(`host.guide.${k}` as Key)}</div>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <div className="mt-5 mb-2 text-[11px] font-semibold tracking-[0.06em] text-muted uppercase">{t('host.guide.trouble')}</div>
+      <div className="flex flex-col divide-y divide-line rounded-[12px] border border-line">
+        {GUIDE_TROUBLE.map((k) => (
+          <div key={k} className="px-3.5 py-2.5">
+            <div className="text-[13px] font-semibold">{t(`host.guide.${k}.t` as Key)}</div>
+            <div className="mt-0.5 text-[12.5px] leading-[1.5] text-muted">{t(`host.guide.${k}` as Key)}</div>
+          </div>
+        ))}
+      </div>
+    </Modal>
   )
 }
 
@@ -845,6 +882,7 @@ function lineClass(l: string) {
 }
 
 function ConsoleTab({ server, status, info }: { server: HostedServer; status: HostStatus; info: HostInfo }) {
+  const [guide, setGuide] = useState(false)
   const { t, attempt } = useApp()
   const [lines, setLines] = useState<string[]>([])
   const [cmd, setCmd] = useState('')
@@ -929,6 +967,8 @@ function ConsoleTab({ server, status, info }: { server: HostedServer; status: Ho
         <div className="rounded-[18px] border border-line bg-card p-4">
           <div className="text-[11px] font-semibold tracking-[0.06em] text-muted uppercase">{t('host.friendsTitle')}</div>
           <div className="mt-1.5 text-[12px] text-muted">{t('host.friendsText', { ip: address(server, info), port: server.port })}</div>
+          <button onClick={() => setGuide(true)} className="mt-2 flex items-center gap-1 text-[12px] font-medium text-fg hover:underline"><CircleHelp size={13} aria-hidden />{t('host.guide.open')}</button>
+          <PlayitGuide open={guide} onClose={() => setGuide(false)} />
         </div>
       </div>
     </div>

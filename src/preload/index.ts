@@ -143,6 +143,7 @@ const api = {
     list: () => call<GalleryItem[]>('gallery:list'),
     thumb: (instanceId: string, file: string) => call<string>('gallery:thumb', instanceId, file),
     full: (instanceId: string, file: string) => call<string>('gallery:full', instanceId, file),
+    copy: (instanceId: string, file: string) => call<boolean>('gallery:copy', instanceId, file),
     tags: (instanceId: string, file: string, tags: string[]) => call<string[]>('gallery:tags', instanceId, file, tags),
     remove: (instanceId: string, file: string) => call<void>('gallery:remove', instanceId, file),
     telegram: (instanceId: string, file: string, caption: string) => call<void>('gallery:telegram', instanceId, file, caption)

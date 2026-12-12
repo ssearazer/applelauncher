@@ -8,7 +8,7 @@ import { WorldBackupsDialog } from '../components/WorldBackups'
 import { ModDetailsDialog, type DetailsTarget } from '../components/ModDetailsDialog'
 import { useAi } from '../ai-session'
 import { api, shareSummary, useApp } from '../state'
-import { Button, Empty, IconButton, Input, Modal, PageHeader, SearchField, Segmented, Skeleton } from '../ui'
+import { Button, Empty, IconButton, Input, Modal, PageHeader, SearchField, Skeleton, TabBar } from '../ui'
 import { AiBuilder } from './AiBuilder'
 import { AllUpdatesDialog } from '../components/ModTools'
 import { Screenshots } from './Screenshots'
@@ -89,8 +89,17 @@ export function Packs({ initial = 'mine' }: { initial?: PacksTab }) {
         <Button onClick={() => setImporting(true)}><FileUp size={14} /> {t('packs.import')}</Button>
         <Button variant="primary" onClick={() => setCreating(true)}><Plus size={14} /> {t('instance.new')}</Button>
       </PageHeader>
-      <div className="mb-4">
-        <Segmented label={t('nav.packs')} value={tab} onChange={setTab} options={[{ value: 'mine', label: t('packs.mine') }, { value: 'shots', label: t('nav.screenshots') }, { value: 'versions', label: t('packs.versions') }, { value: 'browse', label: 'Modrinth' }, { value: 'market', label: t('market.tab') }, { value: 'ai', label: t('ai.tab') }]} />
+      <div className="mb-5">
+        <TabBar
+          label={t('nav.packs')}
+          value={tab}
+          onChange={setTab}
+          groups={[
+            [{ value: 'mine', label: t('packs.mine') }, { value: 'shots', label: t('nav.screenshots') }],
+            [{ value: 'versions', label: t('packs.versions') }, { value: 'browse', label: 'Modrinth' }, { value: 'market', label: t('market.tab') }]
+          ]}
+          end={{ value: 'ai', label: t('ai.tab'), icon: <Sparkles size={14} aria-hidden /> }}
+        />
       </div>
       {tab === 'mine' && <MyPacks onCreate={() => setCreating(true)} onShots={(id) => { setShotsOf(id); setTab('shots') }} />}
       {tab === 'shots' && <Screenshots embedded instanceId={shotsOf} />}
