@@ -1,6 +1,7 @@
-import { BarChart3, Check, CheckCheck, CircleAlert, Clock, Copy, Forward, Gamepad2, Globe, Download, FileText, Mic, Paperclip, Pause, Pencil, Pin, PinOff, Play, Plus, Reply, RotateCcw, SendHorizontal, Settings2, Smile, SquareCheck, Trash2, Users, Video, X } from 'lucide-react'
+import { BarChart3, CalendarClock, Check, CheckCheck, CircleAlert, Clock, Copy, Forward, Gamepad2, Globe, Download, FileText, Mic, Paperclip, Pause, Pencil, Pin, PinOff, Play, Plus, Reply, RotateCcw, SendHorizontal, Settings2, Smile, SquareCheck, Trash2, Users, Video, X } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { createPortal } from 'react-dom'
+import { parseEventQuestion } from '../../../shared/hosting'
 import type { ChatEntry, ChatKind, ChatMessage, Friend } from '../../../shared/types'
 import { api, useApp } from '../state'
 import { Button, IconButton, Input, Modal, Toggle, cx } from '../ui'
@@ -228,6 +229,9 @@ function ChatView({ chat, chats, me, onSettings, onRead }: { chat: ChatEntry; ch
     try {
       const v = await api.chat.vote(m.id, options)
       setMsgs((old) => old?.map((x) => (x.id === v.id ? v : x)))
+      // "Play together": answering "I'll come" sets a reminder 10 minutes before
+      const ev = m.poll && parseEventQuestion(m.poll.q)
+      if (ev) await (options[0] === 0 ? api.server.remember({ key: `chat-${m.id}`, chat: chat.id, title: ev.title, at: ev.at }) : api.server.forget(`chat-${m.id}`))
     } catch (e) {
       fail(e)
     }
@@ -609,7 +613,7 @@ function Bubble({ m, group, firstOfRun, status, selecting, selected, flash, onDe
             </span>
           </button>
         )}
-        {m.kind === 'poll' && m.poll && <PollView poll={m.poll} mine={m.mine} onVote={onVote} />}
+        {m.kind === 'poll' && m.poll && (parseEventQuestion(m.poll.q) ? <EventCard poll={m.poll} mine={m.mine} onVote={onVote} /> : <PollView poll={m.poll} mine={m.mine} onVote={onVote} />)}
         {m.kind === 'ask' && (
           <div className="flex max-w-[280px] flex-col gap-1.5 py-0.5">
             <p className="flex items-center gap-1.5 text-[13px] font-medium"><Globe size={14} aria-hidden /> {m.mine ? t('world.askedMine') : t('world.askedBy', { nick: m.author.nick })}</p>
@@ -741,6 +745,34 @@ function PollView({ poll, mine, onVote }: { poll: NonNullable<ChatMessage['poll'
           <button className="font-semibold underline" onClick={() => onVote(pick)}>{t('chat.vote')}</button>
         )}
       </div>
+    </div>
+  )
+}
+
+/** "Play together": a poll "I'll come / Can't" whose question is the event; the server's invite follows it */
+function EventCard({ poll, mine, onVote }: { poll: NonNullable<ChatMessage['poll']>; mine: boolean; onVote: (options: number[]) => void }) {
+  const { t } = useApp()
+  const ev = parseEventQuestion(poll.q)!
+  const when = new Date(ev.at)
+  const past = ev.at < Date.now() - 3 * 3_600_000
+  return (
+    <div className="w-[280px]">
+      <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide opacity-75"><CalendarClock size={13} aria-hidden /> {t('event.label')}</p>
+      <p className="mt-1 text-[15px] font-semibold leading-snug">{ev.title}</p>
+      <p className="mb-2 text-[12px] opacity-80">{when.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })} · {when.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}</p>
+      <div className="flex gap-1.5">
+        {[t('event.yes'), t('event.no')].map((o, i) => (
+          <button
+            key={i}
+            disabled={past}
+            onClick={() => onVote(poll.mine.includes(i) ? [] : [i])}
+            className={cx('flex-1 rounded-[10px] border px-2 py-1.5 text-[12px] font-medium', mine ? 'border-black/20' : 'border-line', poll.mine.includes(i) && (mine ? 'bg-black/20' : 'bg-fg text-bg'), past && 'opacity-50')}
+          >
+            {o} · {poll.counts[i] ?? 0}
+          </button>
+        ))}
+      </div>
+      <p className="mt-1.5 text-[11px] opacity-70">{past ? t('event.past') : t('event.hint')}</p>
     </div>
   )
 }

@@ -36,7 +36,7 @@ export function get(id: string): HostedServer {
   if (!s) throw new Error('Сервер не найден')
   return s
 }
-function patch(id: string, p: Partial<HostedServer>): HostedServer {
+export function patch(id: string, p: Partial<HostedServer>): HostedServer {
   const list = all()
   const i = list.findIndex((x) => x.id === id)
   if (i < 0) throw new Error('Сервер не найден')
@@ -63,6 +63,62 @@ function line(id: string, text: string) {
   sink.log(id, text)
 }
 export const log = (id: string): string[] => logs.get(id) ?? []
+
+/* hooks for the server tools (world rules, schedule, load, playtime): every console line, start, ready, stop */
+type Hooks = { line?: (id: string, l: string) => void; ready?: (id: string) => void; started?: (id: string) => void; stopped?: (id: string) => void }
+const hooks: Hooks[] = []
+export const hook = (h: Hooks) => void hooks.push(h)
+const fire = <K extends keyof Hooks>(k: K, ...a: Parameters<NonNullable<Hooks[K]>>) => {
+  for (const h of hooks) {
+    try {
+      ;(h[k] as ((...x: unknown[]) => void) | undefined)?.(...a)
+    } catch {
+      // a tool must never break the server's own console handling
+    }
+  }
+}
+export const isRunning = (id: string) => running.get(id)?.status.state === 'running'
+export const pid = (id: string) => running.get(id)?.proc.pid
+export const statusPatch = (id: string, p: Partial<HostStatus>) => {
+  const r = running.get(id)
+  if (r) setStatus(r, p)
+}
+/** the game's own command: plugin cores (Paper, Purpur, Mohist) let plugins like EssentialsX replace /xp, /give, /gamerule… */
+export const vanilla = (id: string, cmd: string) => (CORES[get(id).core].pluginLoaders.length ? `minecraft:${cmd}` : cmd)
+/* replies to the launcher's own background questions (load every 30 s, rule values) stay out of the console */
+const swallow = new Map<string, { re: RegExp; until: number }[]>()
+function swallowed(id: string, l: string): boolean {
+  const list = (swallow.get(id) ?? []).filter((x) => x.until > Date.now())
+  swallow.set(id, list)
+  const plain = l.replace(/\u001b\[[0-9;]*[A-Za-z]/g, '')
+  return list.some((x) => x.re.test(plain))
+}
+/** sends a command and resolves with the first console line that matches, or undefined after `ms`;
+ *  with `quiet`, the command and every line matching `quiet` for the next few seconds are not shown in the console */
+export function ask(id: string, cmd: string, match: RegExp, ms = 3000, quiet?: RegExp): Promise<string | undefined> {
+  const r = running.get(id)
+  if (!r) return Promise.resolve(undefined)
+  return new Promise((res) => {
+    const h: Hooks = {
+      line: (sid, l) => {
+        if (sid === id && match.test(l.replace(/\u001b\[[0-9;]*[A-Za-z]/g, ''))) {
+          clearTimeout(timer)
+          hooks.splice(hooks.indexOf(h), 1)
+          res(l.replace(/\u001b\[[0-9;]*[A-Za-z]/g, ''))
+        }
+      }
+    }
+    const timer = setTimeout(() => {
+      const i = hooks.indexOf(h)
+      if (i >= 0) hooks.splice(i, 1)
+      res(undefined)
+    }, ms)
+    hooks.push(h)
+    if (quiet) swallow.set(id, [...(swallow.get(id) ?? []), { re: quiet, until: Date.now() + ms + 1500 }])
+    else line(id, `> ${cmd}`)
+    r.proc.stdin.write(cmd.replace(/[\r\n]/g, ' ') + '\n')
+  })
+}
 export const status = (id: string): HostStatus => running.get(id)?.status ?? { id, state: 'stopped', players: [] }
 export const statuses = (): HostStatus[] => all().map((s) => status(s.id))
 
@@ -276,17 +332,23 @@ export async function start(id: string): Promise<void> {
   const dir = serverDir(id)
   const java = await ensureJavaComponent(s.java)
   const target = await launchTarget(dir)
-  const args = [`-Xms${Math.min(1024, s.memory)}M`, `-Xmx${s.memory}M`, '-XX:+UseG1GC', '-XX:+ParallelRefProcEnabled', '-XX:MaxGCPauseMillis=200', ...target, 'nogui']
+  const args = [`-Xms${Math.min(1024, s.memory)}M`, `-Xmx${s.memory}M`, '-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8', '-Dsun.stdout.encoding=UTF-8', '-Dsun.stderr.encoding=UTF-8', '-XX:+UseG1GC', '-XX:+ParallelRefProcEnabled', '-XX:MaxGCPauseMillis=200', ...target, 'nogui']
   line(id, `[AppleLauncher] Запуск: ${CORES[s.core].name} ${s.minecraft}, ${Math.round(s.memory / 102.4) / 10} ГБ`)
   const proc = spawn(java, args, { cwd: dir, windowsHide: true })
   let done!: () => void
   const r: Run = { proc, status: { id, state: 'starting', players: [], startedAt: Date.now() }, exited: new Promise((res) => (done = res)) }
   running.set(id, r)
   sink.status(r.status)
+  fire('started', id)
   const players = new Set<string>()
   const onLine = (l: string) => {
-    line(id, l)
-    if (r.status.state === 'starting' && isReadyLine(l)) setStatus(r, { state: 'running' })
+    const hide = swallowed(id, l)
+    if (!hide) line(id, l)
+    fire('line', id, l)
+    if (r.status.state === 'starting' && isReadyLine(l)) {
+      setStatus(r, { state: 'running' })
+      fire('ready', id)
+    }
     const ev = playerEvent(l)
     if (ev.join) players.add(ev.join)
     if (ev.leave) players.delete(ev.leave)
@@ -298,6 +360,7 @@ export async function start(id: string): Promise<void> {
     running.delete(id)
     line(id, text)
     sink.status({ id, state: 'stopped', players: [] })
+    fire('stopped', id)
     done()
     void agentNeeded()
   }

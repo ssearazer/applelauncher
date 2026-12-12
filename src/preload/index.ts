@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
 import type {
   CloudInfo,
   CloudRestore,
@@ -13,7 +13,7 @@ import type {
   CloudWorld
 } from '../shared/types'
 import type { Server, ServerStatus } from '../shared/servers'
-import type { CoreBuild, CoreId, CreateInput, HostAddon, HostBackup, HostInfo, HostLog, HostStatus, HostedServer } from '../shared/hosting'
+import type { CoreBuild, CoreId, CreateInput, HostAddon, HostBackup, HostInfo, HostLog, HostStatus, HostSample, HostSchedule, HostedServer, PlayerLists, RuleId, RulesState, ServerWorld, WorldType } from '../shared/hosting'
 import type { SupporterState } from '../shared/supporter'
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string }
@@ -75,6 +75,31 @@ const api = {
     logs: () => call<string[]>('launch:logs'),
     onState: (cb: (s: LaunchState) => void) => on('launch:state', cb),
     onLog: (cb: (line: string) => void) => on('log', cb)
+  },
+  server: {
+    rules: (id: string) => call<RulesState>('server:rules', id),
+    setRule: (id: string, rule: RuleId, value: boolean | number) => call<void>('server:setRule', id, rule, value),
+    time: (id: string, t: 'morning' | 'day' | 'evening' | 'night') => call<void>('server:time', id, t),
+    weather: (id: string, w: 'clear' | 'rain' | 'thunder') => call<void>('server:weather', id, w),
+    lists: (id: string) => call<PlayerLists>('server:lists', id),
+    listAdd: (id: string, kind: 'ops' | 'whitelist' | 'bans', name: string) => call<PlayerLists>('server:listAdd', id, kind, name),
+    listRemove: (id: string, kind: 'ops' | 'whitelist' | 'bans', name: string) => call<PlayerLists>('server:listRemove', id, kind, name),
+    whitelist: (id: string, on: boolean) => call<PlayerLists>('server:whitelist', id, on),
+    schedule: (id: string, sc: HostSchedule) => call<HostedServer>('server:schedule', id, sc),
+    worlds: (id: string) => call<ServerWorld[]>('server:worlds', id),
+    useWorld: (id: string, name: string) => call<void>('server:useWorld', id, name),
+    newWorld: (id: string, p: { name: string; seed: string; type: WorldType }) => call<void>('server:newWorld', id, p),
+    removeWorld: (id: string, name: string) => call<void>('server:removeWorld', id, name),
+    exportWorld: (id: string, name: string) => call<boolean>('server:exportWorld', id, name),
+    importWorld: (id: string, path?: string) => call<string | undefined>('server:importWorld', id, path),
+    singleWorlds: () => call<{ instance: string; instanceName: string; world: string; modified: number }[]>('server:singleWorlds'),
+    importSingle: (id: string, instance: string, world: string) => call<string>('server:importSingle', id, instance, world),
+    load: (id: string) => call<HostSample[]>('server:load', id),
+    playtime: (id: string) => call<Record<string, number>>('server:playtime', id),
+    remember: (e: { key: string; chat: number; title: string; at: number }) => call<void>('server:remember', e),
+    forget: (key: string) => call<void>('server:forget', key),
+    event: (id: string, chats: number[], title: string, at: number, autostart: boolean) => call<{ invite: boolean }>('server:event', id, chats, title, at, autostart),
+    pathOf: (f: File) => webUtils.getPathForFile(f)
   },
   hosting: {
     list: () => call<HostedServer[]>('hosting:list'),

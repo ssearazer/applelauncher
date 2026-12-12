@@ -44,8 +44,9 @@ import * as servers from './servers'
 import { recommendMemory } from './perf'
 import * as packImage from './pack-image'
 import * as hosting from './hosting'
+import * as tools from './server-tools'
 import * as playit from './playit'
-import { CORE_IDS } from '../shared/hosting'
+import { CORE_IDS, eventQuestion } from '../shared/hosting'
 import * as updater from './updater'
 import * as stability from './stability'
 import * as crashReport from './crash-report'
@@ -640,6 +641,18 @@ function registerIpc() {
   const port = z.number().int().min(1024).max(65535)
   const memory = z.number().int().min(512).max(131072)
   hosting.bind({ log: (i, line) => send('hosting:log', { id: i, line }), status: (s) => send('hosting:status', s) })
+  tools.init({
+    notify: (e) => {
+      if (!Notification.isSupported()) return
+      const n = new Notification({ title: `Через 10 минут: ${e.title}`, body: 'Нажмите, чтобы открыть приглашение и зайти', icon: nativeImage.createFromPath(app.isPackaged ? join(process.resourcesPath, 'icon.png') : join(here, '../../build/icon.png')) })
+      n.on('click', () => {
+        showWindow()
+        send('nav', 'friends')
+        send('chat:openChat', e.chat)
+      })
+      n.show()
+    }
+  })
   handle('hosting:list', [], () => hosting.list())
   handle('hosting:statuses', [], () => hosting.statuses())
   handle('hosting:info', [], () => hosting.info())
@@ -655,6 +668,53 @@ function registerIpc() {
   handle('hosting:restart', [id], (i) => hosting.restart(i))
   handle('hosting:command', [id, z.string().trim().min(1).max(500)], (i, c) => hosting.command(i, c))
   handle('hosting:log', [id], (i) => hosting.log(i))
+  // 1.7 server tools
+  const ruleId = z.enum(['keepInventory', 'daylight', 'weather', 'griefing', 'fire', 'fallDamage', 'coords', 'phantoms', 'instantRespawn', 'pvp', 'sleep'])
+  const listKind = z.enum(['ops', 'whitelist', 'bans'])
+  const nick = z.string().regex(/^[A-Za-z0-9_]{3,16}$/)
+  handle('server:rules', [id], (i) => tools.rules(hosting.get(i).id))
+  handle('server:setRule', [id, ruleId, z.union([z.boolean(), z.number().int().min(0).max(100)])], (i, r, v) => tools.setRule(hosting.get(i).id, r, v))
+  handle('server:time', [id, z.enum(['morning', 'day', 'evening', 'night'])], (i, t) => tools.setTime(hosting.get(i).id, t))
+  handle('server:weather', [id, z.enum(['clear', 'rain', 'thunder'])], (i, w) => tools.setWeather(hosting.get(i).id, w))
+  handle('server:lists', [id], (i) => tools.lists(hosting.get(i).id))
+  handle('server:listAdd', [id, listKind, nick], (i, k, n) => tools.listAdd(hosting.get(i).id, k, n))
+  handle('server:listRemove', [id, listKind, nick], (i, k, n) => tools.listRemove(hosting.get(i).id, k, n))
+  handle('server:whitelist', [id, z.boolean()], (i, on) => tools.setWhitelist(hosting.get(i).id, on))
+  const hhmm = z.string().regex(/^([01]?\d|2[0-3]):[0-5]\d$/)
+  handle('server:schedule', [id, z.object({
+    backup: z.object({ on: z.boolean(), hours: z.number().int().min(1).max(168), keep: z.number().int().min(1).max(50) }).optional(),
+    start: z.object({ on: z.boolean(), days: z.array(z.number().int().min(0).max(6)).max(7), time: hhmm }).optional(),
+    stop: z.object({ on: z.boolean(), time: hhmm }).optional(),
+    restart: z.object({ on: z.boolean(), time: hhmm }).optional(),
+    idle: z.object({ on: z.boolean(), minutes: z.number().int().min(5).max(1440) }).optional()
+  })], (i, sc) => tools.setSchedule(hosting.get(i).id, sc))
+  const srvWorld = z.string().regex(/^[\p{L}\p{N}][\p{L}\p{N} _-]{0,39}$/u, 'Неверное имя мира')
+  handle('server:worlds', [id], (i) => tools.worlds(hosting.get(i).id))
+  handle('server:useWorld', [id, srvWorld], (i, w) => tools.useWorld(hosting.get(i).id, w))
+  handle('server:newWorld', [id, z.object({ name: srvWorld, seed: z.string().max(64), type: z.enum(['normal', 'flat', 'large_biomes']) })], (i, p) => tools.newWorld(hosting.get(i).id, p))
+  handle('server:removeWorld', [id, srvWorld], (i, w) => tools.removeWorld(hosting.get(i).id, w))
+  handle('server:exportWorld', [id, srvWorld], (i, w) => tools.exportWorld(win ?? null, hosting.get(i).id, w))
+  handle('server:importWorld', [id, z.string().max(1000).optional()], (i, path) => withJob('server:world', 'Загрузка мира', () => tools.importWorld(win ?? null, hosting.get(i).id, path)))
+  handle('server:singleWorlds', [], () => tools.singleplayerWorlds())
+  handle('server:importSingle', [id, id, z.string().min(1).max(128).regex(/^[^\\/:*?"<>|]+$/)], (i, inst, w) => withJob('server:world', 'Загрузка мира', () => tools.importSingle(hosting.get(i).id, inst, w)))
+  handle('server:load', [id], (i) => tools.loadHistory(hosting.get(i).id))
+  handle('server:playtime', [id], (i) => hosting.get(i).playtime ?? {})
+  const eventKey = z.string().regex(/^[\w-]{1,40}$/)
+  handle('server:remember', [z.object({ key: eventKey, chat: chatId, title: z.string().max(200), at: z.number().int() })], (e) => tools.remember(e))
+  handle('server:forget', [eventKey], (k) => tools.forget(k))
+  handle('server:event', [id, z.array(chatId).min(1).max(20), z.string().trim().min(1, 'Назовите игру').max(80), z.number().int(), z.boolean()], async (i, chats, title, at, autostart) => {
+    if (at < Date.now() + 60_000) throw new Error('Выберите время в будущем')
+    const s = hosting.get(i)
+    let address = s.playit ? s.address : undefined
+    if (s.playit && hosting.status(i).state !== 'stopped') address = await hosting.openToInternet(i)
+    const pack = address && isPublicServer(address) ? serializePack((await hosting.clientPack(i)).pack) : undefined
+    for (const c of chats) {
+      const m = await chat.poll(c, eventQuestion({ title, at }), ['Приду', 'Не смогу'], false)
+      if (pack && address) await chat.invite(c, pack, address)
+      tools.remember({ key: `own-${m.id}`, chat: c, title, at, serverId: s.id, autostart })
+    }
+    return { invite: !!pack }
+  })
   handle('hosting:update', [id, z.object({ name: z.string().trim().min(1).max(60), memory, port }).partial()], (i, p) => hosting.update(i, p))
   handle('hosting:properties', [id], (i) => hosting.properties(i))
   handle('hosting:setProperties', [id, z.record(z.string().regex(/^[a-z0-9.\-]{1,64}$/), z.string().max(500))], (i, p) => hosting.setProperties(i, p))

@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import {
-  ArchiveRestore, ArrowLeft, Blocks, Box, Check, CircleHelp, Radar, Copy, Download, ExternalLink, FolderOpen, Gamepad2, Globe, Layers, Play, Plus, Puzzle,
+  ArchiveRestore, CalendarPlus, ArrowLeft, Blocks, Box, Check, CircleHelp, Radar, Copy, Download, ExternalLink, FolderOpen, Gamepad2, Globe, Layers, Play, Plus, Puzzle,
   RotateCcw, Send, ServerCog, Sparkles, Square, Terminal, Trash2, Users, Wand2,
   Ban, ChevronRight, Eraser, Gift, Heart, LogOut, MessageCircle, Navigation, ShieldCheck, Skull, Utensils
 } from 'lucide-react'
@@ -13,6 +13,7 @@ import type { ChatEntry } from '../../../shared/types'
 import type { Key } from '../i18n'
 import { api, formatBytes, useApp } from '../state'
 import { Button, Empty, Group, IconButton, Input, Modal, PageHeader, Progress, Row, SearchField, Segmented, Select, Toggle, cx } from '../ui'
+import { EventDialog, LoadPanel, PlayerListView, ScheduleTab, WorldRules, WorldsList, type ListTab } from '../components/ServerTools'
 import vanillaLogo from '../assets/cores/vanilla.png'
 import paperLogo from '../assets/cores/paper.png'
 import purpurLogo from '../assets/cores/purpur.png'
@@ -636,17 +637,18 @@ function ExpertHint({ onExpert }: { onExpert: () => void }) {
 
 /* ---------- server panel ---------- */
 
-type Tab = 'console' | 'players' | 'addons' | 'settings' | 'backups'
+type Tab = 'console' | 'players' | 'world' | 'schedule' | 'addons' | 'settings' | 'backups'
 
 function ServerPanel({ server, status, info, onBack, onChanged, onRemoved }: { server: HostedServer; status: HostStatus; info: HostInfo; onBack: () => void; onChanged: () => void; onRemoved: () => void }) {
   const { t, toast, attempt, jobs } = useApp()
   const [tab, setTab] = useState<Tab>('console')
   const [sendOpen, setSendOpen] = useState(false)
-  const tabs: Tab[] = ['console', 'players', ...(CORES[server.core].kind === 'vanilla' ? [] : (['addons'] as Tab[])), 'settings', 'backups']
+  const [eventOpen, setEventOpen] = useState(false)
+  const tabs: Tab[] = ['console', 'players', 'world', 'schedule', ...(CORES[server.core].kind === 'vanilla' ? [] : (['addons'] as Tab[])), 'settings', 'backups']
   return (
     <div className="flex h-full flex-col pt-1 pb-6">
-      <header className="mb-4 flex items-center justify-between gap-4">
-        <div className="flex min-w-0 items-center gap-3">
+      <header className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        <div className="flex min-w-[260px] flex-1 items-center gap-3">
           <IconButton label={t('host.back')} onClick={onBack}>
             <ArrowLeft size={16} />
           </IconButton>
@@ -667,7 +669,10 @@ function ServerPanel({ server, status, info, onBack, onChanged, onRemoved }: { s
             </button>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button onClick={() => setEventOpen(true)}>
+            <CalendarPlus size={14} /> {t('event.button')}
+          </Button>
           <Button onClick={() => setSendOpen(true)}>
             <Send size={14} /> {t('host.sendFriend')}
           </Button>
@@ -688,6 +693,7 @@ function ServerPanel({ server, status, info, onBack, onChanged, onRemoved }: { s
       </header>
       <InternetBar server={server} status={status} onChanged={onChanged} />
       <SendDialog server={server} open={sendOpen} onClose={() => setSendOpen(false)} />
+      <EventDialog server={server} open={eventOpen} onClose={() => setEventOpen(false)} />
       <nav className="mb-4 flex gap-5 border-b border-line">
         {tabs.map((x) => (
           <button key={x} onClick={() => setTab(x)} className={cx('relative pb-2.5 text-[13px] font-medium transition-colors', tab === x ? 'text-fg' : 'text-muted hover:text-fg')}>
@@ -699,6 +705,8 @@ function ServerPanel({ server, status, info, onBack, onChanged, onRemoved }: { s
       <div className="min-h-0 flex-1">
         {tab === 'console' && <ConsoleTab server={server} status={status} info={info} />}
         {tab === 'players' && <PlayersTab server={server} status={status} />}
+        {tab === 'world' && (<div className="pb-4"><WorldsList server={server} status={status} /><WorldRules server={server} status={status} /></div>)}
+        {tab === 'schedule' && <ScheduleTab server={server} onChanged={onChanged} />}
         {tab === 'addons' && <AddonsTab server={server} />}
         {tab === 'settings' && <SettingsTab server={server} status={status} info={info} onChanged={onChanged} onRemoved={onRemoved} />}
         {tab === 'backups' && <BackupsTab server={server} status={status} />}
@@ -1009,8 +1017,7 @@ function ConsoleTab({ server, status, info }: { server: HostedServer; status: Ho
         </form>
       </div>
       <div className="flex flex-col gap-3">
-        <Stat label={t('host.stat.players')} value={live ? `${status.players.length}` : '—'} sub={status.players.slice(0, 4).join(', ') || t('host.nobody')} />
-        <Stat label={t('host.stat.memory')} value={`${Math.round(server.memory / 102.4) / 10} ${t('host.gb')}`} sub={t('host.allocated')} />
+        <LoadPanel server={server} status={status} />
         <div className="rounded-[18px] border border-line bg-card p-4">
           <div className="text-[11px] font-semibold tracking-[0.06em] text-muted uppercase">{t('host.friendsTitle')}</div>
           <div className="mt-1.5 text-[12px] text-muted">{t('host.friendsText', { ip: address(server, info), port: server.port })}</div>
@@ -1039,6 +1046,7 @@ function PlayersTab({ server, status }: { server: HostedServer; status: HostStat
   const { t, attempt, toast } = useApp()
   const [nick, setNick] = useState('')
   const [open, setOpen] = useState<string>()
+  const [view, setView] = useState<'online' | ListTab>('online')
   const live = status.state === 'running'
   const run = (c: string) => attempt(async () => {
     await api.hosting.command(server.id, c)
@@ -1049,8 +1057,15 @@ function PlayersTab({ server, status }: { server: HostedServer; status: HostStat
   useEffect(() => {
     if (open && !status.players.includes(open)) setOpen(undefined)
   }, [open, status.players])
+  const switcher = (
+    <div className="mb-4">
+      <Segmented label={t('host.tab.players')} value={view} onChange={setView} options={[{ value: 'online', label: t('lists.tab.online', { n: status.players.length }) }, { value: 'ops', label: t('lists.tab.ops') }, { value: 'whitelist', label: t('lists.tab.whitelist') }, { value: 'bans', label: t('lists.tab.bans') }]} />
+    </div>
+  )
+  if (view !== 'online') return <>{switcher}<PlayerListView server={server} status={status} kind={view} /></>
   return (
     <>
+      {switcher}
       <Group title={t('host.online', { n: status.players.length })}>
         {status.players.length === 0 ? (
           <div className="px-4 py-6 text-center text-[13px] text-muted">{live ? t('host.nobody') : t('host.cmdOffline')}</div>
