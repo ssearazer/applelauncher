@@ -1,23 +1,18 @@
-# Code signing policy
+# Release and privacy policy
 
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+AppleLauncher release files are not code signed at the moment, so Windows SmartScreen may warn on the first run.
 
-## What is signed
+## Where release files come from
 
-Only Windows release files built by GitHub Actions from this repository are signed:
+- `AppleLauncher-Installer-<version>.exe`, `.AppImage`, `.deb` and `.dmg` are built by [`.github/workflows/release.yml`](.github/workflows/release.yml) on GitHub-hosted runners when a `v*` tag is pushed.
 
-- `AppleLauncher-Installer-<version>.exe`, built by [`.github/workflows/release.yml`](.github/workflows/release.yml) when a `v*` tag is pushed.
+Every release file comes from a tagged commit in this public repository and is published on [GitHub Releases](https://github.com/ssearazer/applelauncher/releases). The launcher's own updater checks the sha256 of the installer before running it.
 
-Files built on a developer's own computer are never signed. Every signed file comes from a tagged commit in this public repository, built on a GitHub-hosted runner, and is published on [GitHub Releases](https://github.com/ssearazer/applelauncher/releases).
-
-## Team roles
+## Maintainers
 
 | Role | Members |
 | --- | --- |
-| Committers and reviewers | [ssearazer](https://github.com/ssearazer) |
-| Approvers | [ssearazer](https://github.com/ssearazer) |
-
-Every signing request is approved manually by an approver in SignPath before the file is signed. All members use multi-factor authentication on GitHub and SignPath.
+| Committers, reviewers and release managers | [ssearazer](https://github.com/ssearazer) |
 
 ## Privacy policy
 
@@ -48,4 +43,4 @@ The launcher has no telemetry, ads or analytics. Microsoft sign-in happens in th
 
 ## Reporting
 
-Report a suspicious signed file or a security problem to [applelaunchersupport@gmail.com](mailto:applelaunchersupport@gmail.com) or Telegram [@applelaunchersupport](https://t.me/applelaunchersupport).
+Report a suspicious release file or a security problem to [applelaunchersupport@gmail.com](mailto:applelaunchersupport@gmail.com) or Telegram [@applelaunchersupport](https://t.me/applelaunchersupport).
