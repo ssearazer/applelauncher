@@ -1,3 +1,5 @@
+import { BoostIcon } from '../components/Warp'
+import { BoostDialog } from '../components/PackTools'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Blocks, Boxes, Check, ChevronRight, Folder, FolderMinus, FolderPlus, Images, MoreHorizontal, MonitorPlay, RefreshCw, ExternalLink, Globe, Link2, ClipboardPaste, Copy, Download, FileArchive, FileDown, FolderInput, FileUp, FolderOpen, Package, Pencil, Play, Plus, Share2, Sparkles, Trash2 } from 'lucide-react'
@@ -177,6 +179,7 @@ function MyPacks({ onCreate, onShots }: { onCreate: () => void; onShots: (id: st
   const [sharing, setSharing] = useState<Instance>()
   const [worlds, setWorlds] = useState<Instance>()
   const [foldering, setFoldering] = useState<Instance>()
+  const [boosting, setBoosting] = useState<Instance>()
   const [dragId, setDragId] = useState<string>()
   const [over, setOver] = useState<string>()
   const groups = useMemo(() => groupPacks(sortPacks(instances, settings.packSort, settings.favorites), settings.packFolders), [instances, settings.packSort, settings.favorites, settings.packFolders])
@@ -268,7 +271,7 @@ function MyPacks({ onCreate, onShots }: { onCreate: () => void; onShots: (id: st
                 label={t('packs.more')}
                 groups={[
                   [
-                    ...(i.loader !== 'vanilla' ? [{ icon: <Sparkles size={15} />, label: t('ai.addToPack'), run: () => { ai.setBaseId(i.id); ai.openBuilder() } }] : []),
+                    ...(i.loader !== 'vanilla' ? [{ icon: <BoostIcon size={15} />, label: t('boost.title'), run: () => setBoosting(i) }, { icon: <Sparkles size={15} />, label: t('ai.addToPack'), run: () => { ai.setBaseId(i.id); ai.openBuilder() } }] : []),
                     { icon: <Globe size={15} />, label: t('worlds.button'), run: () => setWorlds(i) },
                     { icon: <Images size={15} />, label: t('nav.screenshots'), run: () => onShots(i.id) }
                   ],
@@ -298,6 +301,7 @@ function MyPacks({ onCreate, onShots }: { onCreate: () => void; onShots: (id: st
       )}
       </div>
       <FolderDialog inst={foldering} folders={folderNames} current={foldering ? settings.packFolders[foldering.id] ?? '' : ''} onClose={() => setFoldering(undefined)} onPick={(f) => { if (foldering) void moveTo(foldering.id, f); setFoldering(undefined) }} />
+      {boosting && <BoostDialog inst={boosting} open onClose={() => setBoosting(undefined)} onDone={() => void reloadInstances()} />}
       <InstanceDialog open={!!edit} edit={edit} onClose={() => setEdit(undefined)} />
       <ShareDialog inst={sharing} onClose={() => setSharing(undefined)} />
       {worlds && <WorldBackupsDialog inst={worlds} open onClose={() => setWorlds(undefined)} />}

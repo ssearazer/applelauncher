@@ -156,3 +156,15 @@ html[data-glass], html[data-glass] body { background: transparent; }
 .fr-neon { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px #39ff88, 0 0 12px #39ff8890; }
 .fr-sakura { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px #ff7aa8; }
 .fr-pixel { border-radius: 6px !important; }
+
+/* speed up: shine across the button, streaks slide behind the bolt; the light-speed jump after boosting */
+.boost-btn::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, white 45%, transparent) 50%, transparent 70%); transform: translateX(-120%); }
+.boost-btn:not(:disabled):hover::after { animation: boost-sweep 0.9s ease-in-out; }
+.boost-ico .boost-streaks { transition: transform 0.25s ease, opacity 0.25s ease; opacity: 0.75; }
+.boost-btn:not(:disabled):hover .boost-streaks, [role=menuitem]:hover .boost-streaks, [role=menuitem]:focus-visible .boost-streaks { animation: boost-streak 0.55s linear infinite; }
+@keyframes boost-sweep { to { transform: translateX(120%); } }
+@keyframes boost-streak { 0% { transform: translateX(3px); opacity: 0; } 30% { opacity: 1; } 100% { transform: translateX(-3px); opacity: 0; } }
+canvas.warp-fx { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 200; pointer-events: none; }
+.warp-flash { position: fixed; inset: 0; z-index: 201; pointer-events: none; background: radial-gradient(circle at 50% 50%, #fff 0, color-mix(in srgb, var(--color-accent) 40%, transparent) 18%, transparent 60%); opacity: 0; animation: warp-flash 1.1s ease-out 0.85s both; }
+@keyframes warp-flash { 0% { opacity: 0; } 25% { opacity: 0.55; } 100% { opacity: 0; visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { .boost-btn::after, .boost-streaks, .warp-flash { animation: none !important; } }

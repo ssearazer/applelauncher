@@ -1,4 +1,5 @@
-import { Blocks, Camera, Check, Download, History, Package, RefreshCw, Trash2, Globe, ShieldCheck, Zap } from 'lucide-react'
+import { BoostButton } from '../components/Warp'
+import { Blocks, Camera, Check, Download, History, Package, RefreshCw, Trash2, Globe, ShieldCheck } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { categoryLabel } from '../mod-categories'
 import { CURSEFORGE_ENABLED } from '../../../shared/features'
@@ -160,7 +161,7 @@ export function InstalledMods({ inst, view, onView }: { inst: Instance; view?: M
     <>
       {tools}
       <ViewBar view={view} onView={onView}>
-        <Button size="sm" onClick={() => setTool('boost')}><Zap size={13} /> {t('boost.button')}</Button>
+        <BoostButton onClick={() => setTool('boost')}>{t('boost.button')}</BoostButton>
         <Button size="sm" onClick={() => setTool('check')}><ShieldCheck size={13} /> {t('check.button')}</Button>
         <Button size="sm" onClick={() => setTool('updates')}><RefreshCw size={13} /> {t('upd.button')}</Button>
         <IconButton label={t('snap.button')} title={t('snap.button')} onClick={() => setTool('snapshots')}><Camera size={15} /></IconButton>

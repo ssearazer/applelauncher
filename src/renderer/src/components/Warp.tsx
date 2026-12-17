@@ -1,0 +1,93 @@
+// "Speed up": an icon with speed streaks, a button that shines on hover, and the jump to light speed from the owner's
+// profile on the site (streaks rush out of the centre, a soft flash, then calm), played after a pack was sped up.
+import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import { cx } from '../ui'
+
+/** A bolt with three speed streaks behind it; the streaks slide when the parent .boost-btn is hovered. */
+export function BoostIcon({ size = 15, className }: { size?: number; className?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden className={cx('boost-ico shrink-0', className)}>
+      <g className="boost-streaks">
+        <path d="M2 8h4.5" />
+        <path d="M1 12h5" />
+        <path d="M2 16h4" />
+      </g>
+      <path d="M14.5 2.5 8.5 13h5l-1.5 8.5 7-11.5h-5l1.5-7.5z" fill="currentColor" fillOpacity={0.18} />
+    </svg>
+  )
+}
+
+/** A button that looks like the others but carries the speed-up shine and the icon. */
+export function BoostButton({ children, className, primary = false, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { children: ReactNode; primary?: boolean }) {
+  return (
+    <button
+      type="button"
+      {...rest}
+      className={cx(
+        'boost-btn relative inline-flex h-8 items-center gap-1.5 overflow-hidden rounded-[10px] px-3 text-[12.5px] font-semibold transition-[transform,background-color,box-shadow] duration-200 active:scale-[0.97] disabled:opacity-50',
+        primary ? 'bg-accent text-accent-fg' : 'border border-line bg-card hover:border-accent/50 hover:shadow-[0_6px_24px_-10px_var(--color-accent)]',
+        className
+      )}
+    >
+      <BoostIcon size={15} />
+      <span className="relative">{children}</span>
+    </button>
+  )
+}
+
+const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/** Plays the jump to light speed over the whole window (about 1.7 s), then removes itself. */
+export function playWarp() {
+  if (still() || document.querySelector('canvas.warp-fx')) return
+  const canvas = document.createElement('canvas')
+  canvas.className = 'warp-fx'
+  canvas.setAttribute('aria-hidden', 'true')
+  const flash = document.createElement('div')
+  flash.className = 'warp-flash'
+  flash.setAttribute('aria-hidden', 'true')
+  document.body.append(canvas, flash)
+  const g = canvas.getContext('2d')
+  if (!g) return canvas.remove(), flash.remove()
+  const dpr = Math.min(2, window.devicePixelRatio || 1)
+  const w = window.innerWidth, h = window.innerHeight
+  canvas.width = w * dpr
+  canvas.height = h * dpr
+  const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#b9c6ff'
+  const stars = Array.from({ length: 380 }, () => ({ x: Math.random() * 2 - 1, y: Math.random() * 2 - 1, z: Math.random() * 0.9 + 0.1 }))
+  let t0 = -1
+  const draw = (t: number) => {
+    if (t0 < 0) t0 = t
+    const age = t - t0
+    g.setTransform(dpr, 0, 0, dpr, 0, 0)
+    g.clearRect(0, 0, w, h)
+    if (age > 1700) return canvas.remove(), setTimeout(() => flash.remove(), 400)
+    const cx = w / 2, cy = h / 2, f = Math.max(w, h) * 0.5
+    const out = age > 1100 ? 1 - (age - 1100) / 600 : 1
+    const speed = age < 1100 ? 0.012 + (age / 1100) * 0.034 : 0.046 * out
+    // the window dims a little while the streaks fly, like the night sky on the site
+    g.fillStyle = `rgba(0,0,0,${0.45 * Math.min(1, age / 250) * out})`
+    g.fillRect(0, 0, w, h)
+    g.lineCap = 'round'
+    for (const p of stars) {
+      const px = cx + (p.x / p.z) * f, py = cy + (p.y / p.z) * f
+      p.z -= speed
+      if (p.z <= 0.02) {
+        p.x = Math.random() * 2 - 1
+        p.y = Math.random() * 2 - 1
+        p.z = 1
+        continue
+      }
+      g.globalAlpha = Math.min(1, (1 - p.z) * 1.4) * out
+      g.strokeStyle = p.z < 0.3 ? '#fff' : accent
+      g.lineWidth = (1 - p.z) * 2.2
+      g.beginPath()
+      g.moveTo(px, py)
+      g.lineTo(cx + (p.x / p.z) * f, cy + (p.y / p.z) * f)
+      g.stroke()
+    }
+    g.globalAlpha = 1
+    requestAnimationFrame(draw)
+  }
+  requestAnimationFrame(draw)
+}

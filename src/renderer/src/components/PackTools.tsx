@@ -1,4 +1,5 @@
-import { AlertTriangle, Check, Gauge, ShieldCheck, Zap } from 'lucide-react'
+import { BoostIcon, playWarp } from './Warp'
+import { AlertTriangle, Check, Gauge, ShieldCheck } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { BoostPlan, Instance, PackIssue } from '../../../shared/types'
 import { api, useApp } from '../state'
@@ -103,6 +104,7 @@ export function BoostDialog({ inst, open, onClose, onDone }: { inst: Instance; o
     if (!plan?.add.length) return
     const r = await attempt(() => api.mods.boost(inst.id, plan.add.map((x) => x.projectId)))
     if (!r) return
+    if (r.added.length) playWarp()
     toast(r.failed.length ? t('boost.partly', { n: r.added.length, failed: r.failed.join(', ') }) : t('boost.done', { n: r.added.length }))
     onDone()
     onClose()
@@ -116,7 +118,7 @@ export function BoostDialog({ inst, open, onClose, onDone }: { inst: Instance; o
       footer={
         <>
           <Button onClick={onClose}>{t('common.cancel')}</Button>
-          <Button variant="primary" disabled={!plan?.add.length || busy} onClick={() => void go()}><Zap size={14} /> {busy ? t('mods.installing') : t('boost.go', { n: plan?.add.length ?? 0 })}</Button>
+          <Button variant="primary" className="boost-btn relative overflow-hidden" disabled={!plan?.add.length || busy} onClick={() => void go()}><BoostIcon size={15} /> {busy ? t('mods.installing') : t('boost.go', { n: plan?.add.length ?? 0 })}</Button>
         </>
       }
     >
