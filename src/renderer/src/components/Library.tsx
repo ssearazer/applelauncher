@@ -1,8 +1,8 @@
 import { AnimatePresence, Reorder, motion } from 'framer-motion'
-import { Boxes, CircleHelp, Home, Image as ImageIcon, Layers, MoreHorizontal, Search, Server, ServerCog, Settings2, Shirt, Sparkles, Star, Users } from 'lucide-react'
+import { Boxes, CircleHelp, FolderOpen, History, Home, Image as ImageIcon, Layers, MoreHorizontal, Search, Server, ServerCog, Settings2, Shirt, Moon, Sparkles, Star, Sun, Users } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { existing, launchedAt, moveSelection, removeRecent, searchByName, toggleFavorite } from '../../../shared/library'
-import type { Instance } from '../../../shared/types'
+import type { Instance, ModrinthHit } from '../../../shared/types'
 import { FAQ_EN, FAQ_RU } from '../../../shared/docs-faq'
 import { rankText } from '../../../shared/search'
 import { docsUrl } from './home-meta'
@@ -221,7 +221,8 @@ export function RecentSection() {
               </div>
               <div className="pointer-events-none relative min-w-0">
                 <div className="truncate text-[14px] font-semibold">{inst.name}</div>
-                <div className="truncate text-[12px] text-muted">{launchedAt(r.at, now, settings.language)}</div>
+                <div className="truncate text-[12px] text-muted">{profileLine(inst)}</div>
+                <div className="truncate text-[11.5px] text-muted/80">{launchedAt(r.at, now, settings.language)}</div>
               </div>
             </li>
           )
@@ -237,14 +238,14 @@ const OPEN_EVENT = 'applelauncher:search'
 /** Opens the quick search from anywhere (the magnifier in the title bar). */
 export const openQuickSearch = () => window.dispatchEvent(new Event(OPEN_EVENT))
 
-export function SearchButton() {
+export function SearchButton({ compact = false }: { compact?: boolean }) {
   const { t } = useApp()
   return (
     // looks like a sidebar item: same height, radius, muted colour and icon weight as the navigation below it
-    <button type="button" onClick={openQuickSearch} aria-label={t('search.open')} title={t('search.open')} aria-keyshortcuts="Control+K" className="group flex h-11 w-full items-center gap-3.5 rounded-[12px] px-4 text-[14px] text-muted transition-colors duration-150 hover:bg-hover hover:text-fg">
+    <button type="button" onClick={openQuickSearch} aria-label={t('search.open')} title={t('search.open')} aria-keyshortcuts="Control+K" className={cx('group flex h-11 w-full items-center gap-3.5 rounded-[12px] text-[14px] text-muted transition-colors duration-150 hover:bg-hover hover:text-fg', compact ? 'justify-center' : 'px-4')}>
       <Search size={18} strokeWidth={1.6} aria-hidden />
-      <span className="flex-1 text-left">{t('common.search')}</span>
-      <span aria-hidden className="text-[11px] tracking-[0.02em] opacity-60 transition-opacity group-hover:opacity-100">Ctrl K</span>
+      {!compact && <span className="flex-1 text-left">{t('common.search')}</span>}
+      {!compact && <span aria-hidden className="text-[11px] tracking-[0.02em] opacity-60 transition-opacity group-hover:opacity-100">Ctrl K</span>}
     </button>
   )
 }
@@ -253,6 +254,24 @@ type Hit =
   | { kind: 'profile'; key: string; inst: Instance; at?: number }
   | { kind: 'page'; key: string; page: Page }
   | { kind: 'faq'; key: string; n: number; q: string; a: string }
+  | { kind: 'query'; key: string; q: string }
+  | { kind: 'cmd'; key: string; label: string; run: () => void; icon: typeof Search }
+  | { kind: 'mod'; key: string; hit: ModrinthHit }
+
+const RECENT_KEY = 'al-search-recent'
+const recentQueries = (): string[] => {
+  try {
+    const v = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]')
+    return Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, 5) : []
+  } catch {
+    return []
+  }
+}
+const rememberQuery = (q: string) => {
+  const v = q.trim()
+  if (v.length < 2) return
+  localStorage.setItem(RECENT_KEY, JSON.stringify([v, ...recentQueries().filter((x) => x.toLowerCase() !== v.toLowerCase())].slice(0, 5)))
+}
 
 const SEARCH_PAGES: { page: Page; icon: typeof Search }[] = [
   { page: 'home', icon: Home }, { page: 'packs', icon: Layers }, { page: 'versions', icon: Layers }, { page: 'mods', icon: Boxes },
@@ -265,7 +284,8 @@ const SEARCH_PAGES: { page: Page; icon: typeof Search }[] = [
  * with their answers right here. With an empty line it lists the recent launches, so Ctrl+K → Enter repeats the last one.
  */
 export function QuickSearch() {
-  const { instances, settings, t, go, attempt } = useApp()
+  const { instances, settings, t, go, attempt, selected, setSettings, toast } = useApp()
+  const [mods, setMods] = useState<ModrinthHit[]>([])
   const { busy, run } = useLaunchProfile()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -293,6 +313,28 @@ export function QuickSearch() {
     }
   }, [])
 
+  // mods for the selected modpack, from Modrinth, while typing (not for vanilla packs)
+  const modTarget = selected && selected.loader !== 'vanilla' ? selected : undefined
+  useEffect(() => {
+    setMods([])
+    const q = query.trim()
+    if (!open || !modTarget || q.length < 3) return
+    let live = true
+    const timer = setTimeout(() => {
+      api.mods.search(q, modTarget.id, 'mod', 0, true).then((r) => live && setMods(r.hits.slice(0, 4)), () => undefined)
+    }, 350)
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [query, open, modTarget?.id])
+
+  const commands = useMemo(() => [
+    { key: 'c-dark', label: t('search.cmdDark'), words: 'тема тёмная темная dark theme', icon: Moon, run: () => void setSettings({ theme: 'dark' }) },
+    { key: 'c-light', label: t('search.cmdLight'), words: 'тема светлая light theme', icon: Sun, run: () => void setSettings({ theme: 'light' }) },
+    ...instances.map((i) => ({ key: 'c-f' + i.id, label: t('search.cmdFolder', { name: i.name }), words: `папка открыть folder open ${i.name}`, icon: FolderOpen, run: () => void attempt(() => api.instances.open(i.id)) }))
+  ], [instances, t, setSettings, attempt])
+
   const ids = useMemo(() => new Set(instances.map((i) => i.id)), [instances])
   const byId = useMemo(() => new Map(instances.map((i) => [i.id, i])), [instances])
   const faq = settings.language === 'en' ? FAQ_EN : FAQ_RU
@@ -302,6 +344,8 @@ export function QuickSearch() {
     if (empty) {
       const recent = existing(settings.recent, ids, (r) => r.id).map((r): Hit => ({ kind: 'profile', key: 'p' + r.id, inst: byId.get(r.id)!, at: r.at }))
       if (recent.length) out.push({ title: t('search.recent'), hits: recent })
+      const qs = recentQueries().map((q): Hit => ({ kind: 'query', key: 'q' + q, q }))
+      if (qs.length) out.push({ title: t('search.recentQueries'), hits: qs })
       return out
     }
     const profiles = searchByName(instances, query).slice(0, 6).map((inst): Hit => ({ kind: 'profile', key: 'p' + inst.id, inst }))
@@ -309,9 +353,12 @@ export function QuickSearch() {
     const help = rankText(faq, query, (x) => x[2], (x) => x[3], 6).map((x): Hit => ({ kind: 'faq', key: 'f' + x[0], n: x[0], q: x[2], a: x[3] }))
     if (profiles.length) out.push({ title: t('search.results'), hits: profiles })
     if (pages.length) out.push({ title: t('search.pages'), hits: pages })
+    const cmds = rankText(commands, query, (x) => x.label, (x) => x.words, 3).map((x): Hit => ({ kind: 'cmd', key: x.key, label: x.label, run: x.run, icon: x.icon }))
+    if (cmds.length) out.push({ title: t('search.commands'), hits: cmds })
     if (help.length) out.push({ title: t('search.help'), hits: help })
+    if (mods.length && modTarget) out.push({ title: t('search.mods', { name: modTarget.name }), hits: mods.map((m): Hit => ({ kind: 'mod', key: 'm' + m.project_id, hit: m })) })
     return out
-  }, [empty, query, instances, settings.recent, ids, byId, faq, t])
+  }, [empty, query, instances, settings.recent, ids, byId, faq, t, commands, mods, modTarget])
   const flat = groups.flatMap((g) => g.hits)
   const sel = Math.min(index, Math.max(flat.length - 1, 0))
 
@@ -321,6 +368,26 @@ export function QuickSearch() {
 
   const choose = (h?: Hit) => {
     if (!h) return
+    if (h.kind === 'query') {
+      setQuery(h.q)
+      setIndex(0)
+      return
+    }
+    rememberQuery(query)
+    if (h.kind === 'cmd') {
+      setOpen(false)
+      return h.run()
+    }
+    if (h.kind === 'mod') {
+      const target = modTarget
+      if (!target) return
+      setOpen(false)
+      void attempt(async () => {
+        await api.mods.install(target.id, h.hit.project_id, h.hit.source ?? 'modrinth')
+        toast(t('search.modInstalled', { mod: h.hit.title, name: target.name }))
+      })
+      return
+    }
     if (h.kind === 'profile') {
       if (busy) return
       setOpen(false)
@@ -340,7 +407,7 @@ export function QuickSearch() {
     }
   }
   const now = Date.now()
-  const enterHint = (h: Hit) => t(h.kind === 'profile' ? 'search.doLaunch' : h.kind === 'page' ? 'search.doOpen' : 'search.doDocs')
+  const enterHint = (h: Hit) => t(h.kind === 'profile' ? 'search.doLaunch' : h.kind === 'page' || h.kind === 'cmd' ? 'search.doOpen' : h.kind === 'mod' ? 'search.doInstall' : h.kind === 'query' ? 'search.doSearch' : 'search.doDocs')
   let i = -1
 
   return (
@@ -383,7 +450,7 @@ export function QuickSearch() {
                 i += 1
                 const n = i
                 const on = n === sel
-                const Icon = h.kind === 'page' ? SEARCH_PAGES.find((x) => x.page === h.page)!.icon : CircleHelp
+                const Icon = h.kind === 'page' ? SEARCH_PAGES.find((x) => x.page === h.page)!.icon : h.kind === 'cmd' ? h.icon : h.kind === 'query' ? History : h.kind === 'mod' ? Boxes : CircleHelp
                 return (
                   <div
                     key={h.key}
@@ -395,14 +462,14 @@ export function QuickSearch() {
                     onClick={() => choose(h)}
                     className={cx('flex cursor-pointer gap-3 rounded-[12px] px-3 py-2 transition-colors', on ? 'bg-press' : 'hover:bg-hover')}
                   >
-                    {h.kind === 'profile' ? <ProfileIcon inst={h.inst} size={34} /> : <span className={cx('grid size-[34px] shrink-0 place-items-center rounded-[10px] border border-line', on ? 'text-accent' : 'text-muted')}><Icon size={16} aria-hidden /></span>}
+                    {h.kind === 'profile' ? <ProfileIcon inst={h.inst} size={34} /> : h.kind === 'mod' && h.hit.icon_url ? <img src={h.hit.icon_url} alt="" loading="lazy" className="size-[34px] shrink-0 rounded-[10px] border border-line object-cover" /> : <span className={cx('grid size-[34px] shrink-0 place-items-center rounded-[10px] border border-line', on ? 'text-accent' : 'text-muted')}><Icon size={16} aria-hidden /></span>}
                     <span className="min-w-0 flex-1 self-center">
-                      <span className="block truncate text-[14px] font-semibold">{h.kind === 'profile' ? h.inst.name : h.kind === 'page' ? t(`nav.${h.page}`) : h.q}</span>
+                      <span className="block truncate text-[14px] font-semibold">{h.kind === 'profile' ? h.inst.name : h.kind === 'page' ? t(`nav.${h.page}`) : h.kind === 'cmd' ? h.label : h.kind === 'mod' ? h.hit.title : h.q}</span>
                       {h.kind === 'faq' ? (
                         // the answer opens under the selected question, so most questions never need the browser
                         <span className={cx('block text-[12.5px] leading-snug text-muted', on ? 'mt-1 whitespace-normal' : 'truncate')}>{h.a}</span>
                       ) : (
-                        <span className="block truncate text-[12px] text-muted">{h.kind === 'profile' ? (h.at ? launchedAt(h.at, now, settings.language) : profileLine(h.inst)) : t('search.section')}</span>
+                        <span className="block truncate text-[12px] text-muted">{h.kind === 'profile' ? (h.at ? launchedAt(h.at, now, settings.language) : profileLine(h.inst)) : h.kind === 'mod' ? h.hit.description : h.kind === 'cmd' ? t('search.command') : h.kind === 'query' ? t('search.again') : t('search.section')}</span>
                       )}
                     </span>
                     {on && <kbd className="shrink-0 self-center rounded-[6px] border border-line px-1.5 py-px font-mono text-[10px] text-muted" title={enterHint(h)}>Enter</kbd>}

@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fold, rankText } from '../src/shared/search.ts'
 import { FAQ_EN, FAQ_RU } from '../src/shared/docs-faq.ts'
-import { cleanCustom, customSpec } from '../src/shared/themes.ts'
+import { accentTooFaint, cleanCustom, customSpec, parseThemeCode, themeCode } from '../src/shared/themes.ts'
 
 const q = (x: [number, string, string, string]) => x[2]
 const a = (x: [number, string, string, string]) => x[3]
@@ -36,4 +36,18 @@ test('custom theme repairs bad values and keeps text readable', () => {
   assert.notEqual(light.bg, '#000000')
   assert.equal(light.accentFg, '#ffffff')
   assert.match(light.image ?? '', /radial-gradient/)
+})
+
+test('custom theme share code round-trips and rejects junk', () => {
+  const c = { dark: false, bg: '#f4f6f8', accent: '#bf5af2', glow: false }
+  const code = themeCode(c)
+  assert.equal(code, 'ALT1-LF4F6F8-BF5AF2-0')
+  assert.deepEqual(parseThemeCode(' alt1-lf4f6f8-bf5af2-0 '), c)
+  assert.equal(parseThemeCode('ALT1-X000000-000000-1'), undefined)
+  assert.equal(parseThemeCode('ALS1-whatever'), undefined)
+})
+
+test('an accent that melts into the background is flagged', () => {
+  assert.equal(accentTooFaint({ dark: true, bg: '#101418', accent: '#292929', glow: true }), true)
+  assert.equal(accentTooFaint({ dark: true, bg: '#101418', accent: '#5ac8fa', glow: true }), false)
 })

@@ -1,5 +1,5 @@
 import { app, safeStorage } from 'electron'
-import type { Poll, SiteAccount } from '../shared/types'
+import type { Poll, PromoBanner, SiteAccount } from '../shared/types'
 import { HttpError, request } from './net'
 import { readStore, writeJson } from './store'
 import * as supporter from './supporter'
@@ -222,6 +222,15 @@ export async function claimCode(code: string): Promise<void> {
 }
 
 /** Exchanges a promo code for a signed supporter code already bound to this account; returns that code. */
+/** The promo banner of the home page, if the owner turned one on; works signed out too. */
+export async function promoBanner(): Promise<PromoBanner | null> {
+  const r = await api<{ promo: PromoBanner | null }>('promo/banner', undefined, false)
+  const p = r?.promo
+  // only links to our own bot may be opened from it
+  if (p?.bot && !/^https:\/\/t\.me\/applelauncherbot\?start=promo_[A-Za-z0-9_-]{3,24}$/.test(p.bot)) p.bot = null
+  return p ?? null
+}
+
 /** Not a failure: a discount promo was saved to the account. The message is shown to the player as is. */
 export class PromoSaved extends Error {}
 

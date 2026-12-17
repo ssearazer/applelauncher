@@ -6,6 +6,7 @@ import { useAi } from '../ai-session'
 import { Block } from '../components/Block'
 import { CrashFix } from '../components/CrashFix'
 import { HeroBackground } from '../components/HeroBackground'
+import { HomePromoBanner } from '../components/PromoCards'
 import { FavoriteStar, FavoritesSection, RecentSection, openQuickSearch } from '../components/Library'
 import { launchedAt } from '../../../shared/library'
 import { DropZone, EditItem, HomePanel, type EditorTab } from '../components/HomeEditor'
@@ -368,6 +369,7 @@ export function Home() {
         </div>
       ) : (
         <div className="flex flex-col gap-9">
+          <HomePromoBanner />
           {!layout.sections.includes('stats') && <RecapBanner />}
           <FavoritesSection />
           <RecentSection />

@@ -1,8 +1,9 @@
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Blocks, Boxes, Images, MoreHorizontal, MonitorPlay, RefreshCw, ExternalLink, Globe, Link2, ClipboardPaste, Copy, Download, FileArchive, FileDown, FolderInput, FileUp, FolderOpen, Package, Pencil, Play, Plus, Share2, Sparkles, Trash2 } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Blocks, Boxes, Check, ChevronRight, Folder, FolderMinus, FolderPlus, Images, MoreHorizontal, MonitorPlay, RefreshCw, ExternalLink, Globe, Link2, ClipboardPaste, Copy, Download, FileArchive, FileDown, FolderInput, FileUp, FolderOpen, Package, Pencil, Play, Plus, Share2, Sparkles, Trash2 } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Instance, LinkImport, ShareExport, ShareImportResult } from '../../../shared/types'
+import { PACK_SORTS, cleanFolder, groupPacks, sortPacks, type PackSort } from '../../../shared/pack-order'
 import { InstanceDialog, LOADER_NAME } from '../components/InstanceDialog'
 import { PackTile } from '../components/PackIcon'
 import { FavoriteStar } from '../components/Library'
@@ -10,7 +11,7 @@ import { WorldBackupsDialog } from '../components/WorldBackups'
 import { ModDetailsDialog, type DetailsTarget } from '../components/ModDetailsDialog'
 import { useAi } from '../ai-session'
 import { api, shareSummary, useApp } from '../state'
-import { Button, Empty, IconButton, Input, Modal, PageHeader, SearchField, Skeleton, TabBar, cx } from '../ui'
+import { Button, Empty, IconButton, Input, Modal, PageHeader, SearchField, Segmented, Skeleton, TabBar, cx } from '../ui'
 import { AiBuilder } from './AiBuilder'
 import { AllUpdatesDialog } from '../components/ModTools'
 import { Screenshots } from './Screenshots'
@@ -168,13 +169,30 @@ export function Packs({ initial = 'mine' }: { initial?: PacksTab }) {
 }
 
 function MyPacks({ onCreate, onShots }: { onCreate: () => void; onShots: (id: string) => void }) {
-  const { t, instances, selected, attempt, reloadInstances, setSettings, launch, account, dialogs, toast } = useApp()
+  const { t, instances, selected, attempt, reloadInstances, setSettings, settings, launch, account, dialogs, toast } = useApp()
   const ai = useAi()
   const [edit, setEdit] = useState<Instance>()
   const [mods, setMods] = useState<Instance>()
   const [removing, setRemoving] = useState<Instance>()
   const [sharing, setSharing] = useState<Instance>()
   const [worlds, setWorlds] = useState<Instance>()
+  const [foldering, setFoldering] = useState<Instance>()
+  const [dragId, setDragId] = useState<string>()
+  const [over, setOver] = useState<string>()
+  const groups = useMemo(() => groupPacks(sortPacks(instances, settings.packSort, settings.favorites), settings.packFolders), [instances, settings.packSort, settings.favorites, settings.packFolders])
+  const folderNames = useMemo(() => [...new Set(Object.values(settings.packFolders))].sort((a, b) => a.localeCompare(b)), [settings.packFolders])
+  const moveTo = (id: string, folder: string) => {
+    const next = { ...settings.packFolders }
+    const f = cleanFolder(folder)
+    if (f) next[id] = f
+    else delete next[id]
+    return setSettings({ packFolders: next })
+  }
+  const toggleFolder = (f: string) => {
+    const closed = settings.packFoldersClosed
+    return setSettings({ packFoldersClosed: closed.includes(f) ? closed.filter((x) => x !== f) : [...closed, f] })
+  }
+  const dissolve = (f: string) => setSettings({ packFolders: Object.fromEntries(Object.entries(settings.packFolders).filter(([, v]) => v !== f)), packFoldersClosed: settings.packFoldersClosed.filter((x) => x !== f) })
 
   if (!instances.length) return <Empty icon={<Boxes size={20} />} title={t('packs.empty')} text={t('packs.emptyText')} action={<Button variant="primary" onClick={onCreate}>{t('instance.new')}</Button>} />
 
@@ -192,9 +210,39 @@ function MyPacks({ onCreate, onShots }: { onCreate: () => void; onShots: (id: st
   }
   return (
     <>
+      <div className="mb-3 flex items-center gap-3">
+        <Segmented label={t('packs.sort')} value={settings.packSort} onChange={(v) => void setSettings({ packSort: v as PackSort })} options={PACK_SORTS.map((v) => ({ value: v, label: t(`packs.sort_${v}`) }))} />
+        <span className="flex-1" />
+        {dragId && <span className="text-[12px] text-muted">{t('packs.dropHint')}</span>}
+      </div>
+      <div className="flex flex-col gap-5">
+      {groups.map((g) => {
+        const closed = !!g.folder && settings.packFoldersClosed.includes(g.folder)
+        return (
+        <section key={g.folder || '-'} aria-label={g.folder || t('packs.noFolder')}>
+          {(g.folder || groups.length > 1 || dragId) && (
+            <div
+              onDragOver={(e) => { if (dragId) { e.preventDefault(); setOver(g.folder || '-') } }}
+              onDragLeave={() => setOver(undefined)}
+              onDrop={(e) => { e.preventDefault(); if (dragId) void moveTo(dragId, g.folder); setDragId(undefined); setOver(undefined) }}
+              className={cx('mb-2 flex h-9 items-center gap-2 rounded-[12px] px-2 transition-colors', over === (g.folder || '-') ? 'bg-accent/15 outline-1 outline-dashed outline-accent' : '')}
+            >
+              {g.folder ? (
+                <button type="button" aria-expanded={!closed} onClick={() => void toggleFolder(g.folder)} className="flex min-w-0 items-center gap-2 rounded-[8px] px-1 text-[13px] font-semibold hover:text-fg">
+                  <ChevronRight size={15} aria-hidden className={cx('shrink-0 text-muted transition-transform', !closed && 'rotate-90')} />
+                  <Folder size={15} aria-hidden className="shrink-0 text-muted" />
+                  <span className="truncate">{g.folder}</span>
+                </button>
+              ) : <span className="px-1 text-[13px] font-semibold text-muted">{t('packs.noFolder')}</span>}
+              <span className="text-[12px] text-muted">{g.packs.length}</span>
+              <span className="flex-1" />
+              {g.folder && <button type="button" onClick={() => void dissolve(g.folder)} className="rounded-[8px] px-2 py-1 text-[11.5px] text-muted hover:bg-hover hover:text-fg">{t('packs.folderDissolve')}</button>}
+            </div>
+          )}
+          {!closed && (
       <ul className="grid grid-cols-2 gap-3 min-[2200px]:grid-cols-3">
-        {instances.map((i) => (
-          <li key={i.id} className={cx('@container group flex flex-col rounded-[20px] border bg-card p-4 transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[var(--shadow-pop)]', i.id === selected?.id ? 'border-accent/50' : 'border-line')}>
+        {g.packs.map((i) => (
+          <li key={i.id} draggable onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; setDragId(i.id) }} onDragEnd={() => { setDragId(undefined); setOver(undefined) }} className={cx('@container group flex flex-col rounded-[20px] border bg-card p-4 transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[var(--shadow-pop)]', i.id === selected?.id ? 'border-accent/50' : 'border-line')}>
             <div className="flex items-start gap-3">
               <PackTile icon={i.icon} image={i.iconImage} />
               <div className="min-w-0 flex-1">
@@ -225,6 +273,7 @@ function MyPacks({ onCreate, onShots }: { onCreate: () => void; onShots: (id: st
                     { icon: <Images size={15} />, label: t('nav.screenshots'), run: () => onShots(i.id) }
                   ],
                   [
+                    { icon: <FolderInput size={15} />, label: t('packs.toFolder'), run: () => setFoldering(i) },
                     { icon: <FolderOpen size={15} />, label: t('common.openFolder'), run: () => void attempt(() => api.instances.open(i.id)) },
                     { icon: <MonitorPlay size={15} />, label: t('packs.shortcut'), run: async () => { if (await attempt(() => api.instances.shortcut(i.id))) toast(t('packs.shortcutDone', { name: i.name })) } },
                     { icon: <FileDown size={15} />, label: t('packs.export'), run: async () => { if (await attempt(() => api.instances.exportPack(i.id))) toast(t('packs.exported')) } }
@@ -236,6 +285,19 @@ function MyPacks({ onCreate, onShots }: { onCreate: () => void; onShots: (id: st
           </li>
         ))}
       </ul>
+          )}
+        </section>
+        )
+      })}
+      {/* a drop zone for a new folder appears while a pack is dragged */}
+      {dragId && (
+        <div onDragOver={(e) => { e.preventDefault(); setOver('+') }} onDragLeave={() => setOver(undefined)} onDrop={(e) => { e.preventDefault(); const id = dragId; setDragId(undefined); setOver(undefined); if (id) setFoldering(instances.find((x) => x.id === id)) }}
+          className={cx('grid h-16 place-items-center rounded-[16px] border border-dashed text-[12.5px] text-muted transition-colors', over === '+' ? 'border-accent bg-accent/10 text-fg' : 'border-line')}>
+          <span className="flex items-center gap-2"><FolderPlus size={15} aria-hidden />{t('packs.dropNew')}</span>
+        </div>
+      )}
+      </div>
+      <FolderDialog inst={foldering} folders={folderNames} current={foldering ? settings.packFolders[foldering.id] ?? '' : ''} onClose={() => setFoldering(undefined)} onPick={(f) => { if (foldering) void moveTo(foldering.id, f); setFoldering(undefined) }} />
       <InstanceDialog open={!!edit} edit={edit} onClose={() => setEdit(undefined)} />
       <ShareDialog inst={sharing} onClose={() => setSharing(undefined)} />
       {worlds && <WorldBackupsDialog inst={worlds} open onClose={() => setWorlds(undefined)} />}
@@ -368,6 +430,32 @@ function BrowsePacks({ onInstalled }: { onInstalled: () => void }) {
 }
 
 /** A small labelled button on a modpack card: the label shows when there is room, the tooltip always. */
+/** Choose an existing folder, type a new one, or take the pack out of its folder. */
+function FolderDialog({ inst, folders, current, onClose, onPick }: { inst?: Instance; folders: string[]; current: string; onClose: () => void; onPick: (folder: string) => void }) {
+  const { t } = useApp()
+  const [name, setName] = useState('')
+  useEffect(() => setName(''), [inst?.id])
+  const typed = cleanFolder(name)
+  return (
+    <Modal open={!!inst} onClose={onClose} title={inst ? t('packs.toFolderOf', { name: inst.name }) : ''} width={420}
+      footer={<><Button onClick={onClose}>{t('common.cancel')}</Button><Button variant="primary" disabled={!typed} onClick={() => onPick(typed)}>{t('packs.folderCreate')}</Button></>}>
+      <div className="flex flex-col gap-1">
+        {folders.map((f) => (
+          <button key={f} type="button" onClick={() => onPick(f)} className={cx('flex h-10 items-center gap-3 rounded-[10px] px-3 text-left text-[13.5px] transition-colors hover:bg-hover', f === current && 'bg-hover')}>
+            <Folder size={15} aria-hidden className="text-muted" /><span className="flex-1 truncate">{f}</span>{f === current && <Check size={14} aria-hidden />}
+          </button>
+        ))}
+        {current && (
+          <button type="button" onClick={() => onPick('')} className="flex h-10 items-center gap-3 rounded-[10px] px-3 text-left text-[13.5px] text-muted transition-colors hover:bg-hover hover:text-fg">
+            <FolderMinus size={15} aria-hidden /><span>{t('packs.folderOut')}</span>
+          </button>
+        )}
+        <Input className="mt-2" value={name} maxLength={32} placeholder={t('packs.folderNew')} aria-label={t('packs.folderNew')} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && typed && onPick(typed)} autoFocus={!folders.length} />
+      </div>
+    </Modal>
+  )
+}
+
 function CardAction({ icon, label, onClick }: { icon: ReactNode; label: string; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick} title={label} aria-label={label} className="flex h-9 shrink-0 items-center gap-1.5 rounded-[11px] border border-line px-2.5 text-[12.5px] font-medium text-fg transition-colors duration-150 hover:bg-hover">
@@ -397,7 +485,13 @@ function PackMenu({ label, groups }: { label: string; groups: { icon: ReactNode;
   useEffect(() => {
     if (!open) return
     const down = (e: PointerEvent) => !root.current?.contains(e.target as Node) && !menu.current?.contains(e.target as Node) && setPos(null)
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && setPos(null)
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      setPos(null)
+      root.current?.querySelector('button')?.focus()
+    }
+    // keyboard users land on the first item; arrows move between items, Enter picks one
+    requestAnimationFrame(() => menu.current?.querySelector<HTMLElement>('[role=menuitem]')?.focus())
     const away = () => setPos(null)
     addEventListener('pointerdown', down)
     addEventListener('keydown', key)
@@ -412,7 +506,7 @@ function PackMenu({ label, groups }: { label: string; groups: { icon: ReactNode;
   }, [open])
   return (
     <div ref={root} className="relative">
-      <button type="button" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} onClick={() => (open ? setPos(null) : place())} className={cx('grid size-9 place-items-center rounded-[11px] border border-line text-muted transition-colors hover:bg-hover hover:text-fg', open && 'bg-hover text-fg')}>
+      <button type="button" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} onClick={() => (open ? setPos(null) : place())} onKeyDown={(e) => { if (e.key === 'ArrowDown' && !open) { e.preventDefault(); place() } }} className={cx('grid size-9 place-items-center rounded-[11px] border border-line text-muted transition-colors hover:bg-hover hover:text-fg', open && 'bg-hover text-fg')}>
         <MoreHorizontal size={16} aria-hidden />
       </button>
       {createPortal(
@@ -421,6 +515,17 @@ function PackMenu({ label, groups }: { label: string; groups: { icon: ReactNode;
             <motion.div
               ref={menu}
               role="menu"
+              aria-label={label}
+              onKeyDown={(e) => {
+                const items = [...(menu.current?.querySelectorAll<HTMLElement>('[role=menuitem]') ?? [])]
+                const at = items.indexOf(document.activeElement as HTMLElement)
+                const go = (i: number) => { e.preventDefault(); items[(i + items.length) % items.length]?.focus() }
+                if (e.key === 'ArrowDown') go(at + 1)
+                else if (e.key === 'ArrowUp') go(at - 1)
+                else if (e.key === 'Home') go(0)
+                else if (e.key === 'End') go(items.length - 1)
+                else if (e.key === 'Tab') setPos(null)
+              }}
               initial={{ opacity: 0, y: pos.up ? 4 : -4, scale: 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: pos.up ? 4 : -4, scale: 0.98 }}
@@ -431,7 +536,7 @@ function PackMenu({ label, groups }: { label: string; groups: { icon: ReactNode;
               {shown.map((g, gi) => (
                 <div key={gi} className={cx(gi > 0 && 'mt-1.5 border-t border-line pt-1.5')}>
                   {g.map((it) => (
-                    <button key={it.label} role="menuitem" onClick={() => { setPos(null); it.run() }} className={cx('flex h-9 w-full items-center gap-3 rounded-[10px] px-3 text-left text-[13px] transition-colors', it.danger ? 'text-[#ff453a] hover:bg-[#ff453a]/10' : 'hover:bg-hover')}>
+                    <button key={it.label} role="menuitem" tabIndex={-1} onClick={() => { setPos(null); it.run() }} className={cx('flex h-9 w-full items-center gap-3 rounded-[10px] px-3 text-left text-[13px] outline-none transition-colors', it.danger ? 'text-[#ff453a] hover:bg-[#ff453a]/10 focus-visible:bg-[#ff453a]/10' : 'hover:bg-hover focus-visible:bg-hover')}>
                       <span className={it.danger ? '' : 'text-muted'} aria-hidden>{it.icon}</span>
                       <span className="truncate">{it.label}</span>
                     </button>

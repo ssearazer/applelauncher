@@ -234,6 +234,21 @@ const lum = (h: string) => {
   })
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
 }
+/** A short code to share a custom theme: ALT1-D101418-5AC8FA-1 (base, background, accent, glow). */
+export function themeCode(c: CustomTheme): string {
+  return `ALT1-${c.dark ? 'D' : 'L'}${c.bg.slice(1)}-${c.accent.slice(1)}-${c.glow ? 1 : 0}`.toUpperCase()
+}
+/** Reads a code from themeCode; spaces and letter case do not matter. Anything else gives undefined. */
+export function parseThemeCode(v: string): CustomTheme | undefined {
+  const m = /^ALT1-([DL])([0-9A-F]{6})-([0-9A-F]{6})-([01])$/.exec(v.replace(/\s+/g, '').toUpperCase())
+  if (!m) return undefined
+  return { dark: m[1] === 'D', bg: `#${m[2].toLowerCase()}`, accent: `#${m[3].toLowerCase()}`, glow: m[4] === '1' }
+}
+/** True when the accent nearly melts into the background of the theme (contrast under 1.8:1): buttons would be hard to see. */
+export function accentTooFaint(c: CustomTheme): boolean {
+  const a = lum(c.accent), b = lum(customSpec(c).bg)
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) < 1.8
+}
 /** Text stays readable whatever the background: a background of the wrong lightness for the base is pulled towards it. */
 export function customSpec(c: CustomTheme): Spec {
   const d = c.dark

@@ -9,7 +9,7 @@ import type {
   FriendsView,
   SiteProfile,
   BoostPlan, ContentFile, ContentKind, GameSession, MarketItem, PackIssue, WardrobeSkin,
-  Account, AiBuildResult, ChangelogEntry, AiFixResult, AiPlan, AiStep, InstalledVersion, Instance, JobState, LaunchState, Loader, McVersion, ModFile, ModrinthHit, ModSource, ModDetails, ModVersion, ModUpdate, ModUpdateResult, Snapshot, CrashDiagnosis, PackIcon, SearchFilters, CatalogCategory, Settings, UpdateInfo, ShareExport, ShareImportResult, ScreenshotItem, SiteAccount, Poll, GalleryItem, WorldInfo, WorldBackup, LinkImport,
+  Account, AiBuildResult, ChangelogEntry, AiFixResult, AiPlan, AiStep, InstalledVersion, Instance, JobState, LaunchState, Loader, McVersion, ModFile, ModrinthHit, ModSource, ModDetails, ModVersion, ModUpdate, ModUpdateResult, Snapshot, CrashDiagnosis, PackIcon, SearchFilters, CatalogCategory, Settings, UpdateInfo, ShareExport, ShareImportResult, ScreenshotItem, SiteAccount, PromoBanner, Poll, GalleryItem, WorldInfo, WorldBackup, LinkImport,
   CloudWorld
 } from '../shared/types'
 import type { Server, ServerStatus } from '../shared/servers'
@@ -265,6 +265,7 @@ const api = {
   },
   account: {
     get: () => call<SiteAccount | undefined>('account:get'),
+    promoBanner: () => call<PromoBanner | null>('account:promoBanner'),
     login: (email: string, password: string) => call<void>('account:login', email, password),
     verify: (email: string, code: string) => call<SiteAccount>('account:verify', email, code),
     logout: () => call<void>('account:logout'),

@@ -1,3 +1,4 @@
+import type { PackSort } from './pack-order'
 import type { HomeLayout } from './home-layout'
 import type { RecentEntry } from './library'
 import type { Backdrop, CustomTheme, Theme } from './themes'
@@ -100,6 +101,18 @@ export interface Settings {
   recentEnabled: boolean
   /** profiles pinned to the top of the home page, in the player's order */
   favorites: string[]
+  /** how the modpacks list is sorted (starred packs always come first) */
+  packSort: PackSort
+  /** the player's folders: pack id → folder name */
+  packFolders: Record<string, string>
+  /** folders the player collapsed */
+  packFoldersClosed: string[]
+  /** the window was maximized when it was last closed */
+  windowMax: boolean
+  /** the size of the window when it was last closed (not maximized) */
+  windowSize: { width: number; height: number } | null
+  /** the side menu shows icons only */
+  sidebarCompact: boolean
   /** supporter code (set only by the main process after it checked the signature) */
   supporterCode: string
   /** supporters can get beta versions of the launcher */
@@ -135,6 +148,33 @@ export interface SiteAccount {
   email: string
   tg: { name: string; username: string } | null
   subs: { id: string; code: string | null; tier?: string; tierName?: string; issued?: number; expires?: number; source: 'bot' | 'manual'; revoked: boolean }[]
+  /** a discount or bonus promo saved on the account, used at the next purchase in the bot */
+  promo?: SavedPromo
+}
+
+export interface SavedPromo {
+  code: string
+  kind: 'discount' | 'bonus'
+  pct?: number
+  bonus?: number
+  /** tier names it is limited to; empty means every tier */
+  tiers: string[]
+  until?: number
+  bot: string
+}
+
+/** The promo the owner put on the home page banner. */
+export interface PromoBanner {
+  code: string
+  kind: 'days' | 'discount' | 'bonus'
+  pct?: number
+  bonus?: number
+  days: number
+  until: number
+  left: number | null
+  title: string
+  text: string
+  bot: string | null
 }
 
 export interface Poll {

@@ -1,12 +1,13 @@
-import { BadgeCheck, Check, Crown, FlaskConical, History, Image, ImagePlus, LifeBuoy, Move, Palette, Pipette, Sparkles, Star, Wand2 } from 'lucide-react'
+import { BadgeCheck, Check, Crown, FlaskConical, History, Image, ImagePlus, LifeBuoy, Move, Palette, Pipette, Share2, Sparkles, Star, Wand2 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { HERO_STYLES, type HeroStyle } from '../../../shared/types'
-import { THEMES, cleanCustom, customSpec, type CustomTheme } from '../../../shared/themes'
+import { THEMES, accentTooFaint, cleanCustom, customSpec, parseThemeCode, themeCode, type CustomTheme } from '../../../shared/themes'
 import { CAPES } from '../../../shared/capes'
 import { CAPE_URLS } from '../capes'
 import { ThanksCard } from './Thanks'
 import { BOT_BUY_URL, ThemePreview } from '../pages/Settings'
 import { api, useApp } from '../state'
+import { SavedPromoCard } from './PromoCards'
 import { Button, Input, Modal, PageHeader, Segmented, Toggle, cx } from '../ui'
 
 const PERKS = [
@@ -38,7 +39,7 @@ function PerksBody({ onActivated }: { onActivated: () => void }) {
   return (
     <>
       <p className="mb-4 text-[13px] text-muted">{t('sup.dialogPitch')}</p>
-      <ul className="mb-5 grid grid-cols-2 gap-2">
+      <ul className="mb-5 grid grid-cols-2 gap-2 min-[1500px]:grid-cols-3">
         {PERKS.map(({ key, icon: Icon }) => (
           <li key={key} className="flex items-start gap-2.5 rounded-[12px] border border-line p-2.5 text-[12.5px] leading-snug">
             <Icon size={16} className="mt-px shrink-0 text-accent" aria-hidden />
@@ -73,7 +74,8 @@ export function Cosmetics() {
   return (
     <div className="pb-6">
       <PageHeader title={t('cos.title')} subtitle={supporter.active ? undefined : t('cos.lockedHint')} />
-      <div className="max-w-[860px]">{supporter.active ? <CosmeticsBody /> : <PerksBody onActivated={() => undefined} />}</div>
+      <SavedPromoCard />
+      <div>{supporter.active ? <CosmeticsBody /> : <PerksBody onActivated={() => undefined} />}</div>
     </div>
   )
 }
@@ -95,11 +97,19 @@ function Section({ title, hint, children, aside }: { title: string; hint?: strin
 }
 
 const BG_SWATCHES = { dark: ['#101418', '#0d0d12', '#14101c', '#0f1a14', '#1a1210', '#0b1320'], light: ['#f4f6f8', '#fbf8f1', '#f3f0fb', '#eef6f1', '#fbf1ee', '#eef3fb'] }
+/** a light colour gets dark text on top of it */
+const lumLight = (h: string) => { const n = parseInt(h.slice(1), 16); return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 150 }
 const ACCENT_SWATCHES = ['#5ac8fa', '#0a84ff', '#30d158', '#ffd60a', '#ff9f0a', '#ff453a', '#ff375f', '#bf5af2', '#64d2ff', '#ac8e68']
 
 /** The supporter's own theme: base, background, accent and a glow; the preview follows every change before it is applied. */
 function CustomThemeEditor() {
-  const { t, settings: s, setSettings } = useApp()
+  const { t, settings: s, setSettings, toast } = useApp()
+  const [paste, setPaste] = useState('')
+  const pasted = parseThemeCode(paste)
+  const share = async () => {
+    await navigator.clipboard.writeText(themeCode(c)).catch(() => undefined)
+    toast(t('cos.shareCopied', { code: themeCode(c) }))
+  }
   const [c, setC] = useState<CustomTheme>(() => cleanCustom(s.customTheme))
   useEffect(() => setC(cleanCustom(s.customTheme)), [s.customTheme])
   const spec = customSpec(c)
@@ -109,19 +119,23 @@ function CustomThemeEditor() {
   const swatch = (value: string, active: boolean, pick: () => void, label: string) => (
     <button key={value} type="button" role="radio" aria-checked={active} aria-label={label} title={value} onClick={pick} className={cx('h-7 w-7 rounded-full border transition-transform hover:scale-110', active ? 'border-transparent outline-2 outline-offset-2 outline-accent' : 'border-line')} style={{ background: value }} />
   )
-  const picker = (value: string, set: (v: string) => void, label: string) => (
-    <label className="relative grid h-7 w-7 cursor-pointer place-items-center overflow-hidden rounded-full border border-dashed border-line text-muted hover:text-fg" title={label}>
+  // the eyedropper wears the picked colour and looks selected when that colour is not one of the swatches
+  const picker = (value: string, set: (v: string) => void, label: string, list: readonly string[]) => {
+    const own = !list.some((v) => v.toLowerCase() === value.toLowerCase())
+    return (
+    <label className={cx('relative grid h-7 w-7 cursor-pointer place-items-center overflow-hidden rounded-full border transition-transform hover:scale-110', own ? 'border-transparent outline-2 outline-offset-2 outline-accent' : 'border-dashed border-line text-muted hover:text-fg')} style={own ? { background: value, color: lumLight(value) ? '#111114' : '#ffffff' } : undefined} title={own ? `${label}: ${value}` : label}>
       <Pipette size={13} aria-hidden />
       <input type="color" aria-label={label} value={value} onChange={(e) => set(e.target.value)} className="absolute inset-0 cursor-pointer opacity-0" />
     </label>
-  )
+    )
+  }
   return (
     <Section
       title={t('cos.custom')}
       hint={t('cos.customHint')}
       aside={on && !changed ? <span className="flex items-center gap-1 rounded-full bg-hover px-2.5 py-1 text-[11.5px] font-medium"><Check size={12} aria-hidden />{t('cos.customOn')}</span> : undefined}
     >
-      <div className="grid grid-cols-[minmax(0,1fr)_240px] gap-4">
+      <div className="grid grid-cols-[minmax(0,1fr)_240px] min-[1500px]:grid-cols-[minmax(0,1fr)_380px] gap-4">
         <div className="flex flex-col gap-3.5">
           <div className="flex items-center justify-between gap-3">
             <span className="text-[12.5px] text-muted">{t('cos.base')}</span>
@@ -131,20 +145,21 @@ function CustomThemeEditor() {
             <div className="mb-1.5 text-[12.5px] text-muted">{t('cos.bg')}</div>
             <div role="radiogroup" aria-label={t('cos.bg')} className="flex flex-wrap items-center gap-2">
               {BG_SWATCHES[c.dark ? 'dark' : 'light'].map((v) => swatch(v, c.bg === v, () => setC((x) => ({ ...x, bg: v })), v))}
-              {picker(c.bg, (v) => setC((x) => ({ ...x, bg: v })), t('cos.ownColor'))}
+              {picker(c.bg, (v) => setC((x) => ({ ...x, bg: v })), t('cos.ownColor'), BG_SWATCHES[c.dark ? 'dark' : 'light'])}
             </div>
           </div>
           <div>
             <div className="mb-1.5 text-[12.5px] text-muted">{t('cos.accent')}</div>
             <div role="radiogroup" aria-label={t('cos.accent')} className="flex flex-wrap items-center gap-2">
               {ACCENT_SWATCHES.map((v) => swatch(v, c.accent === v, () => setC((x) => ({ ...x, accent: v })), v))}
-              {picker(c.accent, (v) => setC((x) => ({ ...x, accent: v })), t('cos.ownColor'))}
+              {picker(c.accent, (v) => setC((x) => ({ ...x, accent: v })), t('cos.ownColor'), ACCENT_SWATCHES)}
             </div>
           </div>
           <div className="flex items-center justify-between gap-3">
             <span className="text-[12.5px] text-muted">{t('cos.glow')}</span>
             <Toggle label={t('cos.glow')} checked={c.glow} onChange={(v) => setC((x) => ({ ...x, glow: v }))} />
           </div>
+          {accentTooFaint(c) && <p role="status" className="rounded-[10px] border border-line bg-hover px-3 py-2 text-[12px] text-muted">{t('cos.faint')}</p>}
         </div>
         {/* a small window in the chosen colours */}
         <div className="flex flex-col gap-2">
@@ -161,6 +176,15 @@ function CustomThemeEditor() {
           </div>
           <Button variant="primary" disabled={on && !changed} onClick={apply}>{on ? t('cos.customSave') : t('cos.customApply')}</Button>
           {changed && <button type="button" className="text-[11.5px] text-muted hover:text-fg" onClick={() => setC(cleanCustom(s.customTheme))}>{t('cos.customReset')}</button>}
+          {/* share: a short code with the colours; paste someone's code to try it in the preview */}
+          <div className="mt-1 flex items-center gap-1.5">
+            <Input className="h-8 min-w-0 flex-1 font-mono text-[11.5px]" value={paste} placeholder={t('cos.pastePh')} aria-label={t('cos.paste')} aria-invalid={!!paste && !pasted}
+              onChange={(e) => setPaste(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && pasted) { setC(pasted); setPaste('') } }} />
+            {pasted
+              ? <Button size="sm" onClick={() => { setC(pasted); setPaste('') }}>{t('cos.pasteTry')}</Button>
+              : <Button size="sm" title={t('cos.share')} aria-label={t('cos.share')} onClick={() => void share()}><Share2 size={13} aria-hidden /></Button>}
+          </div>
+          {!!paste && !pasted && <span className="text-[11px] text-muted">{t('cos.pasteBad')}</span>}
         </div>
       </div>
     </Section>
@@ -208,7 +232,7 @@ function CosmeticsBody() {
       <CustomThemeEditor />
 
       <Section title={t('cos.themes')} hint={t('cos.themesHint')}>
-        <div role="radiogroup" aria-label={t('cos.themes')} className="grid grid-cols-4 gap-2.5">
+        <div role="radiogroup" aria-label={t('cos.themes')} className="grid grid-cols-4 gap-2.5 min-[1500px]:grid-cols-7">
           {themes.map((d) => {
             const on = s.theme === d.id
             return (

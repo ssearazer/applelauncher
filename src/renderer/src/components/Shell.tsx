@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { Blocks, Boxes, Users, Lock, Sparkles, Copy, ExternalLink, Home, Images, Layers, LogIn, Plus, Server, ServerCog, Settings, Shirt, Trash2, UserRound, X } from 'lucide-react'
+import { Blocks, Boxes, Users, Lock, Sparkles, Copy, ExternalLink, Home, Images, Layers, LogIn, PanelLeftClose, PanelLeftOpen, Plus, Server, ServerCog, Settings, Shirt, Trash2, UserRound, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { api, formatBytes, useApp, type Page } from '../state'
 import { Button, IconButton, Input, Modal, Progress, cx } from '../ui'
@@ -51,7 +51,8 @@ const NAV: { id: Page; icon: typeof Home }[] = [
 const SECTION: Partial<Record<Page, Page>> = { versions: 'packs', screenshots: 'packs' }
 const PAGES: Page[] = ['home', 'versions', 'mods', 'packs', 'servers', 'hosting', 'friends', 'skins', 'screenshots', 'settings', 'cosmetics']
 export function Sidebar() {
-  const { page, go, t, account, dialogs, supporter } = useApp()
+  const { page, go, t, account, dialogs, supporter, settings, setSettings } = useApp()
+  const compact = settings.sidebarCompact
   const section = SECTION[page] ?? page
   const site = useSiteProfile()
   // friend requests waiting for an answer; a click on the system notice opens Friends
@@ -67,15 +68,18 @@ export function Sidebar() {
     }
   }, [go])
   return (
-    <aside className="flex w-[228px] shrink-0 flex-col border-r border-line bg-surface">
+    <aside className={cx('flex shrink-0 flex-col border-r border-line bg-surface transition-[width] duration-200', compact ? 'w-[76px]' : 'w-[228px]')}>
       {/* macOS: the window buttons sit here, so the logo moves under them */}
       {IS_MAC && <div className="drag h-[38px] shrink-0" />}
-      <div className={cx('drag flex items-center gap-3 px-5', IS_MAC ? 'h-[40px]' : 'h-[60px]')}>
-        <AppIcon size={26} />
-        <span className="text-[15px] font-semibold tracking-[-0.01em]">AppleLauncher</span>
+      <div className={cx('drag flex items-center gap-3', compact ? 'justify-center px-2' : 'px-5', IS_MAC ? 'h-[40px]' : 'h-[60px]')}>
+        {!compact && <AppIcon size={26} />}
+        {!compact && <span className="flex-1 truncate text-[15px] font-semibold tracking-[-0.01em]">AppleLauncher</span>}
+        <button type="button" onClick={() => void setSettings({ sidebarCompact: !compact })} aria-label={t(compact ? 'nav.expand' : 'nav.collapse')} title={t(compact ? 'nav.expand' : 'nav.collapse')} className="no-drag grid size-8 shrink-0 place-items-center rounded-[9px] text-muted transition-colors hover:bg-hover hover:text-fg">
+          {compact ? <PanelLeftOpen size={17} strokeWidth={1.6} aria-hidden /> : <PanelLeftClose size={17} strokeWidth={1.6} aria-hidden />}
+        </button>
       </div>
       <div className="px-3 pt-3">
-        <SearchButton />
+        <SearchButton compact={compact} />
         <div className="mx-4 mt-2 border-t border-line" />
       </div>
       <nav aria-label={t('nav')} className="flex flex-1 flex-col gap-1 px-3 pt-2">
@@ -84,15 +88,17 @@ export function Sidebar() {
             key={id}
             onClick={() => go(id)}
             aria-current={section === id ? 'page' : undefined}
-            className={cx('relative flex h-11 items-center gap-3.5 rounded-[12px] px-4 text-[14px] transition-colors duration-150', section === id ? 'text-fg' : 'text-muted hover:bg-hover hover:text-fg')}
+            aria-label={compact ? t(`nav.${id}`) : undefined}
+            title={compact ? t(`nav.${id}`) : undefined}
+            className={cx('relative flex h-11 items-center gap-3.5 rounded-[12px] text-[14px] transition-colors duration-150', compact ? 'justify-center' : 'px-4', section === id ? 'text-fg' : 'text-muted hover:bg-hover hover:text-fg')}
           >
             {section === id && <motion.span layoutId="nav" transition={{ type: 'spring', stiffness: 550, damping: 45 }} className="absolute inset-0 rounded-[12px] bg-press" />}
             <Icon size={18} strokeWidth={1.6} className="relative" aria-hidden />
-            <span className="relative">{t(`nav.${id}`)}</span>
+            {!compact && <span className="relative">{t(`nav.${id}`)}</span>}
             {/* closed until a subscription: the page then shows what it gives */}
-            {id === 'cosmetics' && !supporter.active && <Lock size={14} strokeWidth={1.8} className="relative ml-auto" aria-label={t('cos.lockedHint')} />}
+            {id === 'cosmetics' && !supporter.active && !compact && <Lock size={14} strokeWidth={1.8} className="relative ml-auto" aria-label={t('cos.lockedHint')} />}
             {id === 'friends' && requests > 0 && (
-              <span className="relative ml-auto grid h-[18px] min-w-[18px] place-items-center rounded-full bg-[#ff453a] px-1 text-[11px] font-semibold text-white" aria-label={t('friends.requestsN', { n: requests })}>
+              <span className={cx(compact ? 'absolute top-1 right-3' : 'relative ml-auto', 'grid h-[18px] min-w-[18px] place-items-center rounded-full bg-[#ff453a] px-1 text-[11px] font-semibold text-white')} aria-label={t('friends.requestsN', { n: requests })}>
                 {requests}
               </span>
             )}
@@ -100,11 +106,11 @@ export function Sidebar() {
         ))}
       </nav>
       <div className="m-3">
-      <div className="flex items-center gap-1">
+      <div className={cx('flex items-center gap-1', compact && 'flex-col')}>
       {/* the card opens skins (accounts are switched there); without an account it signs in */}
-      <button onClick={() => (account ? go('skins') : dialogs.setAccounts(true))} aria-current={page === 'skins' ? 'page' : undefined} className={cx('flex min-w-0 flex-1 items-center gap-3 rounded-[14px] p-2.5 text-left transition-colors hover:bg-hover', page === 'skins' && 'bg-press')} aria-label={account ? t('nav.skins') : t('accounts.manage')}>
+      <button onClick={() => (account ? go('skins') : dialogs.setAccounts(true))} aria-current={page === 'skins' ? 'page' : undefined} className={cx('flex min-w-0 items-center gap-3 rounded-[14px] text-left transition-colors hover:bg-hover', compact ? 'justify-center p-1.5' : 'flex-1 p-2.5', page === 'skins' && 'bg-press')} aria-label={account ? t('nav.skins') : t('accounts.manage')}>
         {site?.id && site.avatar ? <SiteAvatar user={{ id: site.id, nick: site.nick ?? '', avatar: site.avatar, frame: site.frame }} size={34} /> : account ? <Avatar accountId={account.id} skinUrl={account.skinUrl} name={account.name} size={34} /> : <div className="grid size-[34px] place-items-center rounded-[8px] border border-line text-muted"><UserRound size={16} /></div>}
-        <div className="min-w-0 flex-1">
+        {!compact && <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1.5">
             <span className="text-[14px] leading-tight font-semibold break-all">{account?.name ?? t('accounts.none')}</span>
           </div>
@@ -121,7 +127,7 @@ export function Sidebar() {
               )}
             <span className="text-[12px] leading-tight text-muted">{account ? t(account.offline ? 'accounts.offline' : account.valid ? 'accounts.licensed' : 'accounts.expired') : t('accounts.signInHint')}</span>
           </div>
-        </div>
+        </div>}
       </button>
       <IconButton label={t('nav.settings')} title={t('nav.settings')} aria-current={page === 'settings' ? 'page' : undefined} onClick={() => go('settings')} className={cx('shrink-0', page === 'settings' && 'bg-press text-fg')}>
         <Settings size={18} strokeWidth={1.6} />

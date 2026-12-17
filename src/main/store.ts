@@ -1,3 +1,4 @@
+import { PACK_SORTS, cleanFolder, normalizeFolders } from '../shared/pack-order'
 import { app } from 'electron'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -63,6 +64,12 @@ const defaults = (): Settings => ({
   recent: [],
   recentEnabled: true,
   favorites: [],
+  packSort: 'recent',
+  packFolders: {},
+  packFoldersClosed: [],
+  windowMax: false,
+  windowSize: null,
+  sidebarCompact: false,
   supporterCode: '',
   betaUpdates: false,
   heroStyle: 'classic',
@@ -87,6 +94,13 @@ export function getSettings(): Settings {
     s.home = normalizeHome(s.home) // a file from an older version has no layout yet; a damaged one is repaired
     s.recent = normalizeRecent(s.recent)
     s.favorites = normalizeFavorites(s.favorites)
+    if (!(PACK_SORTS as readonly string[]).includes(s.packSort)) s.packSort = 'recent'
+    s.packFolders = normalizeFolders(s.packFolders)
+    s.packFoldersClosed = Array.isArray(s.packFoldersClosed) ? [...new Set(s.packFoldersClosed.map(cleanFolder).filter(Boolean))].slice(0, 100) : []
+    s.windowMax = s.windowMax === true
+    s.sidebarCompact = s.sidebarCompact === true
+    const ws = s.windowSize
+    s.windowSize = ws && Number.isFinite(ws.width) && Number.isFinite(ws.height) ? { width: Math.round(ws.width), height: Math.round(ws.height) } : null
     if (!(HERO_STYLES as readonly string[]).includes(s.heroStyle)) s.heroStyle = 'classic'
     return s
   })()

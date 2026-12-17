@@ -1,7 +1,8 @@
+import { FOLDERS_MAX, FOLDER_MAX, PACK_SORTS } from '../shared/pack-order'
 import { errorText, isNewer } from '../shared/pure'
 import dns from 'node:dns'
 import { Agent, setGlobalDispatcher } from 'undici'
-import { app, BrowserWindow, clipboard, ClipboardItem, dialog, Menu, nativeImage, nativeTheme, Notification, session, shell, Tray } from 'electron'
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, Menu, nativeImage, nativeTheme, Notification, screen, session, shell, Tray } from 'electron'
 import { createHash } from 'node:crypto'
 import { isPublicServer, parseAddress, serverFromLog } from '../shared/servers'
 import { existsSync } from 'node:fs'
@@ -95,9 +96,12 @@ function createWindow() {
   nativeTheme.themeSource = palette().source
   const first = palette()
   console.log(`[theme] start ${getSettings().theme} material=${first.material} supported=${materialSupported} build=${release()} transparentWindow=${transparentWindow}`)
+  // the size the player left the window at, kept inside the screen it opens on
+  const saved = getSettings().windowSize
+  const area = screen.getPrimaryDisplay().workAreaSize
   win = new BrowserWindow({
-    width: 1180,
-    height: 760,
+    width: saved ? Math.min(Math.max(saved.width, 960), area.width) : 1180,
+    height: saved ? Math.min(Math.max(saved.height, 640), area.height) : 760,
     minWidth: 960,
     minHeight: 640,
     show: false,
@@ -120,7 +124,17 @@ function createWindow() {
       spellcheck: false
     }
   })
-  win.once('ready-to-show', () => win?.show())
+  win.once('ready-to-show', () => {
+    if (getSettings().windowMax) win?.maximize()
+    win?.show()
+  })
+  // remember the size and whether it was maximized, for the next start
+  win.on('close', () => {
+    if (!win || win.isDestroyed()) return
+    const max = win.isMaximized() || win.isFullScreen()
+    const [width, height] = win.isMaximized() ? [win.getNormalBounds().width, win.getNormalBounds().height] : win.getSize()
+    setSettings({ windowMax: max, windowSize: { width, height } })
+  })
   // a crashed window counts towards the offer to go back to an earlier version, then comes back
   win.webContents.on('render-process-gone', (_e, d) => {
     if (d.reason === 'clean-exit' || d.reason === 'killed') return
@@ -284,6 +298,10 @@ const settingsPatch = z
     recent: z.array(z.object({ id: z.string().uuid(), at: z.number().int().nonnegative() }).strict()).max(RECENT_MAX),
     recentEnabled: z.boolean(),
     favorites: z.array(z.string().uuid()).max(FAVORITES_MAX),
+    packSort: z.enum(PACK_SORTS),
+    packFolders: z.record(z.string().uuid(), z.string().trim().min(1).max(FOLDER_MAX)).refine((v) => Object.keys(v).length <= FOLDERS_MAX),
+    packFoldersClosed: z.array(z.string().trim().min(1).max(FOLDER_MAX)).max(100),
+    sidebarCompact: z.boolean(),
     betaUpdates: z.boolean(),
     heroStyle: z.enum(HERO_STYLES),
     cape: z.enum(['', ...CAPES]),
@@ -905,6 +923,7 @@ function registerIpc() {
   })
   const mail = z.string().trim().min(3, 'Введите почту').max(254)
   handle('account:get', [], () => siteAccount.account())
+  handle('account:promoBanner', [], () => siteAccount.promoBanner().catch(() => null))
   handle('account:login', [mail, z.string().min(1, 'Введите пароль').max(200)], (m, pw) => siteAccount.login(m, pw, getSettings().language))
   handle('account:verify', [mail, z.string().trim().regex(/^\d{6}$/, 'Код — 6 цифр из письма')], async (m, c) => {
     const a = await siteAccount.verify(m, c)
