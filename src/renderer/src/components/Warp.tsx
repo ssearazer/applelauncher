@@ -39,28 +39,47 @@ const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matche
 
 const BOLT = '<svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="boost-streaks"><path d="M2 8h4.5"/><path d="M1 12h5"/><path d="M2 16h4"/></g><path d="M14.5 2.5 8.5 13h5l-1.5 8.5 7-11.5h-5l1.5-7.5z" fill="currentColor" fill-opacity="0.25"/></svg>'
 
-/** The "Boosted" badge: the bolt pops in, the word gathers itself, a line underneath, then it all fades (about 3.5 s). */
+/** The "Boosted" badge, built like the launcher's opening: the bolt pops in alone in the middle, then the word slides
+ * out of it (the row grows, pushing the bolt left) and its letters rise out of a blur one by one; a line below; then all
+ * fades (about 4.4 s). A dark pool behind it keeps the text readable over any page. */
 function showBadge(title: string, sub?: string) {
   const el = document.createElement('div')
   el.className = 'warp-badge'
   el.setAttribute('role', 'status')
+  el.setAttribute('aria-label', sub ? `${title}. ${sub}` : title)
   const box = document.createElement('div')
+  box.className = 'wb-box'
+  const row = document.createElement('div')
+  row.className = 'wb-row'
   const ico = document.createElement('span')
   ico.className = 'wb-ico'
   ico.innerHTML = BOLT
-  const h = document.createElement('strong')
-  h.className = 'wb-title'
-  h.textContent = title
-  box.append(ico, h)
+  const name = document.createElement('span')
+  name.className = 'wb-name'
+  const inner = document.createElement('strong')
+  inner.className = 'wb-title'
+  inner.setAttribute('aria-hidden', 'true')
+  ;[...title].forEach((ch, i) => {
+    const l = document.createElement('span')
+    l.textContent = ch
+    l.style.animationDelay = `${1.62 + i * 0.055}s`
+    inner.append(l)
+  })
+  name.append(inner)
+  row.append(ico, name)
+  box.append(row)
   if (sub) {
     const p = document.createElement('span')
     p.className = 'wb-sub'
     p.textContent = sub
+    p.setAttribute('aria-hidden', 'true')
     box.append(p)
   }
   el.append(box)
   document.body.append(el)
-  setTimeout(() => el.remove(), 3700)
+  // the word's real width, so the row can grow from 0 to exactly that, like the opening's name
+  name.style.setProperty('--w', `${inner.scrollWidth}px`)
+  setTimeout(() => el.remove(), 4600)
 }
 
 /** Plays the jump to light speed over the whole window (about 1.7 s) and the "Boosted" badge, then removes itself. */
