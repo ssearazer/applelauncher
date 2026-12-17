@@ -7,7 +7,7 @@ export type HomeSectionId = (typeof HOME_SECTIONS)[number]
 /** Sections that can be added and removed; the launch card ('hero') always stays on the page. */
 export const OPTIONAL_SECTIONS: HomeSectionId[] = ['quick', 'packs', 'servers', 'news', 'stats', 'screenshots']
 
-export const QUICK_ACTIONS = ['folder', 'screenshots', 'mods', 'ai', 'logs', 'verify', 'export', 'edit', 'new', 'servers', 'packs', 'versions', 'skins'] as const
+export const QUICK_ACTIONS = ['folder', 'screenshots', 'mods', 'ai', 'logs', 'verify', 'export', 'edit', 'new', 'servers', 'packs', 'versions', 'skins', 'docs'] as const
 export type QuickActionId = (typeof QUICK_ACTIONS)[number]
 
 /** What the big button does: play the selected profile, or join the server played last. */

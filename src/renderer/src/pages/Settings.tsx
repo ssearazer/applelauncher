@@ -1,4 +1,5 @@
 import { Check, Cpu, Lock, Gamepad2, Paintbrush, UserRound, Wrench } from 'lucide-react'
+import { docsUrl } from '../components/home-meta'
 import { useEffect, useState } from 'react'
 import { defaultHome, sameHome } from '../../../shared/home-layout'
 import { HERO_STYLES, PERF_PROFILES, SEASONS, SOUND_THEMES, type Settings as S } from '../../../shared/types'
@@ -367,6 +368,7 @@ function Launcher() {
         </Row>
       </Group>
       <SupporterGroup />
+      <HelpGroup />
       <TelegramGroup />
       <Group title={t('settings.updates')}>
         <Row label={t('settings.autoUpdate')} hint={t('settings.autoUpdateHint')}>
@@ -383,6 +385,18 @@ function Launcher() {
         <PathRow label={t('settings.downloads')} hint={t('settings.downloadsHint')} value={s.downloadsDir} pick={async () => { const p = await attempt(() => api.app.pickDir()); if (p) await set('downloadsDir')(p) }} />
       </Group>
     </>
+  )
+}
+
+/** The documentation page on the website: install, every feature, questions and answers. */
+function HelpGroup() {
+  const { t, attempt, settings: s } = useApp()
+  return (
+    <Group title={t('docs.title')}>
+      <Row label={t('docs.open')} hint={t('docs.hint')}>
+        <Button size="sm" variant="primary" onClick={() => attempt(() => api.app.openLink(docsUrl(s.language)))}>{t('contacts.open')}</Button>
+      </Row>
+    </Group>
   )
 }
 

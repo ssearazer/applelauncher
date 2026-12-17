@@ -9,7 +9,7 @@ import { HeroBackground } from '../components/HeroBackground'
 import { FavoriteStar, FavoritesSection, RecentSection } from '../components/Library'
 import { DropZone, EditItem, HomePanel, type EditorTab } from '../components/HomeEditor'
 import { NewsSection, QuickSection, ScreenshotsSection, ServersSection, StatsSection, type HomeAction } from '../components/HomeWidgets'
-import { ACTION_ICON } from '../components/home-meta'
+import { ACTION_ICON, docsUrl } from '../components/home-meta'
 import { InstanceDialog, LOADER_NAME } from '../components/InstanceDialog'
 import { PackTile } from '../components/PackIcon'
 import { RecapDialog } from '../components/Recap'
@@ -112,7 +112,8 @@ export function Home() {
     servers: { run: () => go('servers') },
     packs: { run: () => go('packs') },
     versions: { run: () => go('versions') },
-    skins: { run: () => go('skins') }
+    skins: { run: () => go('skins') },
+    docs: { run: () => void attempt(() => api.app.openLink(docsUrl(settings.language))) }
   }
 
   /* ---------- the sections ---------- */

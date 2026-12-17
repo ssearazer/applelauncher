@@ -1,4 +1,4 @@
-import { Blocks, Boxes, Camera, Clock, FileDown, FolderOpen, Gamepad2, Layers, Newspaper, Pencil, Plus, ScrollText, Server, ShieldCheck, Shirt, Sparkles, Zap, type LucideIcon } from 'lucide-react'
+import { BookOpen, Blocks, Boxes, Camera, Clock, FileDown, FolderOpen, Gamepad2, Layers, Newspaper, Pencil, Plus, ScrollText, Server, ShieldCheck, Shirt, Sparkles, Zap, type LucideIcon } from 'lucide-react'
 import type { HomeSectionId, QuickActionId } from '../../../shared/home-layout'
 
 /** Pictures of the home page sections and of the buttons a player can put into "Quick actions". */
@@ -25,5 +25,9 @@ export const ACTION_ICON: Record<QuickActionId, LucideIcon> = {
   servers: Server,
   packs: Layers,
   versions: Boxes,
-  skins: Shirt
+  skins: Shirt,
+  docs: BookOpen
 }
+
+/** The launcher documentation on applelauncher.site, in the interface language. */
+export const docsUrl = (lang: 'ru' | 'en') => (lang === 'en' ? 'https://applelauncher.site/docs-en.html' : 'https://applelauncher.site/docs.html')
