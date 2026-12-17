@@ -18,6 +18,7 @@
 
 ### 📥 Installation
 Download **AppleLauncher-Installer-1.8.2.exe** below, or use the update prompt in AppleLauncher 1.3.1 or newer. Your profiles, worlds, settings and servers are kept.
+Prefer a plain installer without the animated wrapper? Take **AppleLauncher-Setup-1.8.2.exe**: the same launcher, the standard NSIS setup.
 
 ### 🐧 Linux x86_64
 Download **AppleLauncher-1.8.2.AppImage** and mark it executable, or install **AppleLauncher-1.8.2.deb** on Debian, Ubuntu or Linux Mint.

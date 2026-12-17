@@ -48,7 +48,10 @@ jobs:
         with:
           name: windows-unsigned
           compression-level: 0
-          path: dist/AppleLauncher-Installer-*.exe
+          # the branded installer and, for those who prefer it, the plain NSIS setup it wraps
+          path: |
+            dist/AppleLauncher-Installer-*.exe
+            dist/AppleLauncher-Setup-*.exe
       # SignPath signs the installer after an approver confirms the request (see CODE_SIGNING_POLICY.md)
       - if: env.SIGNPATH_API_TOKEN != ''
         uses: SignPath/github-action-submit-signing-request@v3
@@ -64,14 +67,18 @@ jobs:
       - if: env.SIGNPATH_API_TOKEN != ''
         shell: pwsh
         run: |
-          $sig = Get-AuthenticodeSignature (Get-Item signed/AppleLauncher-Installer-*.exe)
-          "$($sig.Status) $($sig.SignerCertificate.Subject)"
-          if ($sig.Status -ne 'Valid') { throw 'the signed installer has no valid signature' }
+          foreach ($f in Get-Item signed/AppleLauncher-*.exe) {
+            $sig = Get-AuthenticodeSignature $f
+            "$($f.Name): $($sig.Status) $($sig.SignerCertificate.Subject)"
+            if ($sig.Status -ne 'Valid') { throw "$($f.Name) has no valid signature" }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: windows
           compression-level: 0
-          path: ${{ env.SIGNPATH_API_TOKEN != '' && 'signed/AppleLauncher-Installer-*.exe' || 'dist/AppleLauncher-Installer-*.exe' }}
+          path: |
+            ${{ env.SIGNPATH_API_TOKEN != '' && 'signed' || 'dist' }}/AppleLauncher-Installer-*.exe
+            ${{ env.SIGNPATH_API_TOKEN != '' && 'signed' || 'dist' }}/AppleLauncher-Setup-*.exe
   linux:
     runs-on: ubuntu-24.04
     steps:
@@ -153,3 +160,36 @@ jobs:
           prerelease: ${{ github.event_name == 'workflow_dispatch' }}
           body_path: build/release-notes.md
           files: assets/*
+  # both Windows files go to VirusTotal and the release text gets links to the reports.
+  # Needs the VT_API_KEY secret (a free VirusTotal account's API key); without it this job is skipped.
+  virustotal:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VT_API_KEY: ${{ secrets.VT_API_KEY }}
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.ref_name }}
+    steps:
+      - if: env.VT_API_KEY != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: windows
+          path: win
+      - if: env.VT_API_KEY != ''
+        run: |
+          set -euo pipefail
+          {
+            echo ''
+            echo '### 🛡️ VirusTotal'
+          } > vt.md
+          for f in win/*.exe; do
+            sha=$(sha256sum "$f" | cut -d' ' -f1)
+            # files over 32 MB need a one-time upload address
+            url=$(curl -sf -H "x-apikey: $VT_API_KEY" https://www.virustotal.com/api/v3/files/upload_url | jq -r .data)
+            curl -sf -H "x-apikey: $VT_API_KEY" -F "file=@$f" "$url" > /dev/null
+            echo "- [$(basename "$f")](https://www.virustotal.com/gui/file/$sha) · SHA-256 \`$sha\`" >> vt.md
+          done
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body -q .body > body.md
+          grep -q '### 🛡️ VirusTotal' body.md || { cat body.md vt.md > new.md; gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file new.md; }
