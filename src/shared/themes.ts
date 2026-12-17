@@ -26,6 +26,8 @@ export const THEME_IDS = [
   'nord', 'dracula', 'gruvbox', 'tokyo-night', 'catppuccin',
   // for supporters (unlocked by a supporter code)
   'aurora', 'gold', 'amethyst', 'crimson', 'sakura', 'newyear', 'halloween',
+  // for supporters: their own colours, built by customSpec()
+  'custom',
   // the supporters' theme of the month: one opens on the first day of each month, and stays
   'm-frost', 'm-valentine', 'm-thaw', 'm-bloom', 'm-meadow', 'm-solstice', 'm-lagoon', 'm-starfall', 'm-harvest', 'm-ember', 'm-fog', 'm-lights'
 ] as const
@@ -68,7 +70,7 @@ export interface ThemeDef {
 
 /* ---------- building the list from short specs ---------- */
 
-interface Spec {
+export interface Spec {
   id: Theme
   group: ThemeGroup
   dark: boolean
@@ -192,14 +194,82 @@ const SPECS: Spec[] = [
   { id: 'm-lights', group: 'monthly', dark: true, bg: '#0b1410', surface: '#070d0a', card: '#122019', border: '#22392c', text: '#f1f8f3', muted: '#a3bfae', accent: '#f87171', accentFg: '#220606', image: `${glow('10% -10%', '#f87171', 0.16)}, ${glow('90% -10%', '#fbbf24', 0.14)}, ${glow('50% 120%', '#34d399', 0.12)}` }
 ]
 
+type RGB = [number, number, number]
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+
+/* ---------- the supporter's own theme: three choices, the rest is derived ---------- */
+
+export interface CustomTheme {
+  dark: boolean
+  /** #rrggbb */
+  bg: string
+  /** #rrggbb: buttons, switches, selection and the glow */
+  accent: string
+  /** a soft glow of the accent colour behind the content */
+  glow: boolean
+}
+export const DEFAULT_CUSTOM: CustomTheme = { dark: true, bg: '#101418', accent: '#5ac8fa', glow: true }
+const HEX = /^#[0-9a-f]{6}$/i
+/** Repairs a value from settings.json or the window: unknown fields go, bad colours fall back to the defaults. */
+export function cleanCustom(v: unknown): CustomTheme {
+  const o = (v && typeof v === 'object' ? v : {}) as Partial<CustomTheme>
+  const dark = typeof o.dark === 'boolean' ? o.dark : DEFAULT_CUSTOM.dark
+  return {
+    dark,
+    bg: typeof o.bg === 'string' && HEX.test(o.bg) ? o.bg.toLowerCase() : dark ? DEFAULT_CUSTOM.bg : '#f4f6f8',
+    accent: typeof o.accent === 'string' && HEX.test(o.accent) ? o.accent.toLowerCase() : DEFAULT_CUSTOM.accent,
+    glow: typeof o.glow === 'boolean' ? o.glow : DEFAULT_CUSTOM.glow
+  }
+}
+const hex = (c: RGB) => '#' + c.map((x) => Math.round(Math.min(255, Math.max(0, x))).toString(16).padStart(2, '0')).join('')
+const mix = (a: string, b: string, t: number) => {
+  const x = rgb(a), y = rgb(b)
+  return hex([lerp(x[0], y[0], t), lerp(x[1], y[1], t), lerp(x[2], y[2], t)])
+}
+/** Relative luminance, 0 (black) .. 1 (white) */
+const lum = (h: string) => {
+  const [r, g, b] = rgb(h).map((v) => {
+    const c = v / 255
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+/** Text stays readable whatever the background: a background of the wrong lightness for the base is pulled towards it. */
+export function customSpec(c: CustomTheme): Spec {
+  const d = c.dark
+  const bg = d ? (lum(c.bg) > 0.12 ? mix(c.bg, '#000000', 0.6) : c.bg) : lum(c.bg) < 0.6 ? mix(c.bg, '#ffffff', 0.75) : c.bg
+  const text = d ? '#f5f5f7' : '#111114'
+  return {
+    id: 'custom',
+    group: 'supporter',
+    dark: d,
+    bg,
+    surface: mix(bg, d ? '#000000' : '#ffffff', 0.3),
+    card: mix(bg, text, d ? 0.06 : 0.04),
+    border: mix(bg, text, d ? 0.14 : 0.12),
+    text,
+    muted: mix(text, bg, d ? 0.42 : 0.4),
+    accent: c.accent,
+    accentFg: lum(c.accent) > 0.4 ? '#111114' : '#ffffff',
+    image: c.glow ? `${glow('85% -10%', c.accent, d ? 0.2 : 0.14)}, ${glow('-10% 110%', c.accent, d ? 0.1 : 0.08, '700px 420px')}` : 'none'
+  }
+}
+
 export const THEMES: ThemeDef[] = [
   { id: 'system', group: 'base', dark: false },
   { id: 'dark', group: 'base', dark: true },
   { id: 'light', group: 'base', dark: false },
-  ...SPECS.map(make)
+  ...SPECS.map(make),
+  make(customSpec(DEFAULT_CUSTOM))
 ]
 
 const BY_ID = new Map(THEMES.map((t) => [t.id, t]))
+/** Rebuilds the 'custom' theme from the settings; the main process and the window both call it when the colours change. */
+export function setCustomTheme(c: unknown): void {
+  const def = make(customSpec(cleanCustom(c)))
+  BY_ID.set('custom', def)
+  THEMES[THEMES.findIndex((t) => t.id === 'custom')] = def
+}
 /** Themes that need a supporter code. */
 export const SUPPORTER_THEMES: ReadonlySet<string> = new Set(THEMES.filter((t) => t.group === 'supporter' || t.group === 'monthly').map((t) => t.id))
 /** The themes of the month, January first. */
@@ -216,7 +286,6 @@ export const BACKDROPS = ['auto', 'acrylic', 'mica', 'tabbed'] as const
 export type Backdrop = (typeof BACKDROPS)[number]
 
 export const DEFAULT_TRANSPARENCY = 0.7
-type RGB = [number, number, number]
 const TINT: Partial<Record<Theme, { bg: RGB; surface: RGB; card: RGB; cardA: [number, number] }>> = {
   // cardA: card opacity at transparency 0 and at 1
   'glass-dark': { bg: [14, 14, 18], surface: [8, 8, 12], card: [255, 255, 255], cardA: [0.07, 0.07] },
@@ -224,7 +293,6 @@ const TINT: Partial<Record<Theme, { bg: RGB; surface: RGB; card: RGB; cardA: [nu
   'mica-dark': { bg: [32, 32, 36], surface: [24, 24, 28], card: [255, 255, 255], cardA: [0.06, 0.06] },
   'mica-light': { bg: [243, 243, 247], surface: [235, 235, 241], card: [255, 255, 255], cardA: [0.85, 0.4] }
 }
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 const col = (c: RGB, a: number) => `rgba(${c[0]}, ${c[1]}, ${c[2]}, ${Math.round(a * 1000) / 1000})`
 
 /** Variables of a theme with the layers' opacity set by the slider: 0 = nearly solid, 1 = as clear as it can be. Other themes ignore it. */

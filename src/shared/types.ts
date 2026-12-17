@@ -1,6 +1,6 @@
 import type { HomeLayout } from './home-layout'
 import type { RecentEntry } from './library'
-import type { Backdrop, Theme } from './themes'
+import type { Backdrop, CustomTheme, Theme } from './themes'
 
 /** Icons a profile can wear (see renderer/pack-icons.ts for the pictures). 'block' is the launcher's own pixel block. */
 export const PACK_ICONS = [
@@ -58,6 +58,8 @@ export type PerfProfile = (typeof PERF_PROFILES)[number]
 
 export interface Settings {
   theme: Theme
+  /** Colours of the supporters' own theme ('custom') */
+  customTheme: CustomTheme
   /** How see-through the glass themes are, 0..1 */
   transparency: number
   /** Windows 11 effect behind the glass themes; 'auto' = the theme's own */

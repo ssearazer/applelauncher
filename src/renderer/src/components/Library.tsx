@@ -1,8 +1,12 @@
 import { AnimatePresence, Reorder, motion } from 'framer-motion'
-import { MoreHorizontal, Search, Star } from 'lucide-react'
+import { Boxes, CircleHelp, Home, Image as ImageIcon, Layers, MoreHorizontal, Search, Server, ServerCog, Settings2, Shirt, Sparkles, Star, Users } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { existing, launchedAt, moveSelection, removeRecent, searchByName, toggleFavorite } from '../../../shared/library'
 import type { Instance } from '../../../shared/types'
+import { FAQ_EN, FAQ_RU } from '../../../shared/docs-faq'
+import { rankText } from '../../../shared/search'
+import { docsUrl } from './home-meta'
+import type { Page } from '../state'
 import { api, useApp } from '../state'
 import { Modal, cx } from '../ui'
 import { Block } from './Block'
@@ -245,14 +249,28 @@ export function SearchButton() {
   )
 }
 
-/** Searches the whole library while typing; with an empty line it lists the recent launches, so Ctrl+K → Enter repeats the last one. */
+type Hit =
+  | { kind: 'profile'; key: string; inst: Instance; at?: number }
+  | { kind: 'page'; key: string; page: Page }
+  | { kind: 'faq'; key: string; n: number; q: string; a: string }
+
+const SEARCH_PAGES: { page: Page; icon: typeof Search }[] = [
+  { page: 'home', icon: Home }, { page: 'packs', icon: Layers }, { page: 'versions', icon: Layers }, { page: 'mods', icon: Boxes },
+  { page: 'servers', icon: Server }, { page: 'hosting', icon: ServerCog }, { page: 'friends', icon: Users }, { page: 'skins', icon: Shirt },
+  { page: 'screenshots', icon: ImageIcon }, { page: 'cosmetics', icon: Sparkles }, { page: 'settings', icon: Settings2 }
+]
+
+/**
+ * One box for everything: profiles (Enter starts the game), launcher sections, and the questions from the documentation
+ * with their answers right here. With an empty line it lists the recent launches, so Ctrl+K → Enter repeats the last one.
+ */
 export function QuickSearch() {
-  const { instances, settings, t } = useApp()
+  const { instances, settings, t, go, attempt } = useApp()
   const { busy, run } = useLaunchProfile()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [index, setIndex] = useState(0)
-  const list = useRef<HTMLUListElement>(null)
+  const list = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const show = () => {
@@ -277,35 +295,58 @@ export function QuickSearch() {
 
   const ids = useMemo(() => new Set(instances.map((i) => i.id)), [instances])
   const byId = useMemo(() => new Map(instances.map((i) => [i.id, i])), [instances])
+  const faq = settings.language === 'en' ? FAQ_EN : FAQ_RU
   const empty = !query.trim()
-  const recent = existing(settings.recent, ids, (r) => r.id)
-  const items: { inst: Instance; at?: number }[] = empty ? recent.map((r) => ({ inst: byId.get(r.id)!, at: r.at })) : searchByName(instances, query).map((inst) => ({ inst }))
-  const sel = Math.min(index, Math.max(items.length - 1, 0))
+  const groups = useMemo(() => {
+    const out: { title: string; hits: Hit[] }[] = []
+    if (empty) {
+      const recent = existing(settings.recent, ids, (r) => r.id).map((r): Hit => ({ kind: 'profile', key: 'p' + r.id, inst: byId.get(r.id)!, at: r.at }))
+      if (recent.length) out.push({ title: t('search.recent'), hits: recent })
+      return out
+    }
+    const profiles = searchByName(instances, query).slice(0, 6).map((inst): Hit => ({ kind: 'profile', key: 'p' + inst.id, inst }))
+    const pages = rankText(SEARCH_PAGES, query, (x) => t(`nav.${x.page}`), () => '', 4).map((x): Hit => ({ kind: 'page', key: 'g' + x.page, page: x.page }))
+    const help = rankText(faq, query, (x) => x[2], (x) => x[3], 6).map((x): Hit => ({ kind: 'faq', key: 'f' + x[0], n: x[0], q: x[2], a: x[3] }))
+    if (profiles.length) out.push({ title: t('search.results'), hits: profiles })
+    if (pages.length) out.push({ title: t('search.pages'), hits: pages })
+    if (help.length) out.push({ title: t('search.help'), hits: help })
+    return out
+  }, [empty, query, instances, settings.recent, ids, byId, faq, t])
+  const flat = groups.flatMap((g) => g.hits)
+  const sel = Math.min(index, Math.max(flat.length - 1, 0))
 
   useEffect(() => {
     list.current?.querySelector<HTMLElement>(`[data-index="${sel}"]`)?.scrollIntoView({ block: 'nearest' })
   }, [sel])
 
-  const launch = (inst?: Instance) => {
-    if (!inst || busy) return
+  const choose = (h?: Hit) => {
+    if (!h) return
+    if (h.kind === 'profile') {
+      if (busy) return
+      setOpen(false)
+      return void run(h.inst)
+    }
     setOpen(false)
-    void run(inst)
+    if (h.kind === 'page') return go(h.page)
+    void attempt(() => api.app.openLink(`${docsUrl(settings.language === 'en' ? 'en' : 'ru')}#q-${h.n}`))
   }
   const onKey = (e: ReactKeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
-      setIndex(moveSelection(sel, e.key === 'ArrowDown' ? 1 : -1, items.length))
+      setIndex(moveSelection(sel, e.key === 'ArrowDown' ? 1 : -1, flat.length))
     } else if (e.key === 'Enter') {
       e.preventDefault()
-      launch(items[sel]?.inst)
+      choose(flat[sel])
     }
   }
   const now = Date.now()
+  const enterHint = (h: Hit) => t(h.kind === 'profile' ? 'search.doLaunch' : h.kind === 'page' ? 'search.doOpen' : 'search.doDocs')
+  let i = -1
 
   return (
-    <Modal open={open} onClose={() => setOpen(false)} title={t('search.title')} width={560}>
-      <div className="flex h-11 items-center gap-2.5 rounded-[12px] border border-line bg-card px-3.5 focus-within:border-accent/60">
-        <Search size={16} className="shrink-0 text-muted" aria-hidden />
+    <Modal open={open} onClose={() => setOpen(false)} title={t('search.title')} width={640}>
+      <div className="flex h-12 items-center gap-2.5 rounded-[14px] border border-line bg-card px-4 transition-colors focus-within:border-accent/60">
+        <Search size={17} className="shrink-0 text-muted" aria-hidden />
         <input
           autoFocus
           value={query}
@@ -317,37 +358,65 @@ export function QuickSearch() {
           placeholder={t('search.placeholder')}
           aria-label={t('search.placeholder')}
           aria-controls="quick-search-list"
-          aria-activedescendant={items.length ? `qs-${sel}` : undefined}
-          className="min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-muted"
+          aria-activedescendant={flat.length ? `qs-${sel}` : undefined}
+          className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-muted"
         />
+        {query && <button type="button" onClick={() => setQuery('')} className="rounded-[6px] px-1.5 text-[11px] text-muted hover:text-fg">Esc</button>}
       </div>
-      <div className="mt-3 mb-1.5 px-1 text-[11px] font-semibold tracking-[0.06em] text-muted uppercase">{t(empty ? 'search.recent' : 'search.results')}</div>
-      {items.length === 0 ? (
-        <p className="px-1 py-6 text-center text-[13px] text-muted">{t(empty ? 'search.noRecent' : 'search.empty')}</p>
+      {flat.length === 0 ? (
+        <div className="px-2 py-8 text-center">
+          <p className="text-[13px] text-muted">{t(empty ? 'search.noRecent' : 'search.empty')}</p>
+          {empty && (
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              {[t('search.try1'), t('search.try2'), t('search.try3')].map((x) => (
+                <button key={x} type="button" onClick={() => setQuery(x)} className="rounded-full border border-line px-3 py-1.5 text-[12px] transition-colors hover:bg-hover">{x}</button>
+              ))}
+            </div>
+          )}
+        </div>
       ) : (
-        <ul ref={list} id="quick-search-list" role="listbox" aria-label={t('search.results')} className="flex max-h-[340px] flex-col gap-1 overflow-y-auto">
-          {items.map(({ inst, at }, i) => (
-            <li
-              key={inst.id}
-              id={`qs-${i}`}
-              data-index={i}
-              role="option"
-              aria-selected={i === sel}
-              onMouseMove={() => i !== sel && setIndex(i)}
-              onClick={() => launch(inst)}
-              className={cx('flex h-[54px] cursor-pointer items-center gap-3 rounded-[12px] px-3 transition-colors', i === sel ? 'bg-press' : 'hover:bg-hover')}
-            >
-              <ProfileIcon inst={inst} size={34} />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[14px] font-semibold">{inst.name}</span>
-                <span className="block truncate text-[12px] text-muted">{at ? launchedAt(at, now, settings.language) : profileLine(inst)}</span>
-              </span>
-              {i === sel && <kbd className="rounded-[6px] border border-line px-1.5 py-px font-mono text-[10px] text-muted">Enter</kbd>}
-            </li>
+        <div ref={list} id="quick-search-list" role="listbox" aria-label={t('search.title')} className="mt-2 flex max-h-[420px] flex-col overflow-y-auto">
+          {groups.map((g) => (
+            <div key={g.title} role="group" aria-label={g.title}>
+              <div className="mt-2 mb-1 px-2 text-[11px] font-semibold tracking-[0.06em] text-muted uppercase">{g.title}</div>
+              {g.hits.map((h) => {
+                i += 1
+                const n = i
+                const on = n === sel
+                const Icon = h.kind === 'page' ? SEARCH_PAGES.find((x) => x.page === h.page)!.icon : CircleHelp
+                return (
+                  <div
+                    key={h.key}
+                    id={`qs-${n}`}
+                    data-index={n}
+                    role="option"
+                    aria-selected={on}
+                    onMouseMove={() => n !== sel && setIndex(n)}
+                    onClick={() => choose(h)}
+                    className={cx('flex cursor-pointer gap-3 rounded-[12px] px-3 py-2 transition-colors', on ? 'bg-press' : 'hover:bg-hover')}
+                  >
+                    {h.kind === 'profile' ? <ProfileIcon inst={h.inst} size={34} /> : <span className={cx('grid size-[34px] shrink-0 place-items-center rounded-[10px] border border-line', on ? 'text-accent' : 'text-muted')}><Icon size={16} aria-hidden /></span>}
+                    <span className="min-w-0 flex-1 self-center">
+                      <span className="block truncate text-[14px] font-semibold">{h.kind === 'profile' ? h.inst.name : h.kind === 'page' ? t(`nav.${h.page}`) : h.q}</span>
+                      {h.kind === 'faq' ? (
+                        // the answer opens under the selected question, so most questions never need the browser
+                        <span className={cx('block text-[12.5px] leading-snug text-muted', on ? 'mt-1 whitespace-normal' : 'truncate')}>{h.a}</span>
+                      ) : (
+                        <span className="block truncate text-[12px] text-muted">{h.kind === 'profile' ? (h.at ? launchedAt(h.at, now, settings.language) : profileLine(h.inst)) : t('search.section')}</span>
+                      )}
+                    </span>
+                    {on && <kbd className="shrink-0 self-center rounded-[6px] border border-line px-1.5 py-px font-mono text-[10px] text-muted" title={enterHint(h)}>Enter</kbd>}
+                  </div>
+                )
+              })}
+            </div>
           ))}
-        </ul>
+        </div>
       )}
-      <p className="mt-3 px-1 text-[11px] text-muted">{t('search.keys')}</p>
+      <p className="mt-3 flex items-center justify-between gap-3 px-1 text-[11px] text-muted">
+        <span>{t('search.keys')}</span>
+        {flat[sel] && <span>Enter — {enterHint(flat[sel])}</span>}
+      </p>
     </Modal>
   )
 }

@@ -250,6 +250,7 @@ const id = z.string().uuid()
 const settingsPatch = z
   .object({
     theme: z.enum(THEME_IDS as unknown as [string, ...string[]]),
+    customTheme: z.object({ dark: z.boolean(), bg: z.string().regex(/^#[0-9a-fA-F]{6}$/), accent: z.string().regex(/^#[0-9a-fA-F]{6}$/), glow: z.boolean() }),
     transparency: z.number().min(0).max(1),
     backdrop: z.enum(BACKDROPS),
     animations: z.boolean(),
@@ -330,7 +331,7 @@ const searchFilters = z.object({ sort: z.enum(MOD_SORTS).optional(), category: z
 type SettingsPatch = z.infer<typeof settingsPatch>
 /** choices only supporters can make */
 const lockedPatch = (patch: SettingsPatch) =>
-  (patch.theme && SUPPORTER_THEMES.has(patch.theme)) || patch.betaUpdates === true || (patch.heroStyle && patch.heroStyle !== 'classic') || !!patch.cape || !!patch.perf || (patch.sounds && patch.sounds !== 'off') || patch.splash === true || patch.autoSeason === true || patch.fpsOverlay === true
+  (patch.theme && SUPPORTER_THEMES.has(patch.theme)) || !!patch.customTheme || patch.betaUpdates === true || (patch.heroStyle && patch.heroStyle !== 'classic') || !!patch.cape || !!patch.perf || (patch.sounds && patch.sounds !== 'off') || patch.splash === true || patch.autoSeason === true || patch.fpsOverlay === true
 /** settings from the cloud copy go through the same checks as the settings window, one by one */
 function cloudSettings(raw: Record<string, unknown>): Partial<Settings> {
   const out: SettingsPatch = {}
@@ -350,7 +351,7 @@ function registerIpc() {
     if (patch.discordRpc === false) discord.game(undefined)
     // the layout is repaired on the way in (duplicates, a missing launch card), so a bad file can never break the home page
     const s = setSettings({ ...(patch as Partial<Settings>), ...('home' in patch ? { home: normalizeHome(patch.home) } : {}) })
-    if ('theme' in patch || 'backdrop' in patch) applyTheme()
+    if ('theme' in patch || 'backdrop' in patch || 'customTheme' in patch) applyTheme()
     // the forum profile shows the same cape
     if ('cape' in patch && siteAccount.signedIn()) void siteAccount.setCape(s.cape).catch(() => undefined)
     if ('scale' in patch) win?.webContents.setZoomFactor(s.scale)
@@ -889,6 +890,12 @@ function registerIpc() {
   handle('crash:diagnose', [id], (i) => crash.diagnose(i))
   handle('supporter:status', [], () => supporter.status())
   handle('supporter:activate', [z.string().trim().min(1, 'Вставьте код').max(400, 'Слишком длинный код')], async (code) => {
+    // a promo code (short word like WINTER26) is exchanged by the server for a signed code bound to the account
+    if (!/^ALS1-/i.test(code) && /^[A-Za-z0-9][A-Za-z0-9_-]{2,23}$/.test(code)) {
+      const s = await supporter.activate(await siteAccount.redeemPromo(code))
+      await siteAccount.refresh().catch(() => undefined)
+      return s
+    }
     // checked locally first (signature, expiry), then bound to the account: a code taken by another account is refused
     supporter.checkCodeOrThrow(code)
     await siteAccount.claimCode(code)

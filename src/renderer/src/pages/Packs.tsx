@@ -1,5 +1,6 @@
-import { Blocks, Boxes, Images, MonitorPlay, RefreshCw, ExternalLink, Globe, Link2, ClipboardPaste, Copy, Download, FileArchive, FileDown, FolderInput, FileUp, FolderOpen, Package, Pencil, Play, Plus, Share2, Sparkles, Trash2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
+import { Blocks, Boxes, Images, MoreHorizontal, MonitorPlay, RefreshCw, ExternalLink, Globe, Link2, ClipboardPaste, Copy, Download, FileArchive, FileDown, FolderInput, FileUp, FolderOpen, Package, Pencil, Play, Plus, Share2, Sparkles, Trash2 } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Instance, LinkImport, ShareExport, ShareImportResult } from '../../../shared/types'
 import { InstanceDialog, LOADER_NAME } from '../components/InstanceDialog'
 import { PackTile } from '../components/PackIcon'
@@ -8,7 +9,7 @@ import { WorldBackupsDialog } from '../components/WorldBackups'
 import { ModDetailsDialog, type DetailsTarget } from '../components/ModDetailsDialog'
 import { useAi } from '../ai-session'
 import { api, shareSummary, useApp } from '../state'
-import { Button, Empty, IconButton, Input, Modal, PageHeader, SearchField, Skeleton, TabBar } from '../ui'
+import { Button, Empty, IconButton, Input, Modal, PageHeader, SearchField, Skeleton, TabBar, cx } from '../ui'
 import { AiBuilder } from './AiBuilder'
 import { AllUpdatesDialog } from '../components/ModTools'
 import { Screenshots } from './Screenshots'
@@ -192,34 +193,44 @@ function MyPacks({ onCreate, onShots }: { onCreate: () => void; onShots: (id: st
     <>
       <ul className="grid grid-cols-2 gap-3">
         {instances.map((i) => (
-          <li key={i.id} className="flex flex-col rounded-[16px] border border-line bg-card p-4">
+          <li key={i.id} className={cx('group flex flex-col rounded-[20px] border bg-card p-4 transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[var(--shadow-pop)]', i.id === selected?.id ? 'border-accent/50' : 'border-line')}>
             <div className="flex items-start gap-3">
               <PackTile icon={i.icon} image={i.iconImage} />
               <div className="min-w-0 flex-1">
-                <h3 className="truncate text-[14px] font-semibold">{i.name}</h3>
-                <p className="text-[12px] text-muted">{i.loader === 'vanilla' ? `Minecraft ${i.minecraft}` : `${LOADER_NAME[i.loader]} ${i.loaderVersion ?? ''}, Minecraft ${i.minecraft}`}</p>
+                <h3 className="truncate text-[15px] font-semibold">{i.name}</h3>
+                <p className="truncate text-[12px] text-muted">{i.loader === 'vanilla' ? `Minecraft ${i.minecraft}` : `${LOADER_NAME[i.loader]} ${i.loaderVersion ?? ''}, Minecraft ${i.minecraft}`}</p>
               </div>
-              {i.id === selected?.id && <span className="rounded-full border border-line px-2 py-0.5 text-[11px] text-muted">{t('packs.selected')}</span>}
+              {i.id === selected?.id && <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-accent-fg">{t('packs.selected')}</span>}
               <FavoriteStar inst={i} className="-mt-1 -mr-1" />
             </div>
-            <p className="mt-3 text-[12px] text-muted">
+            <p className="mt-2.5 text-[12px] text-muted">
               {[i.memory ? `${(i.memory / 1024).toFixed(1)} ${t('settings.gb')} RAM` : t('packs.globalRam'), i.javaPath ? t('home.javaCustom') : t('packs.autoJava')].join(', ')}
             </p>
-            <div className="mt-4 flex items-center gap-1">
-              <Button size="sm" variant="primary" disabled={gameBusy} onClick={() => play(i)}><Play size={12} /> {launch.instanceId === i.id && gameBusy ? t(`phase.${launch.phase}`) : t('packs.open')}</Button>
+            <div className="mt-4 flex items-center gap-2">
+              <button type="button" disabled={gameBusy} onClick={() => play(i)} className="play-btn flex h-9 items-center gap-2 rounded-[11px] bg-accent px-4 text-[13px] font-semibold text-accent-fg transition-[opacity,transform] duration-150 hover:-translate-y-px disabled:translate-y-0 disabled:opacity-50">
+                <Play size={13} fill="currentColor" aria-hidden />
+                {launch.instanceId === i.id && gameBusy ? t(`phase.${launch.phase}`) : t('packs.open')}
+              </button>
+              {i.loader !== 'vanilla' && <CardAction icon={<Blocks size={14} />} label={t('nav.mods')} onClick={() => setMods(i)} />}
+              <CardAction icon={<Pencil size={14} />} label={t('packs.editShort')} onClick={() => setEdit(i)} />
+              <CardAction icon={<Share2 size={14} />} label={t('packs.shareShort')} onClick={() => setSharing(i)} />
               <span className="flex-1" />
-              {i.loader !== 'vanilla' && <>
-                <IconButton label={t('ai.addToPack')} onClick={() => { ai.setBaseId(i.id); ai.openBuilder() }}><Sparkles size={15} /></IconButton>
-                <IconButton label={t('nav.mods')} onClick={() => setMods(i)}><Blocks size={15} /></IconButton>
-              </>}
-              <IconButton label={t('instance.edit')} onClick={() => setEdit(i)}><Pencil size={15} /></IconButton>
-              <IconButton label={t('common.openFolder')} onClick={() => attempt(() => api.instances.open(i.id))}><FolderOpen size={15} /></IconButton>
-              <IconButton label={t('worlds.button')} onClick={() => setWorlds(i)}><Globe size={15} /></IconButton>
-              <IconButton label={t('nav.screenshots')} onClick={() => onShots(i.id)}><Images size={15} /></IconButton>
-              <IconButton label={t('packs.shortcut')} onClick={async () => { if (await attempt(() => api.instances.shortcut(i.id))) toast(t('packs.shortcutDone', { name: i.name })) }}><MonitorPlay size={15} /></IconButton>
-              <IconButton label={t('share.button')} onClick={() => setSharing(i)}><Share2 size={15} /></IconButton>
-              <IconButton label={t('packs.export')} onClick={async () => { if (await attempt(() => api.instances.exportPack(i.id))) toast(t('packs.exported')) }}><FileDown size={15} /></IconButton>
-              <IconButton label={t('common.remove')} onClick={() => setRemoving(i)}><Trash2 size={15} /></IconButton>
+              <PackMenu
+                label={t('packs.more')}
+                groups={[
+                  [
+                    ...(i.loader !== 'vanilla' ? [{ icon: <Sparkles size={15} />, label: t('ai.addToPack'), run: () => { ai.setBaseId(i.id); ai.openBuilder() } }] : []),
+                    { icon: <Globe size={15} />, label: t('worlds.button'), run: () => setWorlds(i) },
+                    { icon: <Images size={15} />, label: t('nav.screenshots'), run: () => onShots(i.id) }
+                  ],
+                  [
+                    { icon: <FolderOpen size={15} />, label: t('common.openFolder'), run: () => void attempt(() => api.instances.open(i.id)) },
+                    { icon: <MonitorPlay size={15} />, label: t('packs.shortcut'), run: async () => { if (await attempt(() => api.instances.shortcut(i.id))) toast(t('packs.shortcutDone', { name: i.name })) } },
+                    { icon: <FileDown size={15} />, label: t('packs.export'), run: async () => { if (await attempt(() => api.instances.exportPack(i.id))) toast(t('packs.exported')) } }
+                  ],
+                  [{ icon: <Trash2 size={15} />, label: t('common.remove'), run: () => setRemoving(i), danger: true }]
+                ]}
+              />
             </div>
           </li>
         ))}
@@ -352,5 +363,62 @@ function BrowsePacks({ onInstalled }: { onInstalled: () => void }) {
         action={detailsOf && <Button variant="primary" disabled={!!jobs[`pack:${detailsOf.projectId}`] && !jobs[`pack:${detailsOf.projectId}`].done} onClick={() => install(detailsOf.projectId)}>{t('versions.install')}</Button>}
       />
     </>
+  )
+}
+
+/** A small labelled button on a modpack card: the label shows when there is room, the tooltip always. */
+function CardAction({ icon, label, onClick }: { icon: ReactNode; label: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} title={label} aria-label={label} className="flex h-9 shrink-0 items-center gap-1.5 rounded-[11px] border border-line px-2.5 text-[12.5px] font-medium text-fg transition-colors duration-150 hover:bg-hover">
+      <span className="text-muted" aria-hidden>{icon}</span>
+      <span className="hidden min-[1500px]:inline">{label}</span>
+    </button>
+  )
+}
+
+/** "More" on a modpack card: the rarer actions in groups, removing last and in red. */
+function PackMenu({ label, groups }: { label: string; groups: { icon: ReactNode; label: string; run: () => void; danger?: boolean }[][] }) {
+  const [open, setOpen] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const down = (e: PointerEvent) => !root.current?.contains(e.target as Node) && setOpen(false)
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    addEventListener('pointerdown', down)
+    addEventListener('keydown', key)
+    return () => {
+      removeEventListener('pointerdown', down)
+      removeEventListener('keydown', key)
+    }
+  }, [open])
+  return (
+    <div ref={root} className="relative">
+      <button type="button" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={cx('grid size-9 place-items-center rounded-[11px] border border-line text-muted transition-colors hover:bg-hover hover:text-fg', open && 'bg-hover text-fg')}>
+        <MoreHorizontal size={16} aria-hidden />
+      </button>
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            role="menu"
+            initial={{ opacity: 0, y: 4, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 4, scale: 0.98 }}
+            transition={{ duration: 0.14 }}
+            className="glass absolute right-0 bottom-full z-30 mb-1.5 w-[230px] origin-bottom-right rounded-[14px] border border-line p-1.5 shadow-[var(--shadow-pop)]"
+          >
+            {groups.filter((g) => g.length).map((g, gi) => (
+              <div key={gi} className={cx(gi > 0 && 'mt-1.5 border-t border-line pt-1.5')}>
+                {g.map((it) => (
+                  <button key={it.label} role="menuitem" onClick={() => { setOpen(false); it.run() }} className={cx('flex h-9 w-full items-center gap-3 rounded-[10px] px-3 text-left text-[13px] transition-colors', it.danger ? 'text-[#ff453a] hover:bg-[#ff453a]/10' : 'hover:bg-hover')}>
+                    <span className={it.danger ? '' : 'text-muted'} aria-hidden>{it.icon}</span>
+                    <span className="truncate">{it.label}</span>
+                  </button>
+                ))}
+              </div>
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
   )
 }

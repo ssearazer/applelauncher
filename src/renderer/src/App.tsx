@@ -20,7 +20,7 @@ import { Skins } from './pages/Skins'
 import { Friends } from './pages/Friends'
 import { useApp } from './state'
 import { applyThemeVars } from './theme'
-import { SUPPORTER_THEMES, themeDef, themeOpen } from '../../shared/themes'
+import { SUPPORTER_THEMES, setCustomTheme, themeDef, themeOpen } from '../../shared/themes'
 import { calendarTheme } from '../../shared/season-auto'
 import { LaunchSplash } from './components/LaunchSplash'
 import { setSoundTheme } from './sounds'
@@ -45,7 +45,10 @@ export function App() {
   // a supporter theme falls back to dark once the code is gone or expired
   const theme = (SUPPORTER_THEMES.has(settings.theme) && !supporter.active) || !themeOpen(settings.theme) ? 'dark' : settings.theme
   const Page = PAGES[page]
-  useLayoutEffect(() => applyThemeVars(theme, settings.transparency), [theme, settings.transparency])
+  useLayoutEffect(() => {
+    setCustomTheme(settings.customTheme)
+    applyThemeVars(theme, settings.transparency)
+  }, [theme, settings.transparency, settings.customTheme])
   return (
     <div className="app-shell flex h-screen bg-bg text-fg" style={{ backgroundImage: 'var(--bg-image)' }}>
       <Sidebar />

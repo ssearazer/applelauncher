@@ -88,6 +88,13 @@ button { cursor: default; }
 @keyframes page-in { from { opacity: 0; transform: translateY(6px) } }
 .page-in { animation: page-in 0.18s ease-out backwards }
 @media (prefers-reduced-motion: reduce) { .page-in { animation: none } }
+/* the Play button glows softly in the accent colour */
+.play-btn { box-shadow: 0 10px 30px -12px color-mix(in srgb, var(--accent) 70%, transparent) }
+.play-btn:hover { box-shadow: 0 14px 36px -10px color-mix(in srgb, var(--accent) 85%, transparent) }
+/* cosmetics sections rise in one after another */
+.cos-in { animation: page-in .45s cubic-bezier(.22,.7,.25,1) both }
+.cos-in:nth-of-type(2) { animation-delay: 50ms } .cos-in:nth-of-type(3) { animation-delay: 100ms } .cos-in:nth-of-type(4) { animation-delay: 150ms } .cos-in:nth-of-type(5) { animation-delay: 200ms } .cos-in:nth-of-type(6) { animation-delay: 250ms }
+@media (prefers-reduced-motion: reduce) { .cos-in { animation: none } }
 @keyframes shimmer { 0% { opacity: .55 } 50% { opacity: 1 } 100% { opacity: .55 } }
 .skeleton { background: var(--hover); border-radius: 8px; animation: shimmer 1.4s ease-in-out infinite; }
 

@@ -39,6 +39,9 @@ function keep(t: string | undefined, email?: string) {
 }
 
 const ERRORS: Record<string, string> = {
+  promo_unknown: 'Такого промокода нет',
+  promo_over: 'Этот промокод закончился',
+  promo_used: 'Вы уже активировали этот промокод',
   bad_pack: 'Сборка повреждена или пустая: в ней должны быть моды с Modrinth или CurseForge',
   bad_login: 'Неверная почта или пароль',
   bad_code: 'Неверный код из письма',
@@ -218,6 +221,14 @@ export async function claimCode(code: string): Promise<void> {
   cached = await api<SiteAccount>('code', { code: code.replace(/\s+/g, '') })
 }
 
+/** Exchanges a promo code for a signed supporter code already bound to this account; returns that code. */
+export async function redeemPromo(promo: string): Promise<string> {
+  if (!signedIn()) throw new Error('Войдите в аккаунт applelauncher.site (Настройки → Аккаунт): промокод активируется на ваш аккаунт')
+  const r = await api<{ code: string; me: SiteAccount }>('promo', { code: promo.trim() })
+  cached = r.me
+  return r.code
+}
+
 /**
  * A code kept from before codes were bound to accounts: once some account has claimed it, it works only when this launcher
  * is signed in to that account. Offline nothing changes.
@@ -255,4 +266,4 @@ export async function setCape(cape: string): Promise<void> {
   const p = await profile()
   if (p.nick) await api('profile/cosmetics', { cape })
 }
-export const credits = () => api<{ people: { id: number; nick: string; avatar: number; months: number; role?: 'admin' | 'life' | 'year' }[] }>('credits', undefined, false)
+export const credits = () => api<{ people: { id: number; nick: string; avatar: number; months: number; role?: 'owner' | 'admin' | 'life' | 'year' }[] }>('credits', undefined, false)

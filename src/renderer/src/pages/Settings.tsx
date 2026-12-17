@@ -104,7 +104,7 @@ const BASE_PREVIEW: Record<'dark' | 'light', Preview> = {
 }
 
 /** A tiny window in the theme's colours: sidebar, page, two cards and an accent pill. */
-function Mini({ p, backdrop }: { p: Preview; backdrop?: boolean }) {
+export function Mini({ p, backdrop }: { p: Preview; backdrop?: boolean }) {
   return (
     <span aria-hidden className="absolute inset-0 flex" style={backdrop ? { background: 'linear-gradient(135deg, #3b5bff, #b44bff 55%, #ff7a59)' } : undefined}>
       <span className="h-full w-[26%]" style={{ background: p.surface }} />
@@ -459,7 +459,7 @@ function SupporterGroup() {
             <Button size="sm" onClick={() => attempt(() => api.app.openLink(BOT_BUY_URL))}>{t('contacts.open')}</Button>
           </Row>
           <Row label={t('sup.code')}>
-            <Input className="w-64 font-mono text-[12px]" value={code} placeholder="ALS1-…" aria-label={t('sup.code')} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && code.trim() && !busy && void activate()} />
+            <Input className="w-64 font-mono text-[12px]" value={code} placeholder={t('sup.codePh')} aria-label={t('sup.code')} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && code.trim() && !busy && void activate()} />
             <Button size="sm" disabled={!code.trim() || busy} onClick={activate}>{t('sup.activate')}</Button>
           </Row>
         </>

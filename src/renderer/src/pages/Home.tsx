@@ -1,12 +1,13 @@
 import { AnimatePresence, Reorder, motion } from 'framer-motion'
-import { Blocks, ChevronRight, ChevronsDown, MoreHorizontal, Pencil, Plus, Power, Sparkles, SquareX, X } from 'lucide-react'
+import { Blocks, Check, ChevronsDown, Clock, MoreHorizontal, Pencil, Play, Plus, Power, Search, Sparkles, SquareX, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { type HomeLayout, type HomeSectionId, type QuickActionId } from '../../../shared/home-layout'
 import { useAi } from '../ai-session'
 import { Block } from '../components/Block'
 import { CrashFix } from '../components/CrashFix'
 import { HeroBackground } from '../components/HeroBackground'
-import { FavoriteStar, FavoritesSection, RecentSection } from '../components/Library'
+import { FavoriteStar, FavoritesSection, RecentSection, openQuickSearch } from '../components/Library'
+import { launchedAt } from '../../../shared/library'
 import { DropZone, EditItem, HomePanel, type EditorTab } from '../components/HomeEditor'
 import { NewsSection, QuickSection, ScreenshotsSection, ServersSection, StatsSection, type HomeAction } from '../components/HomeWidgets'
 import { ACTION_ICON, docsUrl } from '../components/home-meta'
@@ -123,13 +124,23 @@ export function Home() {
 
   const hero = selected && (
     <div>
-      <section className="relative z-10 min-h-[236px] shrink-0 rounded-[24px] border border-line bg-card">
-        <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[24px]" aria-hidden>
+      <section className="home-hero relative z-10 min-h-[264px] shrink-0 rounded-[28px] border border-line bg-card">
+        <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[28px]" aria-hidden>
           <HeroBackground />
+          {/* keeps the text readable over any picture */}
+          <div className="absolute inset-0" style={{ background: 'linear-gradient(90deg, color-mix(in srgb, var(--card) 78%, transparent) 0%, color-mix(in srgb, var(--card) 30%, transparent) 55%, transparent 100%)' }} />
         </div>
-        <div className="relative flex min-h-[236px] flex-col justify-center px-10 py-8">
-          <h2 className="text-[46px] leading-none font-bold tracking-[-0.035em]">Minecraft</h2>
-          <p className="mt-2.5 text-[19px] text-muted">{selected.minecraft} · {LOADER_NAME[selected.loader]}</p>
+        <div className="relative flex min-h-[264px] flex-col justify-center px-10 py-8">
+          <div className="flex items-center gap-3">
+            {!selected.iconImage && (!selected.icon || selected.icon === 'block') ? <span className="grid size-9 place-items-center"><Block size={32} dark={dark} /></span> : <PackTile icon={selected.icon} image={selected.iconImage} size={36} />}
+            <span className="text-[12px] font-semibold tracking-[0.08em] text-muted uppercase">{t('home.selected')}</span>
+          </div>
+          <h2 className="mt-3 max-w-[640px] truncate text-[44px] leading-[1.05] font-bold tracking-[-0.035em]">{selected.name}</h2>
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-[13px]">
+            <span className="rounded-full border border-line bg-hover px-3 py-1 font-medium">Minecraft {selected.minecraft}</span>
+            <span className="rounded-full border border-line bg-hover px-3 py-1 font-medium">{LOADER_NAME[selected.loader]}</span>
+            {selected.lastPlayed ? <span className="flex items-center gap-1.5 px-1 text-muted"><Clock size={13} aria-hidden />{launchedAt(selected.lastPlayed, Date.now(), settings.language)}</span> : null}
+          </div>
 
           <div className="mt-7 flex flex-wrap items-center gap-3">
             {running ? (
@@ -150,8 +161,9 @@ export function Home() {
                   whileTap={{ scale: 0.97 }}
                   onClick={play}
                   disabled={busy}
-                  className={cx('h-[52px] w-[224px] rounded-[14px] bg-accent px-8 text-[16px] font-semibold text-accent-fg transition-opacity duration-150 hover:opacity-90', busy && 'cursor-default opacity-70 hover:opacity-70')}
+                  className={cx('play-btn flex h-[52px] w-[232px] items-center justify-center gap-2.5 rounded-[14px] bg-accent px-7 text-[16px] font-semibold text-accent-fg transition-[opacity,box-shadow,transform] duration-200 hover:-translate-y-px', busy && 'cursor-default opacity-70')}
                 >
+                  {!busy && <Play size={17} fill="currentColor" aria-hidden className="shrink-0" />}
                   <span className="block truncate">{label}</span>
                 </motion.button>
                 {mine && busy && <IconButton label={t('common.cancel')} onClick={() => attempt(() => api.launch.cancel())} className="size-[52px] rounded-[14px]"><X size={18} /></IconButton>}
@@ -242,20 +254,28 @@ export function Home() {
         <h2 className="text-[26px] leading-tight font-bold tracking-[-0.025em]">{t('home.mine')}</h2>
         <IconButton label={t('instance.new')} onClick={() => setDialog('new')}><Plus size={18} /></IconButton>
       </div>
-      <ul className="flex flex-col gap-3">
+      <ul className="grid grid-cols-2 gap-3">
         {[...instances].sort((a, b) => (b.lastPlayed ?? b.created) - (a.lastPlayed ?? a.created)).map((i) => {
           const on = i.id === selected.id
           return (
-            <li key={i.id} className={cx('relative flex h-[68px] items-center gap-1 rounded-[18px] border bg-card pr-3 pl-5 transition-colors hover:bg-hover', on ? 'border-accent/40' : 'border-line')}>
-              <button onClick={() => setSettings({ selectedInstance: i.id })} aria-pressed={on} aria-label={i.name} title={`${i.minecraft} · ${LOADER_NAME[i.loader]}`} className="absolute inset-0 rounded-[18px]" />
-              <span className="pointer-events-none relative flex min-w-0 flex-1 items-center gap-4">
-                {!i.iconImage && (!i.icon || i.icon === 'block') ? <span className="grid size-10 shrink-0 place-items-center"><Block size={36} dark={dark} /></span> : <PackTile icon={i.icon} image={i.iconImage} size={40} />}
-                <span className="min-w-0 flex-1 truncate text-[17px] font-semibold tracking-[-0.01em]">{i.name}</span>
+            <li key={i.id} className={cx('group relative flex h-[76px] items-center gap-1 rounded-[20px] border bg-card pr-2.5 pl-4 transition-[transform,background-color,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:bg-hover hover:shadow-[var(--shadow-pop)]', on ? 'border-accent/60 ring-1 ring-accent/30' : 'border-line')}>
+              <button onClick={() => setSettings({ selectedInstance: i.id })} aria-pressed={on} aria-label={i.name} title={`${i.minecraft} · ${LOADER_NAME[i.loader]}`} className="absolute inset-0 rounded-[20px]" />
+              <span className="pointer-events-none relative flex min-w-0 flex-1 items-center gap-3.5">
+                {!i.iconImage && (!i.icon || i.icon === 'block') ? <span className="grid size-11 shrink-0 place-items-center"><Block size={38} dark={dark} /></span> : <PackTile icon={i.icon} image={i.iconImage} size={44} />}
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-2">
+                    <span className="truncate text-[15.5px] font-semibold tracking-[-0.01em]">{i.name}</span>
+                    {on && <span className="flex shrink-0 items-center gap-1 rounded-full bg-accent px-2 py-px text-[10.5px] font-semibold text-accent-fg"><Check size={10} aria-hidden />{t('home.chosen')}</span>}
+                  </span>
+                  <span className="block truncate text-[12px] text-muted">{i.minecraft} · {LOADER_NAME[i.loader]}{i.lastPlayed ? ` · ${launchedAt(i.lastPlayed, Date.now(), settings.language)}` : ''}</span>
+                </span>
+              </span>
+              {/* the extra buttons show on hover and keyboard focus, so the list stays calm */}
+              <span className="relative flex items-center opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100">
+                <IconButton label={t('instance.edit')} onClick={() => openEdit(i.id)}><Pencil size={16} /></IconButton>
+                <IconButton label={t('nav.mods')} disabled={i.loader === 'vanilla'} onClick={() => void openMods(i.id)}><Blocks size={16} /></IconButton>
               </span>
               <FavoriteStar inst={i} className="relative" />
-              <IconButton label={t('instance.edit')} onClick={() => openEdit(i.id)} className="relative"><Pencil size={16} /></IconButton>
-              <IconButton label={t('nav.mods')} disabled={i.loader === 'vanilla'} onClick={() => void openMods(i.id)} className="relative"><Blocks size={16} /></IconButton>
-              <ChevronRight size={18} className="pointer-events-none relative ml-1 shrink-0 text-muted" aria-hidden />
             </li>
           )
         })}
@@ -330,7 +350,17 @@ export function Home() {
 
   return (
     <div className="flex h-full flex-col overflow-y-auto pt-1 pr-1 pb-6">
-      <h1 className="mb-6 shrink-0 text-[32px] leading-tight font-bold tracking-[-0.03em]">{t('nav.home')}</h1>
+      <div className="mb-6 flex shrink-0 items-end justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-[13px] text-muted">{new Date().toLocaleDateString(settings.language === 'en' ? 'en-GB' : 'ru-RU', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+          <h1 className="truncate text-[32px] leading-tight font-bold tracking-[-0.03em]">{t(greeting(), { name: account?.name ?? '' }).replace(/,\s*!$/, '!')}</h1>
+        </div>
+        <button type="button" onClick={openQuickSearch} className="flex h-10 w-[280px] shrink-0 items-center gap-2.5 rounded-[12px] border border-line bg-card px-3.5 text-[13px] text-muted transition-colors hover:bg-hover hover:text-fg">
+          <Search size={15} aria-hidden />
+          <span className="flex-1 truncate text-left">{t('home.searchHint')}</span>
+          <kbd className="rounded-[6px] border border-line px-1.5 font-mono text-[10.5px]">Ctrl K</kbd>
+        </button>
+      </div>
 
       {!selected ? (
         <div className="flex flex-1 items-center justify-center rounded-[24px] border border-line bg-card">
@@ -349,6 +379,12 @@ export function Home() {
       {dialogs_}
     </div>
   )
+}
+
+/** Morning, day, evening or night, by the clock of this computer. */
+function greeting(): 'home.hiMorning' | 'home.hiDay' | 'home.hiEvening' | 'home.hiNight' {
+  const h = new Date().getHours()
+  return h < 5 ? 'home.hiNight' : h < 12 ? 'home.hiMorning' : h < 18 ? 'home.hiDay' : h < 23 ? 'home.hiEvening' : 'home.hiNight'
 }
 
 /** December/January nudge for players who hid the stats widget, where the recap button lives. */

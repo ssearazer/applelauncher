@@ -5,7 +5,7 @@ import { isAbsolute, join, resolve, sep } from 'node:path'
 import { defaultHome, normalizeHome } from '../shared/home-layout'
 import { defaultGameDir } from '../shared/platform'
 import { HERO_STYLES, type Instance, type Settings } from '../shared/types'
-import { isThemeId } from '../shared/themes'
+import { DEFAULT_CUSTOM, cleanCustom, isThemeId, setCustomTheme } from '../shared/themes'
 import { normalizeFavorites, normalizeRecent } from '../shared/library'
 
 const dataDir = () => app.getPath('userData')
@@ -67,6 +67,7 @@ const defaults = (): Settings => ({
   betaUpdates: false,
   heroStyle: 'classic',
   heroImage: '',
+  customTheme: DEFAULT_CUSTOM,
   cape: '',
   worldBackups: true,
   fpsOverlay: false,
@@ -81,6 +82,8 @@ export function getSettings(): Settings {
   settings ??= (() => {
     const s = { ...defaults(), ...readJson<Partial<Settings>>('settings.json', {}) }
     if (!isThemeId(s.theme)) s.theme = 'dark' // a theme from a newer/older build that no longer exists
+    s.customTheme = cleanCustom(s.customTheme)
+    setCustomTheme(s.customTheme)
     s.home = normalizeHome(s.home) // a file from an older version has no layout yet; a damaged one is repaired
     s.recent = normalizeRecent(s.recent)
     s.favorites = normalizeFavorites(s.favorites)
@@ -91,6 +94,7 @@ export function getSettings(): Settings {
 }
 export function setSettings(patch: Partial<Settings>): Settings {
   settings = { ...getSettings(), ...patch }
+  if ('customTheme' in patch) setCustomTheme((settings.customTheme = cleanCustom(settings.customTheme)))
   writeJson('settings.json', settings)
   return settings
 }

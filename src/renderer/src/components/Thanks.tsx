@@ -3,14 +3,16 @@ import { useEffect, useState } from 'react'
 import { api, useApp } from '../state'
 import { Button, Modal } from '../ui'
 
-type Person = { id: number; nick: string; avatar: number; months: number; role?: 'admin' | 'life' | 'year' }
+type Person = { id: number; nick: string; avatar: number; months: number; role?: 'owner' | 'admin' | 'life' | 'year' }
 const SITE = 'https://applelauncher.site'
 
 /** The person's status: admin in red like the badge by the name, supporters in the accent colour. */
 function RoleTag({ role }: { role?: Person['role'] }) {
   const { t } = useApp()
   if (!role) return null
-  return role === 'admin' ? (
+  return role === 'owner' ? (
+    <span className="rounded-full border border-[#ffd60a]/60 bg-[#ffd60a]/15 px-1.5 py-px text-[10px] font-semibold text-[#ffd60a]">{t('badge.owner')}</span>
+  ) : role === 'admin' ? (
     <span className="rounded-full border border-[#ff453a]/60 bg-[#ff453a]/15 px-1.5 py-px text-[10px] font-semibold text-[#ff6961]">{t('thanks.role.admin')}</span>
   ) : (
     <span className="rounded-full border border-accent/50 px-1.5 py-px text-[10px] font-semibold text-accent">{t(`thanks.role.${role}`)}</span>

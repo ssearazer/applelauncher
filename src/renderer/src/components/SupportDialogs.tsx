@@ -1,13 +1,13 @@
-import { BadgeCheck, Check, FlaskConical, History, Image, ImagePlus, LifeBuoy, Move, Palette, Sparkles, Star, Wand2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { BadgeCheck, Check, Crown, FlaskConical, History, Image, ImagePlus, LifeBuoy, Move, Palette, Pipette, Sparkles, Star, Wand2 } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { HERO_STYLES, type HeroStyle } from '../../../shared/types'
-import { THEMES } from '../../../shared/themes'
+import { THEMES, cleanCustom, customSpec, type CustomTheme } from '../../../shared/themes'
 import { CAPES } from '../../../shared/capes'
 import { CAPE_URLS } from '../capes'
 import { ThanksCard } from './Thanks'
 import { BOT_BUY_URL, ThemePreview } from '../pages/Settings'
 import { api, useApp } from '../state'
-import { Button, Input, Modal, PageHeader, Toggle, cx } from '../ui'
+import { Button, Input, Modal, PageHeader, Segmented, Toggle, cx } from '../ui'
 
 const PERKS = [
   { key: 'themes', icon: Palette },
@@ -49,7 +49,7 @@ function PerksBody({ onActivated }: { onActivated: () => void }) {
       <Button variant="primary" className="mb-4 w-full" onClick={() => attempt(() => api.app.openLink(BOT_BUY_URL))}>{t('sup.buy')}</Button>
       <label className="mb-1.5 block text-[12px] font-medium text-muted" htmlFor="sup-code">{t('sup.haveCode')}</label>
       <div className="flex gap-2">
-        <Input id="sup-code" className="flex-1 font-mono text-[12px]" value={code} placeholder="ALS1-…" aria-label={t('sup.code')} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && code.trim() && !busy && void activate()} />
+        <Input id="sup-code" className="flex-1 font-mono text-[12px]" value={code} placeholder={t('sup.codePh')} aria-label={t('sup.code')} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && code.trim() && !busy && void activate()} />
         <Button disabled={!code.trim() || busy} onClick={activate}>{t('sup.activate')}</Button>
       </div>
     </>
@@ -73,15 +73,105 @@ export function Cosmetics() {
   return (
     <div className="pb-6">
       <PageHeader title={t('cos.title')} subtitle={supporter.active ? undefined : t('cos.lockedHint')} />
-      <div className="max-w-[720px]">{supporter.active ? <CosmeticsBody /> : <PerksBody onActivated={() => undefined} />}</div>
+      <div className="max-w-[860px]">{supporter.active ? <CosmeticsBody /> : <PerksBody onActivated={() => undefined} />}</div>
     </div>
+  )
+}
+
+/** A titled block of the cosmetics page. */
+function Section({ title, hint, children, aside }: { title: string; hint?: string; children: ReactNode; aside?: ReactNode }) {
+  return (
+    <section className="cos-in mb-4 rounded-[16px] border border-line bg-card p-4">
+      <div className="mb-3 flex items-start justify-between gap-3">
+        <div>
+          <h3 className="text-[14px] font-semibold">{title}</h3>
+          {hint && <p className="mt-0.5 text-[12px] text-muted">{hint}</p>}
+        </div>
+        {aside}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+const BG_SWATCHES = { dark: ['#101418', '#0d0d12', '#14101c', '#0f1a14', '#1a1210', '#0b1320'], light: ['#f4f6f8', '#fbf8f1', '#f3f0fb', '#eef6f1', '#fbf1ee', '#eef3fb'] }
+const ACCENT_SWATCHES = ['#5ac8fa', '#0a84ff', '#30d158', '#ffd60a', '#ff9f0a', '#ff453a', '#ff375f', '#bf5af2', '#64d2ff', '#ac8e68']
+
+/** The supporter's own theme: base, background, accent and a glow; the preview follows every change before it is applied. */
+function CustomThemeEditor() {
+  const { t, settings: s, setSettings } = useApp()
+  const [c, setC] = useState<CustomTheme>(() => cleanCustom(s.customTheme))
+  useEffect(() => setC(cleanCustom(s.customTheme)), [s.customTheme])
+  const spec = customSpec(c)
+  const on = s.theme === 'custom'
+  const changed = JSON.stringify(c) !== JSON.stringify(cleanCustom(s.customTheme))
+  const apply = () => void setSettings({ customTheme: c, theme: 'custom' })
+  const swatch = (value: string, active: boolean, pick: () => void, label: string) => (
+    <button key={value} type="button" role="radio" aria-checked={active} aria-label={label} title={value} onClick={pick} className={cx('h-7 w-7 rounded-full border transition-transform hover:scale-110', active ? 'border-transparent outline-2 outline-offset-2 outline-accent' : 'border-line')} style={{ background: value }} />
+  )
+  const picker = (value: string, set: (v: string) => void, label: string) => (
+    <label className="relative grid h-7 w-7 cursor-pointer place-items-center overflow-hidden rounded-full border border-dashed border-line text-muted hover:text-fg" title={label}>
+      <Pipette size={13} aria-hidden />
+      <input type="color" aria-label={label} value={value} onChange={(e) => set(e.target.value)} className="absolute inset-0 cursor-pointer opacity-0" />
+    </label>
+  )
+  return (
+    <Section
+      title={t('cos.custom')}
+      hint={t('cos.customHint')}
+      aside={on && !changed ? <span className="flex items-center gap-1 rounded-full bg-hover px-2.5 py-1 text-[11.5px] font-medium"><Check size={12} aria-hidden />{t('cos.customOn')}</span> : undefined}
+    >
+      <div className="grid grid-cols-[minmax(0,1fr)_240px] gap-4">
+        <div className="flex flex-col gap-3.5">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[12.5px] text-muted">{t('cos.base')}</span>
+            <Segmented label={t('cos.base')} value={c.dark ? 'dark' : 'light'} onChange={(v) => setC((x) => ({ ...x, dark: v === 'dark', bg: BG_SWATCHES[v][0] }))} options={[{ value: 'dark', label: t('cos.baseDark') }, { value: 'light', label: t('cos.baseLight') }]} />
+          </div>
+          <div>
+            <div className="mb-1.5 text-[12.5px] text-muted">{t('cos.bg')}</div>
+            <div role="radiogroup" aria-label={t('cos.bg')} className="flex flex-wrap items-center gap-2">
+              {BG_SWATCHES[c.dark ? 'dark' : 'light'].map((v) => swatch(v, c.bg === v, () => setC((x) => ({ ...x, bg: v })), v))}
+              {picker(c.bg, (v) => setC((x) => ({ ...x, bg: v })), t('cos.ownColor'))}
+            </div>
+          </div>
+          <div>
+            <div className="mb-1.5 text-[12.5px] text-muted">{t('cos.accent')}</div>
+            <div role="radiogroup" aria-label={t('cos.accent')} className="flex flex-wrap items-center gap-2">
+              {ACCENT_SWATCHES.map((v) => swatch(v, c.accent === v, () => setC((x) => ({ ...x, accent: v })), v))}
+              {picker(c.accent, (v) => setC((x) => ({ ...x, accent: v })), t('cos.ownColor'))}
+            </div>
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[12.5px] text-muted">{t('cos.glow')}</span>
+            <Toggle label={t('cos.glow')} checked={c.glow} onChange={(v) => setC((x) => ({ ...x, glow: v }))} />
+          </div>
+        </div>
+        {/* a small window in the chosen colours */}
+        <div className="flex flex-col gap-2">
+          <div aria-hidden className="relative h-[150px] overflow-hidden rounded-[12px] border" style={{ background: spec.bg, borderColor: spec.border, backgroundImage: spec.image }}>
+            <div className="absolute inset-y-0 left-0 flex w-[30%] flex-col gap-1.5 p-2" style={{ background: spec.surface }}>
+              {[0, 1, 2, 3].map((i) => <span key={i} className="h-2 rounded-full" style={{ background: i === 0 ? spec.accent : spec.border, width: `${80 - i * 12}%` }} />)}
+            </div>
+            <div className="absolute inset-y-0 left-[30%] right-0 flex flex-col gap-2 p-3">
+              <span className="text-[13px] font-semibold" style={{ color: spec.text }}>AppleLauncher</span>
+              <span className="text-[10.5px]" style={{ color: spec.muted }}>{t('cos.previewText')}</span>
+              <span className="h-6 rounded-[6px] border" style={{ background: spec.card, borderColor: spec.border }} />
+              <span className="mt-auto grid h-7 w-24 place-items-center rounded-full text-[11px] font-semibold" style={{ background: spec.accent, color: spec.accentFg }}>{t('cos.previewPlay')}</span>
+            </div>
+          </div>
+          <Button variant="primary" disabled={on && !changed} onClick={apply}>{on ? t('cos.customSave') : t('cos.customApply')}</Button>
+          {changed && <button type="button" className="text-[11.5px] text-muted hover:text-fg" onClick={() => setC(cleanCustom(s.customTheme))}>{t('cos.customReset')}</button>}
+        </div>
+      </div>
+    </Section>
   )
 }
 
 function CosmeticsBody() {
   const { t, settings: s, setSettings, supporter, attempt } = useApp()
-  const themes = THEMES.filter((d) => d.group === 'supporter')
+  const themes = THEMES.filter((d) => d.group === 'supporter' && d.id !== 'custom')
   const date = (ms: number) => new Date(ms).toLocaleDateString(s.language === 'en' ? 'en-GB' : 'ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
+  const daysLeft = supporter.expires ? Math.max(0, Math.ceil((supporter.expires - Date.now()) / 86_400_000)) : 0
   const hero = async (v: HeroStyle) => {
     if (v === 'custom' && !s.heroImage) return pickImage()
     await setSettings({ heroStyle: v })
@@ -91,68 +181,92 @@ function CosmeticsBody() {
   }
   return (
     <>
-      <p className="mb-1 text-[13px]">{t('cos.thanks')}</p>
-      <p className="mb-5 text-[12px] text-muted">
-        {supporter.active && (supporter.expires ? t('sup.until', { date: date(supporter.expires) }) : t('sup.forever'))} · {t('cos.badge')}
-      </p>
+      {/* who you are here: the status, how long it lasts and the thanks */}
+      <section className="cos-in relative mb-4 overflow-hidden rounded-[18px] border border-line p-5" style={{ background: 'radial-gradient(600px 220px at 100% 0%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%), var(--card)' }}>
+        <div className="flex items-center gap-4">
+          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-[14px] bg-accent text-accent-fg"><Crown size={22} aria-hidden /></span>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[16px] font-semibold">{t('cos.status')}</span>
+              <span className="flex items-center gap-1 rounded-full border border-line px-2 py-0.5 text-[11px] font-medium"><BadgeCheck size={12} aria-hidden className="text-accent" />Supporter</span>
+            </div>
+            <p className="mt-0.5 text-[12.5px] text-muted">{t('cos.thanks')}</p>
+          </div>
+          <div className="text-right">
+            <div className="text-[22px] font-semibold leading-none tracking-tight">{supporter.expires ? daysLeft : '∞'}</div>
+            <div className="mt-1 text-[11px] text-muted">{supporter.expires ? t('cos.daysLeft') : t('sup.forever')}</div>
+          </div>
+        </div>
+        {supporter.expires ? (
+          <div className="mt-4 flex items-center justify-between gap-3 border-t border-line pt-3 text-[12px] text-muted">
+            <span>{t('sup.until', { date: date(supporter.expires) })}</span>
+            <button type="button" className="font-medium text-fg hover:underline" onClick={() => attempt(() => api.app.openLink(BOT_BUY_URL))}>{t('cos.extend')}</button>
+          </div>
+        ) : null}
+      </section>
 
-      <h3 className="mb-2 text-[12px] font-medium text-muted">{t('cos.themes')}</h3>
-      <div role="radiogroup" aria-label={t('cos.themes')} className="mb-5 grid grid-cols-6 gap-2">
-        {themes.map((d) => {
-          const on = s.theme === d.id
-          return (
-            <button key={d.id} role="radio" aria-checked={on} onClick={() => !on && void setSettings({ theme: d.id })} className={cx('flex flex-col gap-1.5 rounded-[12px] border p-1.5 text-left transition-colors', on ? 'border-accent bg-hover' : 'border-line hover:bg-hover')}>
-              <span className="relative block h-[54px] overflow-hidden rounded-[8px] border border-line"><ThemePreview id={d.id} /></span>
-              <span className="flex items-center justify-between gap-1 px-0.5 text-[11.5px] font-medium">
-                <span className="truncate">{t(`theme.${d.id}`)}</span>
-                {on && <Check size={12} aria-hidden className="shrink-0" />}
-              </span>
-            </button>
-          )
-        })}
-      </div>
+      <CustomThemeEditor />
 
-      <h3 className="mb-2 text-[12px] font-medium text-muted">{t('cos.hero')}</h3>
-      <div role="radiogroup" aria-label={t('cos.hero')} className="mb-2 grid grid-cols-6 gap-2">
-        {HERO_STYLES.map((v) => {
-          const on = s.heroStyle === v
-          const Icon = HERO_ICONS[v]
-          return (
-            <button key={v} role="radio" aria-checked={on} onClick={() => void hero(v)} className={cx('flex flex-col items-center gap-1.5 rounded-[12px] border px-1.5 py-3 text-[11.5px] font-medium transition-colors', on ? 'border-accent bg-hover' : 'border-line hover:bg-hover')}>
-              <Icon size={18} strokeWidth={1.6} className={on ? 'text-accent' : 'text-muted'} aria-hidden />
-              {t(`hero.${v}`)}
-            </button>
-          )
-        })}
-      </div>
-      {s.heroStyle === 'custom' && <Button size="sm" className="mb-2" onClick={pickImage}>{t('hero.pick')}</Button>}
-      <p className="mb-5 text-[12px] text-muted">{t('hero.hint')}</p>
+      <Section title={t('cos.themes')} hint={t('cos.themesHint')}>
+        <div role="radiogroup" aria-label={t('cos.themes')} className="grid grid-cols-4 gap-2.5">
+          {themes.map((d) => {
+            const on = s.theme === d.id
+            return (
+              <button key={d.id} role="radio" aria-checked={on} onClick={() => !on && void setSettings({ theme: d.id })} className={cx('group flex flex-col gap-2 rounded-[12px] border p-2 text-left transition-[transform,background-color,border-color] duration-200 hover:-translate-y-0.5', on ? 'border-accent bg-hover' : 'border-line hover:bg-hover')}>
+                <span className="relative block h-[64px] overflow-hidden rounded-[8px] border border-line"><ThemePreview id={d.id} /></span>
+                <span className="flex items-center justify-between gap-1 px-0.5 text-[12px] font-medium">
+                  <span className="truncate">{t(`theme.${d.id}`)}</span>
+                  {on && <Check size={13} aria-hidden className="shrink-0 text-accent" />}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      </Section>
 
-      <h3 className="mb-2 text-[12px] font-medium text-muted">{t('cape.title')}</h3>
-      <div role="radiogroup" aria-label={t('cape.title')} className="mb-2 flex flex-wrap gap-2">
-        <button role="radio" aria-checked={!s.cape} onClick={() => void setSettings({ cape: '' })} className={cx('grid h-[80px] w-[50px] place-items-center rounded-[8px] border text-[10.5px] text-muted transition-colors', !s.cape ? 'border-accent bg-hover' : 'border-line hover:bg-hover')}>{t('cape.none')}</button>
-        {CAPES.map((c) => (
-          <button
-            key={c}
-            role="radio"
-            aria-checked={s.cape === c}
-            aria-label={t(`cape.${c}`)}
-            title={t(`cape.${c}`)}
-            onClick={() => void setSettings({ cape: c })}
-            className={cx('h-[80px] w-[50px] rounded-[8px] border bg-no-repeat transition-transform [image-rendering:pixelated] hover:-translate-y-0.5', s.cape === c ? 'border-accent outline-2 outline-offset-2 outline-accent' : 'border-line')}
-            style={{ backgroundImage: `url(${CAPE_URLS[c]})`, backgroundSize: '320px 160px', backgroundPosition: '-5px -5px' }}
-          />
-        ))}
-      </div>
-      <p className="mb-5 text-[12px] text-muted">{t('cape.hint')}</p>
+      <Section title={t('cos.hero')} hint={t('hero.hint')} aside={s.heroStyle === 'custom' ? <Button size="sm" onClick={pickImage}>{t('hero.pick')}</Button> : undefined}>
+        <div role="radiogroup" aria-label={t('cos.hero')} className="grid grid-cols-5 gap-2.5">
+          {HERO_STYLES.map((v) => {
+            const on = s.heroStyle === v
+            const Icon = HERO_ICONS[v]
+            return (
+              <button key={v} role="radio" aria-checked={on} onClick={() => void hero(v)} className={cx('flex flex-col items-center gap-2 rounded-[12px] border px-2 py-4 text-[12px] font-medium transition-[transform,background-color,border-color] duration-200 hover:-translate-y-0.5', on ? 'border-accent bg-hover' : 'border-line hover:bg-hover')}>
+                <Icon size={20} strokeWidth={1.6} className={on ? 'text-accent' : 'text-muted'} aria-hidden />
+                {t(`hero.${v}`)}
+              </button>
+            )
+          })}
+        </div>
+      </Section>
 
-      <div className="flex items-center justify-between gap-4 rounded-[12px] border border-line p-3">
-        <div>
-          <div className="text-[13px] font-medium">{t('sup.beta')}</div>
-          <div className="text-[12px] text-muted">{t('sup.betaHint')}</div>
+      <Section title={t('cape.title')} hint={t('cape.hint')}>
+        <div role="radiogroup" aria-label={t('cape.title')} className="flex flex-wrap gap-2.5">
+          <button role="radio" aria-checked={!s.cape} onClick={() => void setSettings({ cape: '' })} className={cx('grid h-[84px] w-[54px] place-items-center rounded-[10px] border text-[10.5px] text-muted transition-colors', !s.cape ? 'border-accent bg-hover' : 'border-line hover:bg-hover')}>{t('cape.none')}</button>
+          {CAPES.map((c) => (
+            <button
+              key={c}
+              role="radio"
+              aria-checked={s.cape === c}
+              aria-label={t(`cape.${c}`)}
+              title={t(`cape.${c}`)}
+              onClick={() => void setSettings({ cape: c })}
+              className={cx('h-[84px] w-[54px] rounded-[10px] border bg-no-repeat transition-transform duration-200 [image-rendering:pixelated] hover:-translate-y-1', s.cape === c ? 'border-accent outline-2 outline-offset-2 outline-accent' : 'border-line')}
+              style={{ backgroundImage: `url(${CAPE_URLS[c]})`, backgroundSize: '336px 168px', backgroundPosition: '-5px -5px' }}
+            />
+          ))}
+        </div>
+      </Section>
+
+      <section className="cos-in mb-4 flex items-center justify-between gap-4 rounded-[16px] border border-line bg-card p-4">
+        <div className="flex items-start gap-3">
+          <FlaskConical size={18} className="mt-0.5 shrink-0 text-accent" aria-hidden />
+          <div>
+            <div className="text-[13.5px] font-semibold">{t('sup.beta')}</div>
+            <div className="text-[12px] text-muted">{t('sup.betaHint')}</div>
+          </div>
         </div>
         <Toggle label={t('sup.beta')} checked={s.betaUpdates} onChange={(v) => void setSettings({ betaUpdates: v })} />
-      </div>
+      </section>
       <ThanksCard />
     </>
   )
