@@ -221,10 +221,12 @@ canvas.warp-fx { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index
 @keyframes stat-rise { from { transform: scaleY(0); } }
 @media (prefers-reduced-motion: reduce) { .profile-sky::before, .profile-sky::after, .profile-nick, .profile-ring, .profile-badge::after, .stat-bar, .stat-col { animation: none; } }
 .crash-fresh { animation: soft-in 0.35s cubic-bezier(0.2, 0.8, 0.3, 1); }
-.boost-mark > span:first-child { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); animation: boost-ping 2.6s ease-out infinite; }
-@keyframes boost-ping { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); } 70%, 100% { box-shadow: 0 0 0 7px transparent; } }
+/* the ring is a circle of its own (a box-shadow on a fully rounded chip was drawn as a grey square in Electron) */
+.boost-mark > span:first-child { position: relative; }
+.boost-mark > span:first-child::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 1.5px solid var(--accent); opacity: 0; pointer-events: none; animation: boost-ping 2.6s ease-out infinite; }
+@keyframes boost-ping { 0% { transform: scale(1); opacity: 0.6; } 70%, 100% { transform: scale(1.75); opacity: 0; } }
 .boost-mark:hover .boost-streaks { animation: boost-streak 0.55s linear infinite; }
-@media (prefers-reduced-motion: reduce) { .boost-mark > span:first-child { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .boost-mark > span:first-child::after { animation: none; } }
 
 /* sidebar collapse button: the icon turns over and lands with a small bounce, a soft ring answers the press */
 .side-toggle { position: relative; }
@@ -238,3 +240,4 @@ canvas.warp-fx { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index
 .forum-row, .forum-post { animation: soft-in 0.3s cubic-bezier(0.2, 0.8, 0.3, 1) both; }
 @keyframes soft-in { from { transform: translateY(6px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .side-toggle-ico, .side-toggle:active::after, .forum-row, .forum-post { animation: none !important; } }
+.boost-mark:focus-visible { border-radius: 50%; }

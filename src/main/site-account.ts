@@ -1,5 +1,5 @@
 import { app, safeStorage } from 'electron'
-import type { Poll, PromoBanner, SiteAccount, ForumAuthor, ForumSection, ForumTopic, ForumTopicView, OwnProfile, PublicUser } from '../shared/types'
+import type { Poll, PromoBanner, SiteAccount, ForumAuthor, ForumSection, FriendsView, ForumTopic, ForumTopicView, OwnProfile, PublicUser } from '../shared/types'
 import { HttpError, request } from './net'
 import { readStore, writeJson } from './store'
 import * as supporter from './supporter'
@@ -291,7 +291,19 @@ export async function setCape(cape: string): Promise<void> {
   if (p.nick) await api('profile/cosmetics', { cape })
 }
 /* ---------- other players, editing the own profile, the forum ---------- */
-export const findUsers = (q: string) => api<{ users: ForumAuthor[] }>(`find?q=${encodeURIComponent(q)}`)
+/** players by nickname: the site's search, with the own friends (and requests) matched here too, friends first */
+export async function findUsers(q: string): Promise<{ users: ForumAuthor[] }> {
+  const term = q.trim().toLowerCase()
+  const [found, fr] = await Promise.all([
+    api<{ users: ForumAuthor[] }>(`find?q=${encodeURIComponent(q)}`).then((r) => r.users, () => [] as ForumAuthor[]),
+    signedIn() ? api<FriendsView>('friends').catch(() => undefined) : Promise.resolve(undefined)
+  ])
+  const mine = [...(fr?.friends ?? []), ...(fr?.incoming ?? []), ...(fr?.outgoing ?? [])]
+    .filter((f) => f.nick && f.nick.toLowerCase().includes(term))
+    .map((f): ForumAuthor => ({ id: f.id, nick: f.nick, avatar: f.avatar, frame: f.frame, color: f.color }))
+  const seen = new Set<number>()
+  return { users: [...mine, ...found].filter((u) => !seen.has(u.id) && !!seen.add(u.id)).slice(0, 8) }
+}
 export const user = (id: number) => api<PublicUser>(`user/${id}`)
 export const ownFull = () => api<OwnProfile>('profile')
 export const saveProfile = (p: { nick: string; about: string; hobbies: string[]; mc: string }) => api<OwnProfile>('profile', p)
