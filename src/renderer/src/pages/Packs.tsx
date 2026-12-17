@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Blocks, Boxes, Images, MoreHorizontal, MonitorPlay, RefreshCw, ExternalLink, Globe, Link2, ClipboardPaste, Copy, Download, FileArchive, FileDown, FolderInput, FileUp, FolderOpen, Package, Pencil, Play, Plus, Share2, Sparkles, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -378,47 +379,70 @@ function CardAction({ icon, label, onClick }: { icon: ReactNode; label: string; 
 
 /** "More" on a modpack card: the rarer actions in groups, removing last and in red. */
 function PackMenu({ label, groups }: { label: string; groups: { icon: ReactNode; label: string; run: () => void; danger?: boolean }[][] }) {
-  const [open, setOpen] = useState(false)
+  const [pos, setPos] = useState<{ right: number; top?: number; bottom?: number; up: boolean; max: number } | null>(null)
+  const open = !!pos
   const root = useRef<HTMLDivElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
+  const shown = groups.filter((g) => g.length)
+  // the menu sits above the whole window (a portal), so the scrolling list never cuts it; it opens upward only when it fits there
+  const place = () => {
+    const r = root.current?.getBoundingClientRect()
+    if (!r) return
+    const need = shown.reduce((n, g) => n + g.length * 36, 12 + (shown.length - 1) * 13)
+    const below = innerHeight - r.bottom - 12
+    const above = r.top - 12
+    const up = below < need && above > below
+    setPos({ right: innerWidth - r.right, up, max: Math.max(160, up ? above : below), ...(up ? { bottom: innerHeight - r.top + 6 } : { top: r.bottom + 6 }) })
+  }
   useEffect(() => {
     if (!open) return
-    const down = (e: PointerEvent) => !root.current?.contains(e.target as Node) && setOpen(false)
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    const down = (e: PointerEvent) => !root.current?.contains(e.target as Node) && !menu.current?.contains(e.target as Node) && setPos(null)
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && setPos(null)
+    const away = () => setPos(null)
     addEventListener('pointerdown', down)
     addEventListener('keydown', key)
+    addEventListener('resize', away)
+    addEventListener('scroll', away, true)
     return () => {
       removeEventListener('pointerdown', down)
       removeEventListener('keydown', key)
+      removeEventListener('resize', away)
+      removeEventListener('scroll', away, true)
     }
   }, [open])
   return (
     <div ref={root} className="relative">
-      <button type="button" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={cx('grid size-9 place-items-center rounded-[11px] border border-line text-muted transition-colors hover:bg-hover hover:text-fg', open && 'bg-hover text-fg')}>
+      <button type="button" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} onClick={() => (open ? setPos(null) : place())} className={cx('grid size-9 place-items-center rounded-[11px] border border-line text-muted transition-colors hover:bg-hover hover:text-fg', open && 'bg-hover text-fg')}>
         <MoreHorizontal size={16} aria-hidden />
       </button>
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            role="menu"
-            initial={{ opacity: 0, y: 4, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 4, scale: 0.98 }}
-            transition={{ duration: 0.14 }}
-            className="glass absolute right-0 bottom-full z-30 mb-1.5 w-[230px] origin-bottom-right rounded-[14px] border border-line p-1.5 shadow-[var(--shadow-pop)]"
-          >
-            {groups.filter((g) => g.length).map((g, gi) => (
-              <div key={gi} className={cx(gi > 0 && 'mt-1.5 border-t border-line pt-1.5')}>
-                {g.map((it) => (
-                  <button key={it.label} role="menuitem" onClick={() => { setOpen(false); it.run() }} className={cx('flex h-9 w-full items-center gap-3 rounded-[10px] px-3 text-left text-[13px] transition-colors', it.danger ? 'text-[#ff453a] hover:bg-[#ff453a]/10' : 'hover:bg-hover')}>
-                    <span className={it.danger ? '' : 'text-muted'} aria-hidden>{it.icon}</span>
-                    <span className="truncate">{it.label}</span>
-                  </button>
-                ))}
-              </div>
-            ))}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {createPortal(
+        <AnimatePresence>
+          {pos && (
+            <motion.div
+              ref={menu}
+              role="menu"
+              initial={{ opacity: 0, y: pos.up ? 4 : -4, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: pos.up ? 4 : -4, scale: 0.98 }}
+              transition={{ duration: 0.14 }}
+              style={{ right: pos.right, top: pos.top, bottom: pos.bottom, maxHeight: pos.max }}
+              className={cx('glass fixed z-[60] w-[230px] overflow-y-auto rounded-[14px] border border-line p-1.5 shadow-[var(--shadow-pop)]', pos.up ? 'origin-bottom-right' : 'origin-top-right')}
+            >
+              {shown.map((g, gi) => (
+                <div key={gi} className={cx(gi > 0 && 'mt-1.5 border-t border-line pt-1.5')}>
+                  {g.map((it) => (
+                    <button key={it.label} role="menuitem" onClick={() => { setPos(null); it.run() }} className={cx('flex h-9 w-full items-center gap-3 rounded-[10px] px-3 text-left text-[13px] transition-colors', it.danger ? 'text-[#ff453a] hover:bg-[#ff453a]/10' : 'hover:bg-hover')}>
+                      <span className={it.danger ? '' : 'text-muted'} aria-hidden>{it.icon}</span>
+                      <span className="truncate">{it.label}</span>
+                    </button>
+                  ))}
+                </div>
+              ))}
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body
+      )}
     </div>
   )
 }
