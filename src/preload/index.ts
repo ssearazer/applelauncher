@@ -8,6 +8,12 @@ import type {
   ChatPage,
   FriendsView,
   SiteProfile,
+  ForumAuthor,
+  ForumSection,
+  ForumTopic,
+  ForumTopicView,
+  OwnProfile,
+  PublicUser,
   BoostPlan, ContentFile, ContentKind, GameSession, MarketItem, PackIssue, WardrobeSkin,
   Account, AiBuildResult, ChangelogEntry, AiFixResult, AiPlan, AiStep, InstalledVersion, Instance, JobState, LaunchState, Loader, McVersion, ModFile, ModrinthHit, ModSource, ModDetails, ModVersion, ModUpdate, ModUpdateResult, Snapshot, CrashDiagnosis, PackIcon, SearchFilters, CatalogCategory, Settings, UpdateInfo, ShareExport, ShareImportResult, ScreenshotItem, SiteAccount, PromoBanner, Poll, GalleryItem, WorldInfo, WorldBackup, LinkImport,
   CloudWorld
@@ -265,6 +271,13 @@ const api = {
     pickHero: () => call<boolean>('supporter:pickHero'),
     heroImage: () => call<string | undefined>('supporter:heroImage')
   },
+  forum: {
+    home: () => call<{ sections: ForumSection[]; me: OwnProfile | null; recent: { post: number; topic: number; title: string; at: number; by: ForumAuthor }[] }>('forum:home'),
+    section: (id: string, page: number) => call<{ section: string; page: number; pages: number; topics: ForumTopic[] }>('forum:section', id, page),
+    topic: (id: number, page: number | 'last') => call<ForumTopicView>('forum:topic', id, page),
+    create: (section: string, title: string, body: string) => call<{ id: number }>('forum:new', section, title, body),
+    reply: (topic: number, body: string) => call<unknown>('forum:reply', topic, body)
+  },
   account: {
     get: () => call<SiteAccount | undefined>('account:get'),
     promoBanner: () => call<PromoBanner | null>('account:promoBanner'),
@@ -277,6 +290,13 @@ const api = {
     deviceOpen: () => call<void>('account:deviceOpen'),
     polls: () => call<{ canVote: boolean; polls: Poll[] }>('account:polls'),
     profile: () => call<SiteProfile>('account:profile'),
+    findUsers: (q: string) => call<{ users: ForumAuthor[] }>('account:findUsers', q),
+    user: (id: number) => call<PublicUser>('account:user', id),
+    ownFull: () => call<OwnProfile>('account:ownFull'),
+    saveProfile: (p: { nick: string; about: string; hobbies: string[]; mc: string }) => call<OwnProfile>('account:saveProfile', p),
+    setPicture: (kind: 'avatar' | 'cover', base64: string) => call<OwnProfile>('account:setPicture', kind, base64),
+    removePicture: (kind: 'avatar' | 'cover') => call<OwnProfile>('account:removePicture', kind),
+    msLogin: () => call<SiteAccount>('account:msLogin'),
     look: (look: { nickColor?: string; frame?: string }) => call<SiteProfile>('account:look', look),
     credits: () => call<{ people: { id: number; nick: string; avatar: number; months: number }[] }>('account:credits'),
     vote: (poll: number, option: number) => call<Poll>('account:vote', poll, option),

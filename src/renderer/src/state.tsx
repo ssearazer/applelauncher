@@ -19,7 +19,7 @@ export function shareSummary(t: T, r: ShareImportResult): string {
   return parts.join(' ')
 }
 
-export type Page = 'home' | 'versions' | 'mods' | 'packs' | 'servers' | 'hosting' | 'friends' | 'skins' | 'screenshots' | 'settings' | 'cosmetics' | 'profile'
+export type Page = 'home' | 'versions' | 'mods' | 'packs' | 'servers' | 'hosting' | 'friends' | 'skins' | 'screenshots' | 'settings' | 'cosmetics' | 'profile' | 'forum'
 export interface Toast { id: number; text: string; kind: 'info' | 'error' }
 
 interface Ctx {

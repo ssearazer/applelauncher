@@ -1,5 +1,5 @@
 import { app, safeStorage } from 'electron'
-import type { Poll, PromoBanner, SiteAccount } from '../shared/types'
+import type { Poll, PromoBanner, SiteAccount, ForumAuthor, ForumSection, ForumTopic, ForumTopicView, OwnProfile, PublicUser } from '../shared/types'
 import { HttpError, request } from './net'
 import { readStore, writeJson } from './store'
 import * as supporter from './supporter'
@@ -79,7 +79,14 @@ const ERRORS: Record<string, string> = {
   forbidden: 'Нет доступа',
   too_many_pcs: 'К аккаунту уже подключено 5 компьютеров. Отвяжите лишний на телефоне',
   pc_offline: 'Компьютер не на связи',
-  slots_full: 'В облаке уже 5 миров. Удалите один, чтобы загрузить новый'
+  slots_full: 'В облаке уже 5 миров. Удалите один, чтобы загрузить новый',
+  bad_nick: 'Ник: от 3 до 20 букв, цифр, точек, дефисов или подчёркиваний',
+  nick_taken: 'Этот ник уже занят',
+  bad_mc: 'Имя в Minecraft: от 3 до 16 латинских букв, цифр или подчёркиваний',
+  banned: 'Вы заблокированы на форуме',
+  locked: 'Тема закрыта',
+  short_title: 'Название темы слишком короткое',
+  short_body: 'Сообщение слишком короткое'
 }
 
 /** Calls the site API; the server's error codes become readable messages. */
@@ -282,5 +289,24 @@ export const setLook = (look: { nickColor?: string; frame?: string }) => api<Sit
 export async function setCape(cape: string): Promise<void> {
   const p = await profile()
   if (p.nick) await api('profile/cosmetics', { cape })
+}
+/* ---------- other players, editing the own profile, the forum ---------- */
+export const findUsers = (q: string) => api<{ users: ForumAuthor[] }>(`find?q=${encodeURIComponent(q)}`)
+export const user = (id: number) => api<PublicUser>(`user/${id}`)
+export const ownFull = () => api<OwnProfile>('profile')
+export const saveProfile = (p: { nick: string; about: string; hobbies: string[]; mc: string }) => api<OwnProfile>('profile', p)
+export const setPicture = (kind: 'avatar' | 'cover', image: string) => api<OwnProfile>(`profile/${kind}`, { image })
+export const removePicture = (kind: 'avatar' | 'cover') => api<OwnProfile>(`profile/${kind}/remove`, {})
+export const forumHome = () => api<{ sections: ForumSection[]; me: OwnProfile | null; recent: { post: number; topic: number; title: string; at: number; by: ForumAuthor }[] }>('forum')
+export const forumSection = (id: string, page: number) => api<{ section: string; page: number; pages: number; topics: ForumTopic[] }>(`forum/s/${id}?page=${page}`)
+export const forumTopic = (id: number, page: number | 'last') => api<ForumTopicView>(`forum/t/${id}?page=${page}`)
+export const forumNew = (section: string, title: string, body: string) => api<{ id: number }>('forum/new', { section, title, body })
+export const forumReply = (topic: number, body: string) => api<unknown>('forum/reply', { topic, body })
+
+/** Signs in to the site with a licensed Minecraft account: the site checks the token with Mojang and does not keep it. */
+export async function msLogin(mcToken: string): Promise<SiteAccount> {
+  const r = await api<{ token: string; email: string }>('mslogin', { token: mcToken }, false)
+  keep(r.token, r.email)
+  return refresh()
 }
 export const credits = () => api<{ people: { id: number; nick: string; avatar: number; months: number; role?: 'owner' | 'admin' | 'life' | 'year' }[] }>('credits', undefined, false)

@@ -503,6 +503,17 @@ export interface SiteProfile {
   gif: boolean
 }
 
+/** A player as the forum shows them next to a post or in search. */
+export interface ForumAuthor { id: number; nick: string | null; avatar?: number; mod?: boolean; owner?: boolean; rank?: 'moder' | 'helper' | 'tester'; supporter?: boolean; tenure?: number; color?: string; frame?: string; banned?: boolean; posts?: number; mc?: string }
+export interface ForumTopic { id: number; section: string; title: string; created: number; bumped: number; replies: number; pinned: boolean; locked: boolean; solved: boolean; author: ForumAuthor; last: ForumAuthor | null }
+export interface ForumSection { id: string; topics: number; posts: number; last: number; adminOnly: boolean; supportersOnly: boolean; open: boolean; lastTopic: { id: number; title: string; at: number; by: ForumAuthor } | null }
+export interface ForumPost { id: number; body: string; created: number; edited: number | null; author: ForumAuthor; mine: boolean }
+export interface ForumTopicView { topic: ForumTopic & { solution: number | null }; page: number; pages: number; posts: ForumPost[]; can: { reply: boolean; mod: boolean; solve: boolean } }
+/** someone's public profile on the site */
+export interface PublicUser extends ForumAuthor { cape: string; cover: number; about: string; hobbies: string[]; mc: string; joined: number; posts: number; topics: ForumTopic[] }
+/** the signed-in player's own profile, with what only they may change */
+export interface OwnProfile extends SiteProfile { about: string; hobbies: string[]; mc: string; banned: boolean }
+
 /** One game session the launcher started (kept on this computer only). */
 export interface GameSession {
   at: number

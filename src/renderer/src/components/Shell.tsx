@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { Blocks, Boxes, CircleUserRound, Users, Lock, Sparkles, Copy, ExternalLink, Home, Images, Layers, LogIn, PanelLeftClose, PanelLeftOpen, Plus, Server, ServerCog, Settings, Shirt, Trash2, UserRound, X } from 'lucide-react'
+import { Blocks, Boxes, CircleUserRound, MessagesSquare, Users, Lock, Sparkles, Copy, ExternalLink, Home, Images, Layers, LogIn, PanelLeftClose, PanelLeftOpen, Plus, Server, ServerCog, Settings, Shirt, Trash2, UserRound, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { api, formatBytes, useApp, type Page } from '../state'
 import { Button, IconButton, Input, Modal, Progress, cx } from '../ui'
@@ -46,11 +46,12 @@ const NAV: { id: Page; icon: typeof Home }[] = [
   { id: 'hosting', icon: ServerCog },
   { id: 'friends', icon: Users },
   { id: 'profile', icon: CircleUserRound },
+  { id: 'forum', icon: MessagesSquare },
   { id: 'cosmetics', icon: Sparkles }
 ]
 /** pages that have no button of their own light up the section they belong to */
 const SECTION: Partial<Record<Page, Page>> = { versions: 'packs', screenshots: 'packs' }
-const PAGES: Page[] = ['home', 'versions', 'mods', 'packs', 'servers', 'hosting', 'friends', 'skins', 'screenshots', 'settings', 'cosmetics', 'profile']
+const PAGES: Page[] = ['home', 'versions', 'mods', 'packs', 'servers', 'hosting', 'friends', 'skins', 'screenshots', 'settings', 'cosmetics', 'profile', 'forum']
 export function Sidebar() {
   const { page, go, t, account, dialogs, supporter, settings, setSettings } = useApp()
   const compact = settings.sidebarCompact
@@ -75,8 +76,11 @@ export function Sidebar() {
       <div className={cx('drag flex items-center gap-3', compact ? 'justify-center px-2' : 'px-5', IS_MAC ? 'h-[40px]' : 'h-[60px]')}>
         {!compact && <AppIcon size={26} />}
         {!compact && <span className="flex-1 truncate text-[15px] font-semibold tracking-[-0.01em]">AppleLauncher</span>}
-        <button type="button" onClick={() => void setSettings({ sidebarCompact: !compact })} aria-label={t(compact ? 'nav.expand' : 'nav.collapse')} title={t(compact ? 'nav.expand' : 'nav.collapse')} className="no-drag grid size-8 shrink-0 place-items-center rounded-[9px] text-muted transition-colors hover:bg-hover hover:text-fg">
-          {compact ? <PanelLeftOpen size={17} strokeWidth={1.6} aria-hidden /> : <PanelLeftClose size={17} strokeWidth={1.6} aria-hidden />}
+        <button type="button" onClick={() => void setSettings({ sidebarCompact: !compact })} aria-label={t(compact ? 'nav.expand' : 'nav.collapse')} title={t(compact ? 'nav.expand' : 'nav.collapse')} className="side-toggle no-drag grid size-8 shrink-0 place-items-center rounded-[9px] text-muted transition-[background-color,color,transform] duration-150 hover:bg-hover hover:text-fg active:scale-[0.86]">
+          {/* keyed by state: each press replays the flip, and the panel stripe slides the way the sidebar goes */}
+          <span key={compact ? 'open' : 'close'} className={cx('side-toggle-ico grid place-items-center', compact ? 'to-open' : 'to-close')}>
+            {compact ? <PanelLeftOpen size={17} strokeWidth={1.6} aria-hidden /> : <PanelLeftClose size={17} strokeWidth={1.6} aria-hidden />}
+          </span>
         </button>
       </div>
       <div className="px-3 pt-3">

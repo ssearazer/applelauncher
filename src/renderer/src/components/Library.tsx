@@ -1,9 +1,11 @@
+import { openUser } from './people'
+import { SiteAvatar } from './SiteUser'
 import { useInstallGuard } from './InstallGuard'
 import { AnimatePresence, Reorder, motion } from 'framer-motion'
-import { Boxes, CircleHelp, FolderOpen, History, Home, Image as ImageIcon, Layers, MoreHorizontal, Search, Server, ServerCog, Settings2, Shirt, Moon, Sparkles, Star, Sun, Users } from 'lucide-react'
+import { Boxes, CircleHelp, CircleUserRound, MessagesSquare, FolderOpen, History, Home, Image as ImageIcon, Layers, MoreHorizontal, Search, Server, ServerCog, Settings2, Shirt, Moon, Sparkles, Star, Sun, Users } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { existing, launchedAt, moveSelection, removeRecent, searchByName, toggleFavorite } from '../../../shared/library'
-import type { Instance, ModrinthHit } from '../../../shared/types'
+import type { ForumAuthor, Instance, ModrinthHit } from '../../../shared/types'
 import { FAQ_EN, FAQ_RU } from '../../../shared/docs-faq'
 import { rankText } from '../../../shared/search'
 import { docsUrl } from './home-meta'
@@ -258,6 +260,7 @@ type Hit =
   | { kind: 'query'; key: string; q: string }
   | { kind: 'cmd'; key: string; label: string; run: () => void; icon: typeof Search }
   | { kind: 'mod'; key: string; hit: ModrinthHit }
+  | { kind: 'user'; key: string; user: ForumAuthor }
 
 const RECENT_KEY = 'al-search-recent'
 const recentQueries = (): string[] => {
@@ -277,7 +280,8 @@ const rememberQuery = (q: string) => {
 const SEARCH_PAGES: { page: Page; icon: typeof Search }[] = [
   { page: 'home', icon: Home }, { page: 'packs', icon: Layers }, { page: 'versions', icon: Layers }, { page: 'mods', icon: Boxes },
   { page: 'servers', icon: Server }, { page: 'hosting', icon: ServerCog }, { page: 'friends', icon: Users }, { page: 'skins', icon: Shirt },
-  { page: 'screenshots', icon: ImageIcon }, { page: 'cosmetics', icon: Sparkles }, { page: 'settings', icon: Settings2 }
+  { page: 'screenshots', icon: ImageIcon }, { page: 'cosmetics', icon: Sparkles }, { page: 'settings', icon: Settings2 },
+  { page: 'profile', icon: CircleUserRound }, { page: 'forum', icon: MessagesSquare }
 ]
 
 /**
@@ -287,6 +291,7 @@ const SEARCH_PAGES: { page: Page; icon: typeof Search }[] = [
 export function QuickSearch() {
   const { instances, settings, t, go, attempt, selected, setSettings, toast } = useApp()
   const [mods, setMods] = useState<ModrinthHit[]>([])
+  const [people, setPeople] = useState<ForumAuthor[]>([])
   const { guard, dialog: guardDialog } = useInstallGuard()
   const { busy, run } = useLaunchProfile()
   const [open, setOpen] = useState(false)
@@ -331,6 +336,19 @@ export function QuickSearch() {
     }
   }, [query, open, modTarget?.id])
 
+  // players of applelauncher.site by nickname (or Minecraft name)
+  useEffect(() => {
+    setPeople([])
+    const q = query.trim()
+    if (!open || q.length < 2 || q.length > 20) return
+    let live = true
+    const timer = setTimeout(() => void api.account.findUsers(q).then((r) => live && setPeople(r.users.slice(0, 4)), () => undefined), 300)
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [query, open])
+
   const commands = useMemo(() => [
     { key: 'c-dark', label: t('search.cmdDark'), words: 'тема тёмная темная dark theme', icon: Moon, run: () => void setSettings({ theme: 'dark' }) },
     { key: 'c-light', label: t('search.cmdLight'), words: 'тема светлая light theme', icon: Sun, run: () => void setSettings({ theme: 'light' }) },
@@ -358,9 +376,10 @@ export function QuickSearch() {
     const cmds = rankText(commands, query, (x) => x.label, (x) => x.words, 3).map((x): Hit => ({ kind: 'cmd', key: x.key, label: x.label, run: x.run, icon: x.icon }))
     if (cmds.length) out.push({ title: t('search.commands'), hits: cmds })
     if (help.length) out.push({ title: t('search.help'), hits: help })
+    if (people.length) out.push({ title: t('search.people'), hits: people.map((u): Hit => ({ kind: 'user', key: 'u' + u.id, user: u })) })
     if (mods.length && modTarget) out.push({ title: t('search.mods', { name: modTarget.name }), hits: mods.map((m): Hit => ({ kind: 'mod', key: 'm' + m.project_id, hit: m })) })
     return out
-  }, [empty, query, instances, settings.recent, ids, byId, faq, t, commands, mods, modTarget])
+  }, [empty, query, instances, settings.recent, ids, byId, faq, t, commands, mods, modTarget, people])
   const flat = groups.flatMap((g) => g.hits)
   const sel = Math.min(index, Math.max(flat.length - 1, 0))
 
@@ -379,6 +398,11 @@ export function QuickSearch() {
     if (h.kind === 'cmd') {
       setOpen(false)
       return h.run()
+    }
+    if (h.kind === 'user') {
+      setOpen(false)
+      openUser(h.user.id)
+      return go('profile')
     }
     if (h.kind === 'mod') {
       const target = modTarget
@@ -410,7 +434,7 @@ export function QuickSearch() {
     }
   }
   const now = Date.now()
-  const enterHint = (h: Hit) => t(h.kind === 'profile' ? 'search.doLaunch' : h.kind === 'page' || h.kind === 'cmd' ? 'search.doOpen' : h.kind === 'mod' ? 'search.doInstall' : h.kind === 'query' ? 'search.doSearch' : 'search.doDocs')
+  const enterHint = (h: Hit) => t(h.kind === 'profile' ? 'search.doLaunch' : h.kind === 'page' || h.kind === 'cmd' || h.kind === 'user' ? 'search.doOpen' : h.kind === 'mod' ? 'search.doInstall' : h.kind === 'query' ? 'search.doSearch' : 'search.doDocs')
   let i = -1
 
   return (
@@ -467,14 +491,14 @@ export function QuickSearch() {
                     onClick={() => choose(h)}
                     className={cx('flex cursor-pointer gap-3 rounded-[12px] px-3 py-2 transition-colors', on ? 'bg-press' : 'hover:bg-hover')}
                   >
-                    {h.kind === 'profile' ? <ProfileIcon inst={h.inst} size={34} /> : h.kind === 'mod' && h.hit.icon_url ? <img src={h.hit.icon_url} alt="" loading="lazy" className="size-[34px] shrink-0 rounded-[10px] border border-line object-cover" /> : <span className={cx('grid size-[34px] shrink-0 place-items-center rounded-[10px] border border-line', on ? 'text-accent' : 'text-muted')}><Icon size={16} aria-hidden /></span>}
+                    {h.kind === 'profile' ? <ProfileIcon inst={h.inst} size={34} /> : h.kind === 'user' ? <SiteAvatar user={{ id: h.user.id, nick: h.user.nick ?? '', avatar: h.user.avatar ?? 0, frame: h.user.frame }} size={34} /> : h.kind === 'mod' && h.hit.icon_url ? <img src={h.hit.icon_url} alt="" loading="lazy" className="size-[34px] shrink-0 rounded-[10px] border border-line object-cover" /> : <span className={cx('grid size-[34px] shrink-0 place-items-center rounded-[10px] border border-line', on ? 'text-accent' : 'text-muted')}><Icon size={16} aria-hidden /></span>}
                     <span className="min-w-0 flex-1 self-center">
-                      <span className="block truncate text-[14px] font-semibold">{h.kind === 'profile' ? h.inst.name : h.kind === 'page' ? t(`nav.${h.page}`) : h.kind === 'cmd' ? h.label : h.kind === 'mod' ? h.hit.title : h.q}</span>
+                      <span className="block truncate text-[14px] font-semibold">{h.kind === 'profile' ? h.inst.name : h.kind === 'user' ? h.user.nick : h.kind === 'page' ? t(`nav.${h.page}`) : h.kind === 'cmd' ? h.label : h.kind === 'mod' ? h.hit.title : h.q}</span>
                       {h.kind === 'faq' ? (
                         // the answer opens under the selected question, so most questions never need the browser
                         <span className={cx('block text-[12.5px] leading-snug text-muted', on ? 'mt-1 whitespace-normal' : 'truncate')}>{h.a}</span>
                       ) : (
-                        <span className="block truncate text-[12px] text-muted">{h.kind === 'profile' ? (h.at ? launchedAt(h.at, now, settings.language) : profileLine(h.inst)) : h.kind === 'mod' ? h.hit.description : h.kind === 'cmd' ? t('search.command') : h.kind === 'query' ? t('search.again') : t('search.section')}</span>
+                        <span className="block truncate text-[12px] text-muted">{h.kind === 'profile' ? (h.at ? launchedAt(h.at, now, settings.language) : profileLine(h.inst)) : h.kind === 'user' ? (h.user.mc ? `Minecraft: ${h.user.mc}` : t('search.player')) : h.kind === 'mod' ? h.hit.description : h.kind === 'cmd' ? t('search.command') : h.kind === 'query' ? t('search.again') : t('search.section')}</span>
                       )}
                     </span>
                     {on && <kbd className="shrink-0 self-center rounded-[6px] border border-line px-1.5 py-px font-mono text-[10px] text-muted" title={enterHint(h)}>Enter</kbd>}
