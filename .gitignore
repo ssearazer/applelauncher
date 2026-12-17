@@ -9,4 +9,4 @@ installer/build/
 installer/payload/
 build/remote/
 build/icon.icns
-dist-test/
+dist-test*/
