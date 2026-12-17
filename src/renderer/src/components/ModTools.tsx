@@ -1,4 +1,4 @@
-import { ArrowRight, Camera, ChevronDown, RotateCcw, Trash2 } from 'lucide-react'
+import { ArrowRight, Camera, Check, ChevronDown, RefreshCw, RotateCcw, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { launchedAt } from '../../../shared/library'
 import type { Instance, ModUpdate, ModUpdateResult, Snapshot } from '../../../shared/types'
@@ -215,6 +215,8 @@ export function AllUpdatesDialog({ open, onClose }: { open: boolean; onClose: ()
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [running, setRunning] = useState<string>()
   const [done, setDone] = useState<{ name: string; updated: number; failed: number }[]>()
+  const [queue, setQueue] = useState<{ id: string; name: string; n: number }[]>([])
+  const [finished, setFinished] = useState<string[]>([])
 
   useEffect(() => {
     if (!open) return
@@ -244,10 +246,14 @@ export function AllUpdatesDialog({ open, onClose }: { open: boolean; onClose: ()
   const run = async () => {
     if (!found) return
     const results: { name: string; updated: number; failed: number }[] = []
-    for (const { inst, list } of found.filter((f) => picked.has(f.inst.id))) {
+    const todo = found.filter((f) => picked.has(f.inst.id))
+    setQueue(todo.map((f) => ({ id: f.inst.id, name: f.inst.name, n: f.list.length })))
+    setFinished([])
+    for (const { inst, list } of todo) {
       setRunning(inst.name)
       const r = await attempt(() => api.mods.update(inst.id, list.map(({ file, title, source, projectId, versionId }) => ({ file, title, source, projectId, versionId }))))
       results.push({ name: inst.name, updated: r?.updated ?? 0, failed: r ? r.failed.length : list.length })
+      setFinished((f) => [...f, inst.id])
     }
     setRunning(undefined)
     setDone(results)
@@ -296,7 +302,33 @@ export function AllUpdatesDialog({ open, onClose }: { open: boolean; onClose: ()
           </ul>
         </>
       )}
-      {running && <p className="py-6 text-center text-[13px] text-muted">{t('updAll.running', { name: running })}</p>}
+      {running && (
+        // a spinning ring, a shimmering bar over all packs and a checklist that ticks off pack after pack
+        <div className="flex flex-col items-center gap-4 py-3" aria-live="polite">
+          <div className="upd-orbit relative grid size-16 place-items-center rounded-full">
+            <RefreshCw size={24} className="upd-spin text-accent" aria-hidden />
+          </div>
+          <p className="text-[13.5px] font-medium">{t('updAll.running', { name: running })}</p>
+          <div className="w-full">
+            <div className="upd-bar h-2 overflow-hidden rounded-full bg-hover">
+              <div className="h-full rounded-full bg-accent transition-[width] duration-500 ease-out" style={{ width: `${Math.max(6, ((finished.length + 0.5) / Math.max(1, queue.length)) * 100)}%` }} />
+            </div>
+            <p className="mt-1.5 text-right text-[11.5px] text-muted tabular-nums">{finished.length} / {queue.length}</p>
+          </div>
+          <ul className="flex w-full flex-col gap-1">
+            {queue.map((q) => {
+              const ok = finished.includes(q.id), now = !ok && q.name === running
+              return (
+                <li key={q.id} className={cx('upd-row flex items-center gap-2.5 rounded-[10px] px-3 py-2 text-[12.5px] transition-colors', now ? 'bg-hover text-fg' : ok ? 'text-fg' : 'text-muted')}>
+                  {ok ? <Check size={14} className="upd-pop text-accent" aria-hidden /> : now ? <RefreshCw size={14} className="upd-spin" aria-hidden /> : <span className="size-[14px] rounded-full border border-line" aria-hidden />}
+                  <span className="flex-1 truncate">{q.name}</span>
+                  <span className="text-muted tabular-nums">{t('upd.found', { n: q.n })}</span>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
       {done && (
         <ul className="flex flex-col gap-1.5">
           {done.map((d) => (

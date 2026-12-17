@@ -104,7 +104,7 @@ export function BoostDialog({ inst, open, onClose, onDone }: { inst: Instance; o
     if (!plan?.add.length) return
     const r = await attempt(() => api.mods.boost(inst.id, plan.add.map((x) => x.projectId)))
     if (!r) return
-    if (r.added.length) playWarp()
+    if (r.added.length) playWarp({ title: 'Boosted', sub: t('boost.badge', { n: r.added.length, name: inst.name }) })
     toast(r.failed.length ? t('boost.partly', { n: r.added.length, failed: r.failed.join(', ') }) : t('boost.done', { n: r.added.length }))
     onDone()
     onClose()

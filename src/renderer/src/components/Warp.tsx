@@ -37,9 +37,37 @@ export function BoostButton({ children, className, primary = false, ...rest }: B
 
 const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-/** Plays the jump to light speed over the whole window (about 1.7 s), then removes itself. */
-export function playWarp() {
-  if (still() || document.querySelector('canvas.warp-fx')) return
+const BOLT = '<svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="boost-streaks"><path d="M2 8h4.5"/><path d="M1 12h5"/><path d="M2 16h4"/></g><path d="M14.5 2.5 8.5 13h5l-1.5 8.5 7-11.5h-5l1.5-7.5z" fill="currentColor" fill-opacity="0.25"/></svg>'
+
+/** The "Boosted" badge: the bolt pops in, the word gathers itself, a line underneath, then it all fades (about 3.5 s). */
+function showBadge(title: string, sub?: string) {
+  const el = document.createElement('div')
+  el.className = 'warp-badge'
+  el.setAttribute('role', 'status')
+  const box = document.createElement('div')
+  const ico = document.createElement('span')
+  ico.className = 'wb-ico'
+  ico.innerHTML = BOLT
+  const h = document.createElement('strong')
+  h.className = 'wb-title'
+  h.textContent = title
+  box.append(ico, h)
+  if (sub) {
+    const p = document.createElement('span')
+    p.className = 'wb-sub'
+    p.textContent = sub
+    box.append(p)
+  }
+  el.append(box)
+  document.body.append(el)
+  setTimeout(() => el.remove(), 3700)
+}
+
+/** Plays the jump to light speed over the whole window (about 1.7 s) and the "Boosted" badge, then removes itself. */
+export function playWarp(badge?: { title: string; sub?: string }) {
+  if (document.querySelector('canvas.warp-fx')) return
+  if (still()) return void (badge && showBadge(badge.title, badge.sub))
+  if (badge) showBadge(badge.title, badge.sub)
   const canvas = document.createElement('canvas')
   canvas.className = 'warp-fx'
   canvas.setAttribute('aria-hidden', 'true')
@@ -61,7 +89,7 @@ export function playWarp() {
     const age = t - t0
     g.setTransform(dpr, 0, 0, dpr, 0, 0)
     g.clearRect(0, 0, w, h)
-    if (age > 1700) return canvas.remove(), setTimeout(() => flash.remove(), 400)
+    if (age > 1900) return canvas.remove(), setTimeout(() => flash.remove(), 400)
     const cx = w / 2, cy = h / 2, f = Math.max(w, h) * 0.5
     const out = age > 1100 ? 1 - (age - 1100) / 600 : 1
     const speed = age < 1100 ? 0.012 + (age / 1100) * 0.034 : 0.046 * out
@@ -91,3 +119,6 @@ export function playWarp() {
   }
   requestAnimationFrame(draw)
 }
+
+// dev builds only: lets the effect be replayed from DevTools without changing a modpack
+if (import.meta.env.DEV) Object.assign(window, { __warp: playWarp })

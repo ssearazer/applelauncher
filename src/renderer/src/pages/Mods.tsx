@@ -1,6 +1,7 @@
 import { BoostButton } from '../components/Warp'
-import { Blocks, Camera, Check, Download, History, Package, RefreshCw, Trash2, Globe, ShieldCheck } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
+import { Blocks, Camera, Check, Download, History, Minus, Package, RefreshCw, Trash2, Globe, ShieldCheck, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { categoryLabel } from '../mod-categories'
 import { CURSEFORGE_ENABLED } from '../../../shared/features'
 import { MOD_SORTS, type CatalogCategory, type ContentKind, type Instance, type ModFile, type ModrinthHit, type ModSort, type ModSource, type ModVersion, type SearchFilters } from '../../../shared/types'
@@ -132,12 +133,20 @@ export function ViewBar({ view, onView, children }: { view?: ModsView; onView?: 
 }
 
 export function InstalledMods({ inst, view, onView }: { inst: Instance; view?: ModsView; onView?: (v: ModsView) => void }) {
-  const { t, attempt, jobs } = useApp()
+  const { t, attempt, jobs, toast } = useApp()
   const [mods, setMods] = useState<ModFile[]>()
   const [q, setQ] = useState('')
   const [versionsOf, setVersionsOf] = useState<VersionTarget>()
   const [tool, setTool] = useState<'updates' | 'snapshots' | 'worlds' | 'check' | 'boost'>()
+  // several mods can be picked at once to switch them off or remove them together
+  const [sel, setSel] = useState<Set<string>>(new Set())
+  const [asking, setAsking] = useState(false)
+  const [bulk, setBulk] = useState(false)
+  const lastPick = useRef<string | undefined>(undefined)
   const reload = useCallback(async () => setMods(await attempt(() => api.mods.list(inst.id)) ?? []), [inst.id, attempt])
+  useEffect(() => setSel(new Set()), [inst.id])
+  // a removed or renamed (switched off) file drops out of the selection by itself
+  useEffect(() => setSel((p) => (mods ? new Set([...p].filter((f) => mods.some((m) => m.file === f))) : p)), [mods])
   const doneJobs = Object.values(jobs).filter((j) => j.id.startsWith('mod:') && j.done).length
   useEffect(() => {
     setMods(undefined)
@@ -157,6 +166,47 @@ export function InstalledMods({ inst, view, onView }: { inst: Instance; view?: M
   if (!mods) return <>{tools}<ViewBar view={view} onView={onView} /><div className="space-y-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[68px] rounded-[14px]" />)}</div></>
   if (!mods.length) return <>{tools}<ViewBar view={view} onView={onView} /><Empty icon={<Blocks size={20} />} title={t('mods.empty')} text={t('mods.emptyText')} action={onView && <Button variant="primary" onClick={() => onView('browse')}>{t('mods.browse')}</Button>} /></>
   const shown = mods.filter((m) => m.title.toLowerCase().includes(q.toLowerCase()))
+  const picked = mods.filter((m) => sel.has(m.file))
+  const pick = (file: string, e?: { shiftKey?: boolean }) => {
+    // worked out before setSel: the updater may run twice, so it must not read or move lastPick
+    const from = lastPick.current
+    const a = e?.shiftKey && from ? shown.findIndex((m) => m.file === from) : -1
+    const b = shown.findIndex((m) => m.file === file)
+    lastPick.current = file
+    setSel((p) => {
+      const n = new Set(p)
+      // Shift extends from the last picked row to this one
+      if (a >= 0 && b >= 0) for (const m of shown.slice(Math.min(a, b), Math.max(a, b) + 1)) n.add(m.file)
+      else if (n.has(file)) n.delete(file)
+      else n.add(file)
+      return n
+    })
+  }
+  const allShown = shown.length > 0 && shown.every((m) => sel.has(m.file))
+  const selectAll = () => setSel(allShown ? new Set() : new Set(shown.map((m) => m.file)))
+  const bulkRun = async (fn: (m: ModFile) => Promise<unknown>, list: ModFile[]) => {
+    setBulk(true)
+    try {
+      for (const m of list) await attempt(() => fn(m))
+    } finally {
+      setBulk(false)
+      await reload()
+    }
+  }
+  const removePicked = async () => {
+    setAsking(false)
+    const list = picked
+    await bulkRun((m) => api.mods.remove(inst.id, m.file), list)
+    setSel(new Set())
+    toast(t('mods.removedN', { n: list.length }))
+  }
+  const setPickedOn = (on: boolean) => bulkRun((m) => api.mods.toggle(inst.id, m.file), picked.filter((m) => m.enabled !== on)).then(() => setSel(new Set()))
+  const onKeys = (e: KeyboardEvent) => {
+    if ((e.target as HTMLElement).closest('input, textarea')) return
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); setSel(new Set(shown.map((m) => m.file))) }
+    else if (e.key === 'Escape' && sel.size) { e.stopPropagation(); setSel(new Set()) }
+    else if (e.key === 'Delete' && sel.size) setAsking(true)
+  }
   return (
     <>
       {tools}
@@ -171,9 +221,23 @@ export function InstalledMods({ inst, view, onView }: { inst: Instance; view?: M
         <SearchField value={q} onChange={setQ} placeholder={t('mods.filter')} className="w-64" />
         <span className="whitespace-nowrap text-[12px] text-muted">{t('mods.count', { on: mods.filter((m) => m.enabled).length, all: mods.length })}</span>
       </div>
-      <ul className="flex flex-col gap-2">
+      <div className="mb-2 flex h-7 items-center gap-2 px-1 text-[12px] text-muted">
+        <button type="button" role="checkbox" aria-checked={allShown ? true : sel.size ? 'mixed' : false} onClick={selectAll} className={cx('mod-check grid size-[18px] place-items-center rounded-[6px] border transition-colors', allShown || sel.size ? 'border-accent bg-accent text-accent-fg' : 'border-line hover:border-muted')} aria-label={t('mods.selectAll')}>
+          {allShown ? <Check size={12} strokeWidth={3} /> : sel.size ? <Minus size={12} strokeWidth={3} /> : null}
+        </button>
+        <span>{sel.size ? t('mods.selected', { n: sel.size }) : t('mods.selectHint')}</span>
+      </div>
+      <ul className={cx('flex flex-col gap-2 outline-none transition-[padding]', sel.size > 0 && 'pb-16')} tabIndex={-1} onKeyDown={onKeys}>
         {shown.map((m) => (
-          <li key={m.file} className={cx('flex items-center gap-3 rounded-[14px] border border-line bg-card p-3 transition-opacity', !m.enabled && 'opacity-60')}>
+          <li
+            key={m.file}
+            onClick={(e) => { if (sel.size && !(e.target as HTMLElement).closest('button, input, label, [role=switch]')) pick(m.file, e) }}
+            className={cx('mod-row group flex items-center gap-3 rounded-[14px] border bg-card p-3 transition-[opacity,border-color,background-color] duration-150', sel.has(m.file) ? 'mod-picked border-accent/60 bg-accent/[0.07]' : 'border-line', !m.enabled && !sel.has(m.file) && 'opacity-60', sel.size > 0 && 'cursor-pointer')}
+          >
+            <button type="button" role="checkbox" aria-checked={sel.has(m.file)} aria-label={t('mods.selectOne', { name: m.title })} onClick={(e) => pick(m.file, e)}
+              className={cx('mod-check grid size-[18px] shrink-0 place-items-center rounded-[6px] border transition-[opacity,background-color,border-color]', sel.has(m.file) ? 'border-accent bg-accent text-accent-fg opacity-100' : 'border-line opacity-0 group-hover:opacity-100 focus-visible:opacity-100', sel.size > 0 && 'opacity-100')}>
+              {sel.has(m.file) && <Check size={12} strokeWidth={3} className="upd-pop" />}
+            </button>
             <ModIcon url={m.iconUrl} />
             <div className="min-w-0 flex-1">
               <div className="flex items-baseline gap-2">
@@ -195,6 +259,28 @@ export function InstalledMods({ inst, view, onView }: { inst: Instance; view?: M
           </li>
         ))}
       </ul>
+      {/* the action bar rises from the bottom while something is picked */}
+      <AnimatePresence>
+        {sel.size > 0 && (
+          <motion.div initial={{ opacity: 0, y: 24, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 24, scale: 0.97 }} transition={{ type: 'spring', stiffness: 520, damping: 38 }}
+            className="glass sticky bottom-4 z-10 mx-auto -mt-12 flex w-fit items-center gap-2 rounded-[16px] border border-line p-2 pl-4 shadow-[var(--shadow-pop)]" role="toolbar" aria-label={t('mods.selected', { n: sel.size })}>
+            <span className="mr-2 text-[13px] font-semibold tabular-nums">{t('mods.selected', { n: sel.size })}</span>
+            <Button size="sm" disabled={bulk} onClick={() => void setPickedOn(true)}>{t('mods.bulkOn')}</Button>
+            <Button size="sm" disabled={bulk} onClick={() => void setPickedOn(false)}>{t('mods.bulkOff')}</Button>
+            <button type="button" disabled={bulk} onClick={() => setAsking(true)} className="flex h-8 items-center gap-1.5 rounded-[10px] bg-[#ff453a] px-3 text-[12.5px] font-semibold text-white transition-[opacity,transform] hover:opacity-90 active:scale-[0.97] disabled:opacity-50">
+              <Trash2 size={14} /> {t('mods.bulkRemove')}
+            </button>
+            <IconButton label={t('mods.clearSel')} title={t('mods.clearSel')} onClick={() => setSel(new Set())}><X size={15} /></IconButton>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <Modal open={asking} onClose={() => setAsking(false)} title={t('mods.removeNTitle', { n: picked.length })} width={460}
+        footer={<><Button onClick={() => setAsking(false)}>{t('common.cancel')}</Button><button type="button" autoFocus onClick={() => void removePicked()} className="flex h-9 items-center gap-1.5 rounded-[11px] bg-[#ff453a] px-4 text-[13px] font-semibold text-white hover:opacity-90"><Trash2 size={14} /> {t('mods.bulkRemove')}</button></>}>
+        <p className="mb-2 text-[13px] text-muted">{t('mods.removeNText')}</p>
+        <ul className="flex max-h-[40vh] flex-col gap-1 overflow-y-auto text-[13px]">
+          {picked.map((m) => <li key={m.file} className="flex items-center gap-2"><ModIcon url={m.iconUrl} /><span className="truncate">{m.title}</span></li>)}
+        </ul>
+      </Modal>
       <VersionsDialog inst={inst} target={versionsOf} onClose={() => setVersionsOf(undefined)} />
     </>
   )

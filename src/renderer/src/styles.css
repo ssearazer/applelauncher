@@ -168,3 +168,32 @@ canvas.warp-fx { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index
 .warp-flash { position: fixed; inset: 0; z-index: 201; pointer-events: none; background: radial-gradient(circle at 50% 50%, #fff 0, color-mix(in srgb, var(--color-accent) 40%, transparent) 18%, transparent 60%); opacity: 0; animation: warp-flash 1.1s ease-out 0.85s both; }
 @keyframes warp-flash { 0% { opacity: 0; } 25% { opacity: 0.55; } 100% { opacity: 0; visibility: hidden; } }
 @media (prefers-reduced-motion: reduce) { .boost-btn::after, .boost-streaks, .warp-flash { animation: none !important; } }
+
+/* updating every pack: a turning ring around the icon, a shimmer on the bar, ticks that pop in */
+.upd-orbit::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: conic-gradient(from var(--upd-a, 0deg), transparent 0 55%, var(--accent) 90%, transparent); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px)); mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px)); animation: upd-orbit 1.4s linear infinite; }
+.upd-orbit::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 3px solid var(--color-line, #2a2a2a); opacity: 0.6; }
+.upd-orbit { isolation: isolate; }
+.upd-orbit::after { z-index: -1; }
+.upd-orbit > * { position: relative; }
+@property --upd-a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@keyframes upd-orbit { to { --upd-a: 360deg; } }
+.upd-spin { animation: upd-spin 1.1s linear infinite; }
+@keyframes upd-spin { to { transform: rotate(360deg); } }
+.upd-bar > div { background-image: linear-gradient(100deg, transparent 20%, color-mix(in srgb, white 40%, transparent) 50%, transparent 80%); background-size: 200% 100%; animation: upd-shimmer 1.3s linear infinite; }
+@keyframes upd-shimmer { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+.upd-pop { animation: upd-pop 0.4s cubic-bezier(0.3, 1.5, 0.4, 1); }
+@keyframes upd-pop { from { transform: scale(0.3); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .upd-orbit::before, .upd-spin, .upd-bar > div, .upd-pop { animation: none; } }
+
+/* the "Boosted" badge that lands in the middle after the jump to light speed */
+.warp-badge { position: fixed; inset: 0; z-index: 202; display: grid; place-items: center; pointer-events: none; }
+.warp-badge > div { display: flex; flex-direction: column; align-items: center; gap: 14px; animation: warp-badge 2.6s cubic-bezier(0.2, 0.75, 0.2, 1) 0.9s both; }
+.warp-badge .wb-ico { position: relative; display: grid; place-items: center; width: 92px; height: 92px; border-radius: 28px; color: var(--accent-fg); background: var(--accent); box-shadow: 0 0 0 1px color-mix(in srgb, white 25%, transparent) inset, 0 20px 70px -10px var(--accent), 0 0 120px -20px var(--accent); animation: warp-pop 0.9s cubic-bezier(0.3, 1.45, 0.4, 1) 0.95s both; overflow: hidden; }
+.warp-badge .wb-ico::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, white 60%, transparent) 50%, transparent 70%); transform: translateX(-130%); animation: boost-sweep 0.9s ease-in-out 1.6s both; }
+.warp-badge .wb-ico .boost-streaks { animation: boost-streak 0.55s linear 1s 4; }
+.warp-badge .wb-title { font-size: 44px; font-weight: 750; letter-spacing: -0.02em; color: #fff; text-shadow: 0 4px 40px color-mix(in srgb, var(--accent) 80%, transparent); animation: warp-converge 1.1s cubic-bezier(0.2, 0.75, 0.2, 1) 1.1s both; }
+.warp-badge .wb-sub { font-size: 14px; color: color-mix(in srgb, white 75%, transparent); animation: warp-rise 0.7s ease-out 1.5s both; }
+@keyframes warp-badge { 0% { opacity: 0; } 8% { opacity: 1; } 82% { opacity: 1; transform: none; filter: none; } 100% { opacity: 0; transform: translateY(-14px) scale(0.97); filter: blur(6px); } }
+@keyframes warp-pop { from { transform: scale(0.3) rotate(-40deg); opacity: 0; } }
+@keyframes warp-converge { from { letter-spacing: 0.7em; opacity: 0; filter: blur(8px); } }
+@keyframes warp-rise { from { opacity: 0; transform: translateY(8px); } }
