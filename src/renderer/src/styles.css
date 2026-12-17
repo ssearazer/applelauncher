@@ -201,3 +201,27 @@ canvas.warp-fx { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index
 @keyframes warp-grow { from { width: 0; } to { width: var(--w); } }
 @keyframes warp-letter { from { opacity: 0; transform: translateY(16px); filter: blur(8px); } }
 @keyframes warp-rise { from { opacity: 0; transform: translateY(8px); } }
+
+/* profile: the owner's night-sky card like on the site, and bars that grow in */
+.profile-sky { background: radial-gradient(120% 90% at 80% -10%, #1b1f4a 0%, #0a0c22 45%, #05060f 100%); box-shadow: 0 30px 80px -30px #2a3cff55, inset 0 1px 0 #ffffff14; color: #fff; }
+.profile-sky::before, .profile-sky::after { content: ""; position: absolute; z-index: -11; pointer-events: none; filter: blur(40px); opacity: 0.55; border-radius: 50%; }
+.profile-sky::before { width: 60%; height: 120%; left: -10%; top: -40%; background: radial-gradient(closest-side, #6d5bff, transparent); animation: prof-aurora 14s ease-in-out infinite alternate; }
+.profile-sky::after { width: 55%; height: 110%; right: -15%; bottom: -50%; background: radial-gradient(closest-side, #18c8ff, transparent); animation: prof-aurora 18s ease-in-out infinite alternate-reverse; }
+@keyframes prof-aurora { to { transform: translate(12%, 10%) scale(1.25); } }
+.profile-nick { background: linear-gradient(100deg, #fff 0%, #cfd6ff 30%, #fff7d6 50%, #cfd6ff 70%, #fff 100%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: prof-shine 6s linear infinite; }
+@keyframes prof-shine { to { background-position: -220% 0; } }
+@property --prof-a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+.profile-ring { background: conic-gradient(from var(--prof-a), #fff, #8fa2ff, #ffe7a3, #fff); animation: prof-ring 5s linear infinite; }
+.profile-ring > * { border: 3px solid #05060f; }
+@keyframes prof-ring { to { --prof-a: 360deg; } }
+.profile-badge::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, #ffffff66 50%, transparent 70%); transform: translateX(-120%); animation: boost-sweep 3.6s ease-in-out infinite; }
+.stat-bar { animation: stat-grow 0.8s cubic-bezier(0.2, 0.75, 0.2, 1) both; transform-origin: left; }
+.stat-col { animation: stat-rise 0.7s cubic-bezier(0.2, 0.75, 0.2, 1) both; transform-origin: bottom; }
+@keyframes stat-grow { from { transform: scaleX(0); } }
+@keyframes stat-rise { from { transform: scaleY(0); } }
+@media (prefers-reduced-motion: reduce) { .profile-sky::before, .profile-sky::after, .profile-nick, .profile-ring, .profile-badge::after, .stat-bar, .stat-col { animation: none; } }
+.crash-fresh { animation: upd-pop 0.45s cubic-bezier(0.3, 1.3, 0.4, 1); }
+.boost-mark > span:first-child { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); animation: boost-ping 2.6s ease-out infinite; }
+@keyframes boost-ping { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); } 70%, 100% { box-shadow: 0 0 0 7px transparent; } }
+.boost-mark:hover .boost-streaks { animation: boost-streak 0.55s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .boost-mark > span:first-child { animation: none; } }

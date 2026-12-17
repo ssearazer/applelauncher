@@ -1,3 +1,4 @@
+import { cue } from '../sounds'
 // "Speed up": an icon with speed streaks, a button that shines on hover, and the jump to light speed from the owner's
 // profile on the site (streaks rush out of the centre, a soft flash, then calm), played after a pack was sped up.
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
@@ -85,6 +86,7 @@ function showBadge(title: string, sub?: string) {
 /** Plays the jump to light speed over the whole window (about 1.7 s) and the "Boosted" badge, then removes itself. */
 export function playWarp(badge?: { title: string; sub?: string }) {
   if (document.querySelector('canvas.warp-fx')) return
+  cue('boost')
   if (still()) return void (badge && showBadge(badge.title, badge.sub))
   if (badge) showBadge(badge.title, badge.sub)
   const canvas = document.createElement('canvas')

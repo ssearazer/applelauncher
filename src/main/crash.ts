@@ -7,6 +7,7 @@ import type { CrashDiagnosis, CrashHelp } from '../shared/types'
 import { AI_API_KEY, AI_PROXY_URL } from './ai-config'
 import { findProjectForModId, listMods } from './mods'
 import { listSnapshots } from './snapshots'
+import { sessions } from './sessions'
 import { getInstance, instanceDir, logsDir } from './store'
 
 /*
@@ -133,5 +134,8 @@ export async function diagnose(instanceId: string): Promise<CrashDiagnosis> {
   }
 
   const updateSnapshot = (await listSnapshots(inst.id)).find((s) => s.reason === 'update')
-  return { findings, updateSnapshot, aiAvailable: !!(AI_API_KEY || AI_PROXY_URL) }
+  // the mods changed after the last game that ran for at least a minute: going back is the most likely fix
+  const lastGood = sessions().filter((s) => s.instanceId === inst.id && s.dur >= 60_000).reduce((t, s) => Math.max(t, s.at + s.dur), 0)
+  const fresh = !!updateSnapshot && updateSnapshot.created > lastGood
+  return { findings, updateSnapshot, fresh, aiAvailable: !!(AI_API_KEY || AI_PROXY_URL) }
 }

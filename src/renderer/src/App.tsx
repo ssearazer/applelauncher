@@ -23,12 +23,13 @@ import { applyThemeVars } from './theme'
 import { SUPPORTER_THEMES, setCustomTheme, themeDef, themeOpen } from '../../shared/themes'
 import { calendarTheme } from '../../shared/season-auto'
 import { LaunchSplash } from './components/LaunchSplash'
+import { Profile } from './pages/Profile'
 import { setSoundTheme } from './sounds'
 
 // game versions and screenshots live on the packs page as tabs; their old page names open those tabs
 const PackVersions = () => <Packs initial="versions" />
 const PackShots = () => <Packs initial="shots" />
-const PAGES = { home: Home, versions: PackVersions, mods: Mods, packs: Packs, servers: Servers, hosting: Hosting, friends: Friends, skins: Skins, screenshots: PackShots, settings: Settings, cosmetics: Cosmetics }
+const PAGES = { home: Home, versions: PackVersions, mods: Mods, packs: Packs, servers: Servers, hosting: Hosting, friends: Friends, skins: Skins, screenshots: PackShots, settings: Settings, cosmetics: Cosmetics, profile: Profile }
 
 export function App() {
   const { page, settings, supporter, setSettings } = useApp()

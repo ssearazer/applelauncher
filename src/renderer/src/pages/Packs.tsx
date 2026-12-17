@@ -1,8 +1,11 @@
+import { cue } from '../sounds'
 import { BoostIcon } from '../components/Warp'
+import { QuickPackDialog } from '../components/QuickPack'
+import { CompareDialog } from '../components/PackCompare'
 import { BoostDialog } from '../components/PackTools'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Blocks, Boxes, Check, ChevronRight, Folder, FolderMinus, FolderPlus, Images, MoreHorizontal, MonitorPlay, RefreshCw, ExternalLink, Globe, Link2, ClipboardPaste, Copy, Download, FileArchive, FileDown, FolderInput, FileUp, FolderOpen, Package, Pencil, Play, Plus, Share2, Sparkles, Trash2 } from 'lucide-react'
+import { Blocks, Boxes, Check, ChevronRight, Folder, FolderMinus, FolderPlus, Images, MoreHorizontal, MonitorPlay, RefreshCw, ExternalLink, Globe, Link2, ClipboardPaste, Copy, Download, FileArchive, FileDown, FolderInput, FileUp, FolderOpen, Package, Pencil, Play, Plus, Share2, Sparkles, Trash2, Wand2, ArrowLeftRight } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Instance, LinkImport, ShareExport, ShareImportResult } from '../../../shared/types'
 import { PACK_SORTS, cleanFolder, groupPacks, sortPacks, type PackSort } from '../../../shared/pack-order'
@@ -25,6 +28,7 @@ export type PacksTab = 'mine' | 'shots' | 'versions' | 'browse' | 'market' | 'ai
 
 export function Packs({ initial = 'mine' }: { initial?: PacksTab }) {
   const { t, attempt, reloadInstances, setSettings, toast } = useApp()
+  const [quick, setQuick] = useState(false)
   const ai = useAi()
   const [tab, setTab] = useState<PacksTab>(() => (ai.pendingOpen ? 'ai' : initial))
   // the screenshots tab opened from one build's card shows that build first
@@ -92,8 +96,10 @@ export function Packs({ initial = 'mine' }: { initial?: PacksTab }) {
         <Button onClick={() => setUpdating(true)}><RefreshCw size={14} /> {t('updAll.button')}</Button>
         <Button onClick={() => setTab('ai')}><Sparkles size={14} /> {t('ai.headerBtn')}</Button>
         <Button onClick={() => setImporting(true)}><FileUp size={14} /> {t('packs.import')}</Button>
+        <Button onClick={() => setQuick(true)}><Wand2 size={14} /> {t('quick.button')}</Button>
         <Button variant="primary" onClick={() => setCreating(true)}><Plus size={14} /> {t('instance.new')}</Button>
       </PageHeader>
+      <QuickPackDialog open={quick} onClose={() => setQuick(false)} />
       <div className="mb-5">
         <TabBar
           label={t('nav.packs')}
@@ -180,6 +186,7 @@ function MyPacks({ onCreate, onShots }: { onCreate: () => void; onShots: (id: st
   const [worlds, setWorlds] = useState<Instance>()
   const [foldering, setFoldering] = useState<Instance>()
   const [boosting, setBoosting] = useState<Instance>()
+  const [comparing, setComparing] = useState<Instance>()
   const [dragId, setDragId] = useState<string>()
   const [over, setOver] = useState<string>()
   const groups = useMemo(() => groupPacks(sortPacks(instances, settings.packSort, settings.favorites), settings.packFolders), [instances, settings.packSort, settings.favorites, settings.packFolders])
@@ -187,7 +194,7 @@ function MyPacks({ onCreate, onShots }: { onCreate: () => void; onShots: (id: st
   const moveTo = (id: string, folder: string) => {
     const next = { ...settings.packFolders }
     const f = cleanFolder(folder)
-    if (f) next[id] = f
+    if (f) { next[id] = f; cue('pop') }
     else delete next[id]
     return setSettings({ packFolders: next })
   }
@@ -249,7 +256,19 @@ function MyPacks({ onCreate, onShots }: { onCreate: () => void; onShots: (id: st
             <div className="flex items-start gap-3">
               <PackTile icon={i.icon} image={i.iconImage} />
               <div className="min-w-0 flex-1">
-                <h3 className="truncate text-[15px] font-semibold">{i.name}</h3>
+                <h3 className="flex min-w-0 items-center gap-1.5 text-[15px] font-semibold">
+                  <span className="truncate">{i.name}</span>
+                  {i.boosted && (
+                    // a small bolt: the pack was sped up; hovering it lists what was added
+                    <span className="boost-mark group/bm relative shrink-0" tabIndex={0} aria-label={t('boost.mark', { n: i.boosted.mods.length })}>
+                      <span className="grid size-5 place-items-center rounded-full bg-accent text-accent-fg"><BoostIcon size={12} /></span>
+                      <span role="tooltip" className="glass pointer-events-none absolute top-full left-1/2 z-30 mt-2 w-56 -translate-x-1/2 scale-95 rounded-[12px] border border-line p-3 text-[12px] font-normal opacity-0 shadow-[var(--shadow-pop)] transition-[opacity,transform] duration-150 group-hover/bm:scale-100 group-hover/bm:opacity-100 group-focus/bm:scale-100 group-focus/bm:opacity-100">
+                        <span className="mb-1.5 block font-semibold">{t('boost.markTitle', { date: new Date(i.boosted.at).toLocaleDateString() })}</span>
+                        {i.boosted.mods.map((m) => <span key={m} className="block truncate text-muted">• {m}</span>)}
+                      </span>
+                    </span>
+                  )}
+                </h3>
                 <p className="truncate text-[12px] text-muted">{i.loader === 'vanilla' ? `Minecraft ${i.minecraft}` : `${LOADER_NAME[i.loader]} ${i.loaderVersion ?? ''}, Minecraft ${i.minecraft}`}</p>
               </div>
               {i.id === selected?.id && <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-accent-fg">{t('packs.selected')}</span>}
@@ -277,6 +296,7 @@ function MyPacks({ onCreate, onShots }: { onCreate: () => void; onShots: (id: st
                   ],
                   [
                     { icon: <FolderInput size={15} />, label: t('packs.toFolder'), run: () => setFoldering(i) },
+                    ...(i.loader !== 'vanilla' ? [{ icon: <ArrowLeftRight size={15} />, label: t('cmp.menu'), run: () => setComparing(i) }] : []),
                     { icon: <FolderOpen size={15} />, label: t('common.openFolder'), run: () => void attempt(() => api.instances.open(i.id)) },
                     { icon: <MonitorPlay size={15} />, label: t('packs.shortcut'), run: async () => { if (await attempt(() => api.instances.shortcut(i.id))) toast(t('packs.shortcutDone', { name: i.name })) } },
                     { icon: <FileDown size={15} />, label: t('packs.export'), run: async () => { if (await attempt(() => api.instances.exportPack(i.id))) toast(t('packs.exported')) } }
@@ -301,6 +321,7 @@ function MyPacks({ onCreate, onShots }: { onCreate: () => void; onShots: (id: st
       )}
       </div>
       <FolderDialog inst={foldering} folders={folderNames} current={foldering ? settings.packFolders[foldering.id] ?? '' : ''} onClose={() => setFoldering(undefined)} onPick={(f) => { if (foldering) void moveTo(foldering.id, f); setFoldering(undefined) }} />
+      <CompareDialog base={comparing} open={!!comparing} onClose={() => setComparing(undefined)} />
       {boosting && <BoostDialog inst={boosting} open onClose={() => setBoosting(undefined)} onDone={() => void reloadInstances()} />}
       <InstanceDialog open={!!edit} edit={edit} onClose={() => setEdit(undefined)} />
       <ShareDialog inst={sharing} onClose={() => setSharing(undefined)} />

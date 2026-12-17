@@ -36,6 +36,8 @@ export interface Instance {
   /** total time spent in the game and number of launches, counted by the launcher */
   playtime?: number
   launches?: number
+  /** "Speed up the pack" was used: when, and the titles of the mods it added */
+  boosted?: { at: number; mods: string[] }
   /** picture of the profile; empty means the default block */
   icon?: PackIcon
   /** the pack's own picture (a mod's icon or the player's file): a 128 px PNG data URL; wins over `icon` */
@@ -405,7 +407,7 @@ export interface CrashHelp {
   detail?: string
   line: string
 }
-export interface CrashDiagnosis { findings: CrashHelp[]; /** the snapshot made before the last mod update, if any */ updateSnapshot?: Snapshot; aiAvailable: boolean }
+export interface CrashDiagnosis { findings: CrashHelp[]; /** the snapshot made before the last mod update, if any */ updateSnapshot?: Snapshot; /** that snapshot is newer than the last game that ran fine: the change probably broke it */ fresh?: boolean; aiAvailable: boolean }
 
 /** The cloud copy as the settings page shows it (see main/cloud.ts). */
 export interface CloudInfo {

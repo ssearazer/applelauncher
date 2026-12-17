@@ -232,11 +232,13 @@ const api = {
   mods: {
     check: (id: string) => call<PackIssue[]>('mods:check', id),
     boostPlan: (id: string) => call<BoostPlan>('mods:boostPlan', id),
+    installCheck: (id: string, projectId: string) => call<{ title: string; with: string; why: 'incompatible' | 'renderer' | 'optifine' | 'installed' }[]>('mods:installCheck', id, projectId),
     boost: (id: string, projectIds: string[]) => call<{ added: string[]; failed: string[] }>('mods:boost', id, projectIds),
     list: (id: string) => call<ModFile[]>('mods:list', id),
     toggle: (id: string, file: string) => call<void>('mods:toggle', id, file),
     fixVersions: (id: string, files: string[]) => call<{ title: string; from: string; to: string } | undefined>('mods:fixVersions', id, files),
     remove: (id: string, file: string) => call<void>('mods:remove', id, file),
+    removeMany: (id: string, files: string[]) => call<void>('mods:removeMany', id, files),
     search: (q: string, id: string | undefined, type: 'mod' | 'modpack', offset = 0, compatibleOnly = true, source: ModSource = 'modrinth', filters?: SearchFilters) =>
       call<{ hits: ModrinthHit[]; total: number }>('mods:search', q, id, type, offset, compatibleOnly, source, filters),
     details: (source: ModSource, projectId: string, type: 'mod' | 'modpack' = 'mod') => call<ModDetails>('mods:details', source, projectId, type),

@@ -1,3 +1,4 @@
+import { useInstallGuard } from './InstallGuard'
 import { AnimatePresence, Reorder, motion } from 'framer-motion'
 import { Boxes, CircleHelp, FolderOpen, History, Home, Image as ImageIcon, Layers, MoreHorizontal, Search, Server, ServerCog, Settings2, Shirt, Moon, Sparkles, Star, Sun, Users } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
@@ -286,6 +287,7 @@ const SEARCH_PAGES: { page: Page; icon: typeof Search }[] = [
 export function QuickSearch() {
   const { instances, settings, t, go, attempt, selected, setSettings, toast } = useApp()
   const [mods, setMods] = useState<ModrinthHit[]>([])
+  const { guard, dialog: guardDialog } = useInstallGuard()
   const { busy, run } = useLaunchProfile()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -383,6 +385,7 @@ export function QuickSearch() {
       if (!target) return
       setOpen(false)
       void attempt(async () => {
+        if (!(await guard(target.id, h.hit.project_id, h.hit.source ?? 'modrinth'))) return
         await api.mods.install(target.id, h.hit.project_id, h.hit.source ?? 'modrinth')
         toast(t('search.modInstalled', { mod: h.hit.title, name: target.name }))
       })
@@ -411,6 +414,8 @@ export function QuickSearch() {
   let i = -1
 
   return (
+    <>
+    {guardDialog}
     <Modal open={open} onClose={() => setOpen(false)} title={t('search.title')} width={640}>
       <div className="flex h-12 items-center gap-2.5 rounded-[14px] border border-line bg-card px-4 transition-colors focus-within:border-accent/60">
         <Search size={17} className="shrink-0 text-muted" aria-hidden />
@@ -485,5 +490,6 @@ export function QuickSearch() {
         {flat[sel] && <span>Enter — {enterHint(flat[sel])}</span>}
       </p>
     </Modal>
+    </>
   )
 }

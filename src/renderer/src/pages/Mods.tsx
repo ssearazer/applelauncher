@@ -1,3 +1,7 @@
+import { cue } from '../sounds'
+import { useInstallGuard } from '../components/InstallGuard'
+import { copyMods } from '../components/PackCompare'
+import { ProfileIcon } from '../components/Library'
 import { BoostButton } from '../components/Warp'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Blocks, Camera, Check, Download, History, Minus, Package, RefreshCw, Trash2, Globe, ShieldCheck, X } from 'lucide-react'
@@ -133,8 +137,11 @@ export function ViewBar({ view, onView, children }: { view?: ModsView; onView?: 
 }
 
 export function InstalledMods({ inst, view, onView }: { inst: Instance; view?: ModsView; onView?: (v: ModsView) => void }) {
-  const { t, attempt, jobs, toast } = useApp()
+  const { t, attempt, jobs, toast, instances } = useApp()
   const [mods, setMods] = useState<ModFile[]>()
+  const [dragging, setDragging] = useState(false)
+  const [dropOn, setDropOn] = useState<string>()
+  const targets = instances.filter((i) => i.loader !== 'vanilla' && i.id !== inst.id)
   const [q, setQ] = useState('')
   const [versionsOf, setVersionsOf] = useState<VersionTarget>()
   const [tool, setTool] = useState<'updates' | 'snapshots' | 'worlds' | 'check' | 'boost'>()
@@ -173,6 +180,7 @@ export function InstalledMods({ inst, view, onView }: { inst: Instance; view?: M
     const a = e?.shiftKey && from ? shown.findIndex((m) => m.file === from) : -1
     const b = shown.findIndex((m) => m.file === file)
     lastPick.current = file
+    cue('tick')
     setSel((p) => {
       const n = new Set(p)
       // Shift extends from the last picked row to this one
@@ -196,9 +204,17 @@ export function InstalledMods({ inst, view, onView }: { inst: Instance; view?: M
   const removePicked = async () => {
     setAsking(false)
     const list = picked
-    await bulkRun((m) => api.mods.remove(inst.id, m.file), list)
+    setBulk(true)
+    await attempt(() => api.mods.removeMany(inst.id, list.map((m) => m.file))).finally(() => setBulk(false))
+    await reload()
     setSel(new Set())
     toast(t('mods.removedN', { n: list.length }))
+  }
+  const copyPicked = async (to: Instance) => {
+    setBulk(true)
+    const r = await copyMods(to, picked).finally(() => setBulk(false))
+    if (r.ok) cue('pop')
+    toast(r.failed.length ? t('cmp.copiedPartly', { n: r.ok, name: to.name, failed: r.failed.join(', ') }) : t('cmp.copied', { n: r.ok, name: to.name }))
   }
   const setPickedOn = (on: boolean) => bulkRun((m) => api.mods.toggle(inst.id, m.file), picked.filter((m) => m.enabled !== on)).then(() => setSel(new Set()))
   const onKeys = (e: KeyboardEvent) => {
@@ -231,6 +247,9 @@ export function InstalledMods({ inst, view, onView }: { inst: Instance; view?: M
         {shown.map((m) => (
           <li
             key={m.file}
+            draggable={sel.has(m.file) && targets.length > 0}
+            onDragStart={(e) => { e.dataTransfer.effectAllowed = 'copy'; setDragging(true) }}
+            onDragEnd={() => { setDragging(false); setDropOn(undefined) }}
             onClick={(e) => { if (sel.size && !(e.target as HTMLElement).closest('button, input, label, [role=switch]')) pick(m.file, e) }}
             className={cx('mod-row group flex items-center gap-3 rounded-[14px] border bg-card p-3 transition-[opacity,border-color,background-color] duration-150', sel.has(m.file) ? 'mod-picked border-accent/60 bg-accent/[0.07]' : 'border-line', !m.enabled && !sel.has(m.file) && 'opacity-60', sel.size > 0 && 'cursor-pointer')}
           >
@@ -265,12 +284,27 @@ export function InstalledMods({ inst, view, onView }: { inst: Instance; view?: M
           <motion.div initial={{ opacity: 0, y: 24, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 24, scale: 0.97 }} transition={{ type: 'spring', stiffness: 520, damping: 38 }}
             className="glass sticky bottom-4 z-10 mx-auto -mt-12 flex w-fit items-center gap-2 rounded-[16px] border border-line p-2 pl-4 shadow-[var(--shadow-pop)]" role="toolbar" aria-label={t('mods.selected', { n: sel.size })}>
             <span className="mr-2 text-[13px] font-semibold tabular-nums">{t('mods.selected', { n: sel.size })}</span>
+            {targets.length > 0 && <Select className="w-44" label={t('cmp.copyToShort')} placeholder={t('cmp.copyToShort')} value="" onChange={(id) => { const to = targets.find((x) => x.id === id); if (to) void copyPicked(to) }} options={targets.map((x) => ({ value: x.id, label: x.name }))} up />}
             <Button size="sm" disabled={bulk} onClick={() => void setPickedOn(true)}>{t('mods.bulkOn')}</Button>
             <Button size="sm" disabled={bulk} onClick={() => void setPickedOn(false)}>{t('mods.bulkOff')}</Button>
             <button type="button" disabled={bulk} onClick={() => setAsking(true)} className="flex h-8 items-center gap-1.5 rounded-[10px] bg-[#ff453a] px-3 text-[12.5px] font-semibold text-white transition-[opacity,transform] hover:opacity-90 active:scale-[0.97] disabled:opacity-50">
               <Trash2 size={14} /> {t('mods.bulkRemove')}
             </button>
             <IconButton label={t('mods.clearSel')} title={t('mods.clearSel')} onClick={() => setSel(new Set())}><X size={15} /></IconButton>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      {/* while picked mods are dragged, the other modpacks appear as places to drop them */}
+      <AnimatePresence>
+        {dragging && (
+          <motion.div initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 30 }} className="glass fixed bottom-6 left-1/2 z-50 flex max-w-[80vw] -translate-x-1/2 flex-wrap items-center gap-2 rounded-[18px] border border-line p-3 shadow-[var(--shadow-pop)]">
+            <span className="mr-1 text-[12.5px] text-muted">{t('cmp.dropHere', { n: sel.size })}</span>
+            {targets.map((x) => (
+              <div key={x.id} onDragOver={(e) => { e.preventDefault(); setDropOn(x.id) }} onDragLeave={() => setDropOn(undefined)} onDrop={(e) => { e.preventDefault(); setDragging(false); setDropOn(undefined); void copyPicked(x) }}
+                className={cx('flex items-center gap-2 rounded-[12px] border px-3 py-2 text-[13px] transition-[transform,border-color,background-color]', dropOn === x.id ? 'scale-105 border-accent bg-accent/15' : 'border-line')}>
+                <ProfileIcon inst={x} size={24} /> {x.name}
+              </div>
+            ))}
           </motion.div>
         )}
       </AnimatePresence>
@@ -338,7 +372,9 @@ function BrowseMods({ inst, view, onView }: { inst: Instance; view: ModsView; on
   const [done, setDone] = useState<Set<string>>(new Set())
   const [detailsOf, setDetailsOf] = useState<(DetailsTarget & { compatible: boolean }) | undefined>()
 
+  const { guard, dialog: guardDialog } = useInstallGuard()
   const install = async (h: ModrinthHit) => {
+    if (!(await guard(inst.id, h.project_id, source))) return
     const files = await attempt(() => api.mods.install(inst.id, h.project_id, source))
     if (files) {
       setDone((s) => new Set(s).add(`${source}:${h.project_id}`))
@@ -347,6 +383,7 @@ function BrowseMods({ inst, view, onView }: { inst: Instance; view: ModsView; on
   }
   return (
     <>
+      {guardDialog}
       <ViewBar view={view} onView={onView}>
         <label className="flex items-center gap-2 text-[12px] text-muted">
           {t('mods.onlyCompatible')}

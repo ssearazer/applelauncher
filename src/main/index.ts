@@ -850,6 +850,7 @@ function registerIpc() {
   // pack check before launch and "speed up the pack"
   handle('mods:check', [id], (i) => mods.checkPack(i))
   handle('mods:boostPlan', [id], (i) => mods.boostPlan(i))
+  handle('mods:installCheck', [id, projectId], (i, p) => mods.installCheck(i, p))
   handle('mods:boost', [id, z.array(projectId).max(10)], (i, ids) => withJob(`boost:${i}`, 'Ускорение сборки', (p) => mods.applyBoost(i, ids, p)))
 
   // resource packs, shaders and datapacks from Modrinth
@@ -888,6 +889,11 @@ function registerIpc() {
   handle('mods:list', [id], (i) => mods.listMods(i))
   handle('mods:toggle', [id, fileName], (i, f) => mods.toggleMod(i, f))
   handle('mods:remove', [id, fileName], (i, f) => mods.removeMod(i, f))
+  handle('mods:removeMany', [id, z.array(fileName).min(1).max(500)], async (i, files) => {
+    // several at once: a snapshot first, so a crash afterwards can be undone in one click
+    await snapshots.createSnapshot(i, 'update', `Перед удалением модов (${files.length})`)
+    for (const f of files) await mods.removeMod(i, f)
+  })
   handle('mods:search', [z.string().max(200), id.optional(), z.enum(['mod', 'modpack']), z.number().int().min(0).max(10000), z.boolean(), modSource, searchFilters.optional()], (q, i, t, o, c, s, f) => mods.search(q, i, t, o, c, s, f))
   handle('mods:details', [modSource, projectId, z.enum(['mod', 'modpack']).default('mod')], (s, p, t) => mods.details(s, p, t))
   handle('mods:categories', [z.enum(['mod', 'modpack']), modSource], (t, s) => mods.categories(t, s))

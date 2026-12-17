@@ -132,6 +132,17 @@ export function CrashFix({ inst, crashed, onEdit }: { inst: Instance; crashed: b
         <button aria-label={t('common.close')} onClick={() => setClosed(true)} className="grid size-7 shrink-0 place-items-center rounded-[8px] text-muted hover:bg-hover hover:text-fg"><X size={14} /></button>
       </div>
 
+      {/* the mods changed since the last good game: offer going back first, in one click */}
+      {diag?.fresh && snap && !done.has(restoreKey) && (
+        <div className="crash-fresh mt-3 flex flex-wrap items-center gap-3 rounded-[12px] border border-accent/50 bg-accent/10 p-3">
+          <RotateCcw size={18} className="shrink-0 text-accent" aria-hidden />
+          <div className="min-w-0 flex-1">
+            <p className="text-[13px] font-semibold">{t('crash.freshTitle')}</p>
+            <p className="text-[12px] text-muted">{t('crash.freshText', { what: snap.label, when: when(snap.created) })}</p>
+          </div>
+          <Button size="sm" variant="primary" disabled={!!working} onClick={() => void run({ key: restoreKey, label: '', run: () => api.snapshots.restore(inst.id, snap.id) })}>{t('crash.freshGo')}</Button>
+        </div>
+      )}
       {!diag && <Skeleton className="mt-3 h-[44px] rounded-[10px]" />}
 
       {diag && diag.findings.length > 0 && (

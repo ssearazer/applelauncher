@@ -6,7 +6,7 @@ import { createSnapshot } from './snapshots'
 import * as cf from './curseforge'
 import type { MetaEntry, Resolved } from './curseforge'
 import { download, fileHash, getJson, postJson } from './net'
-import { getInstance, instanceDir, safeJoin } from './store'
+import { getInstance, instanceDir, safeJoin, updateInstance } from './store'
 
 export const MODRINTH = 'https://api.modrinth.com/v2'
 
@@ -488,6 +488,45 @@ export async function details(source: ModSource, projectId: string, type: 'mod' 
 }
 
 
+/* ---------- the check before an install ---------- */
+
+/**
+ * What would go wrong if this Modrinth mod were added: the mods it is marked incompatible with (either way round),
+ * a second renderer, or OptiFine next to Sodium/Iris. Network errors mean no warning: the install itself still checks.
+ */
+export async function installCheck(instanceId: string, projectId: string): Promise<{ title: string; with: string; why: 'incompatible' | 'renderer' | 'optifine' | 'installed' }[]> {
+  const inst = getInstance(instanceId)
+  if (inst.loader === 'vanilla') return []
+  const [found, v, p] = await Promise.all([
+    identify(inst),
+    bestVersion(projectId, inst).catch(() => undefined),
+    getJson<MrProject>(`${MODRINTH}/project/${encodeURIComponent(projectId)}`).catch(() => undefined)
+  ])
+  const title = p?.title ?? projectId
+  const id = p?.id ?? v?.project_id ?? projectId
+  const name = (f: Found) => f.entry?.title ?? f.file.replace(/\.jar(\.disabled)?$/i, '')
+  const out: Awaited<ReturnType<typeof installCheck>> = []
+  const same = found.find((f) => f.entry?.projectId === id)
+  if (same) out.push({ title, with: name(same), why: 'installed' })
+  const bad = new Set((v?.dependencies ?? []).filter((d) => d.dependency_type === 'incompatible' && d.project_id).map((d) => d.project_id!))
+  for (const f of found) {
+    if (f.entry?.projectId === id) continue
+    const theirs = f.mr?.dependencies.some((d) => d.dependency_type === 'incompatible' && d.project_id === id)
+    if ((f.entry?.projectId && bad.has(f.entry.projectId)) || theirs) out.push({ title, with: name(f), why: 'incompatible' })
+  }
+  const newName = `${p?.slug ?? ''} ${title}`
+  const isRenderer = /\b(sodium|embeddium|rubidium|magnesium)\b/i.test(newName)
+  const isOptifine = /optifine/i.test(newName)
+  for (const f of found) {
+    if (f.entry?.projectId === id || out.some((o) => o.with === name(f))) continue
+    const n = `${f.file} ${name(f)}`
+    if (isRenderer && /^(sodium|embeddium|rubidium|magnesium)/i.test(f.file.toLowerCase()) ) out.push({ title, with: name(f), why: 'renderer' })
+    else if ((isRenderer || /\b(iris|oculus)\b/i.test(newName)) && /optifine/i.test(n)) out.push({ title, with: name(f), why: 'optifine' })
+    else if (isOptifine && RENDERERS.test(f.file)) out.push({ title, with: name(f), why: 'optifine' })
+  }
+  return out
+}
+
 /* ---------- the check before a launch ---------- */
 
 /** "1.21.4" → "1.21": mods often list only some patch versions, so only a different minor version counts as wrong */
@@ -608,5 +647,12 @@ export async function applyBoost(instanceId: string, projectIds: string[], onPro
     }
   }
   onProgress(1)
+  // the card shows a small bolt with the list of what was added
+  if (added.length) {
+    const inst = getInstance(instanceId)
+    const meta = await readMeta(inst)
+    const titles = added.map((f) => meta[f]?.title ?? f.replace(/\.jar$/i, ''))
+    updateInstance(instanceId, { boosted: { at: Date.now(), mods: [...new Set([...(inst.boosted?.mods ?? []), ...titles])].slice(0, 30) } })
+  }
   return { added, failed }
 }

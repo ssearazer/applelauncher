@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { Blocks, Boxes, Users, Lock, Sparkles, Copy, ExternalLink, Home, Images, Layers, LogIn, PanelLeftClose, PanelLeftOpen, Plus, Server, ServerCog, Settings, Shirt, Trash2, UserRound, X } from 'lucide-react'
+import { Blocks, Boxes, CircleUserRound, Users, Lock, Sparkles, Copy, ExternalLink, Home, Images, Layers, LogIn, PanelLeftClose, PanelLeftOpen, Plus, Server, ServerCog, Settings, Shirt, Trash2, UserRound, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { api, formatBytes, useApp, type Page } from '../state'
 import { Button, IconButton, Input, Modal, Progress, cx } from '../ui'
@@ -16,7 +16,7 @@ export function AppIcon({ size = 22 }: { size?: number }) {
 const RANK_STYLE = { moder: 'border-[#64d2ff]/60 text-[#64d2ff]', helper: 'border-[#30d158]/60 text-[#30d158]', tester: 'border-[#bf5af2]/60 text-[#bf5af2]' } as const
 
 /** Own applelauncher.site profile while an account is linked: reloaded on sign-in or sign-out and when the window comes back to focus (a new avatar uploaded on the site). */
-function useSiteProfile() {
+export function useSiteProfile() {
   const [p, setP] = useState<SiteProfile | null>(null)
   useEffect(() => {
     let last = 0
@@ -45,11 +45,12 @@ const NAV: { id: Page; icon: typeof Home }[] = [
   { id: 'servers', icon: Server },
   { id: 'hosting', icon: ServerCog },
   { id: 'friends', icon: Users },
+  { id: 'profile', icon: CircleUserRound },
   { id: 'cosmetics', icon: Sparkles }
 ]
 /** pages that have no button of their own light up the section they belong to */
 const SECTION: Partial<Record<Page, Page>> = { versions: 'packs', screenshots: 'packs' }
-const PAGES: Page[] = ['home', 'versions', 'mods', 'packs', 'servers', 'hosting', 'friends', 'skins', 'screenshots', 'settings', 'cosmetics']
+const PAGES: Page[] = ['home', 'versions', 'mods', 'packs', 'servers', 'hosting', 'friends', 'skins', 'screenshots', 'settings', 'cosmetics', 'profile']
 export function Sidebar() {
   const { page, go, t, account, dialogs, supporter, settings, setSettings } = useApp()
   const compact = settings.sidebarCompact
