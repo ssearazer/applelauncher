@@ -222,10 +222,18 @@ export async function claimCode(code: string): Promise<void> {
 }
 
 /** Exchanges a promo code for a signed supporter code already bound to this account; returns that code. */
+/** Not a failure: a discount promo was saved to the account. The message is shown to the player as is. */
+export class PromoSaved extends Error {}
+
 export async function redeemPromo(promo: string): Promise<string> {
   if (!signedIn()) throw new Error('Войдите в аккаунт applelauncher.site (Настройки → Аккаунт): промокод активируется на ваш аккаунт')
-  const r = await api<{ code: string; me: SiteAccount }>('promo', { code: promo.trim() })
+  const r = await api<{ code: string | null; kind?: string; pct?: number; bonus?: number; linked?: boolean; me: SiteAccount }>('promo', { code: promo.trim() })
   cached = r.me
+  // a discount or bonus days are not a code: they wait for a purchase in the Telegram bot
+  if (!r.code) {
+    const what = r.kind === 'discount' ? `скидка ${r.pct}%` : `+${r.bonus} дн. к купленному коду`
+    throw new PromoSaved(`Промокод сохранён: ${what}. Он сработает при покупке кода в боте @applelauncherbot (оплата звёздами)${r.linked ? '' : ': привяжите Telegram на сайте в кабинете или отправьте боту /promo ' + promo.trim().toUpperCase()}.`)
+  }
   return r.code
 }
 
