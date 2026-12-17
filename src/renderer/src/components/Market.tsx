@@ -126,7 +126,7 @@ export function Market({ onInstalled }: { onInstalled: () => void }) {
       </div>
       {error && <p role="alert" className="mb-3 text-[13px]">{error}</p>}
       {!items ? (
-        <div className="grid grid-cols-3 gap-3">{[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-[236px] rounded-[18px]" />)}</div>
+        <div className="grid grid-cols-3 gap-3 min-[1700px]:grid-cols-4">{[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-[236px] rounded-[18px]" />)}</div>
       ) : !items.length && !error ? (
         <Empty icon={<Store size={20} />} title={t('market.empty')} text={t('market.emptyText')} action={<Button variant="primary" onClick={() => setPublishing(true)}>{t('market.publishFirst')}</Button>} />
       ) : (
@@ -135,7 +135,7 @@ export function Market({ onInstalled }: { onInstalled: () => void }) {
           {!q && !tag && !loader && sort === 'popular' && items[0] && (
             <Featured it={items[0]} busy={isBusy(items[0].id)} onOpen={() => void openItem(items[0].id)} onInstall={() => void install(items[0].id)} onLike={() => void like(items[0])} />
           )}
-          <ul className="grid grid-cols-3 gap-3">
+          <ul className="grid grid-cols-3 gap-3 min-[1700px]:grid-cols-4">
             {(!q && !tag && !loader && sort === 'popular' ? items.slice(1) : items).map((it) => (
               <PackCard key={it.id} it={it} busy={isBusy(it.id)} onOpen={() => void openItem(it.id)} onInstall={() => void install(it.id)} onLike={() => void like(it)} />
             ))}

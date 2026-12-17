@@ -254,7 +254,7 @@ export function Home() {
         <h2 className="text-[26px] leading-tight font-bold tracking-[-0.025em]">{t('home.mine')}</h2>
         <IconButton label={t('instance.new')} onClick={() => setDialog('new')}><Plus size={18} /></IconButton>
       </div>
-      <ul className="grid grid-cols-2 gap-3">
+      <ul className="grid grid-cols-2 gap-3 min-[1700px]:grid-cols-3">
         {[...instances].sort((a, b) => (b.lastPlayed ?? b.created) - (a.lastPlayed ?? a.created)).map((i) => {
           const on = i.id === selected.id
           return (

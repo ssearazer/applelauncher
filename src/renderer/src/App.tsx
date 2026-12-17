@@ -57,7 +57,7 @@ export function App() {
         <main className="min-h-0 flex-1 overflow-y-auto px-10 pb-8">
           {/* a CSS fade-in, keyed by page: with AnimatePresence mode="wait" a quick run of clicks could leave the old page's exit
               unfinished and the new page never mounted (a blank screen until it caught up) */}
-          <div key={page} className={cx('mx-auto h-full max-w-[1040px]', settings.animations && 'page-in')}>
+          <div key={page} className={cx('mx-auto h-full max-w-[1800px]', settings.animations && 'page-in')}>
             <Page />
           </div>
         </main>

@@ -192,9 +192,9 @@ function MyPacks({ onCreate, onShots }: { onCreate: () => void; onShots: (id: st
   }
   return (
     <>
-      <ul className="grid grid-cols-2 gap-3">
+      <ul className="grid grid-cols-2 gap-3 min-[2200px]:grid-cols-3">
         {instances.map((i) => (
-          <li key={i.id} className={cx('group flex flex-col rounded-[20px] border bg-card p-4 transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[var(--shadow-pop)]', i.id === selected?.id ? 'border-accent/50' : 'border-line')}>
+          <li key={i.id} className={cx('@container group flex flex-col rounded-[20px] border bg-card p-4 transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[var(--shadow-pop)]', i.id === selected?.id ? 'border-accent/50' : 'border-line')}>
             <div className="flex items-start gap-3">
               <PackTile icon={i.icon} image={i.iconImage} />
               <div className="min-w-0 flex-1">
@@ -372,7 +372,7 @@ function CardAction({ icon, label, onClick }: { icon: ReactNode; label: string; 
   return (
     <button type="button" onClick={onClick} title={label} aria-label={label} className="flex h-9 shrink-0 items-center gap-1.5 rounded-[11px] border border-line px-2.5 text-[12.5px] font-medium text-fg transition-colors duration-150 hover:bg-hover">
       <span className="text-muted" aria-hidden>{icon}</span>
-      <span className="hidden min-[1500px]:inline">{label}</span>
+      <span className="hidden @min-[600px]:inline">{label}</span>
     </button>
   )
 }
