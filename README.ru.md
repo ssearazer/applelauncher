@@ -4,6 +4,16 @@
 
 Лаунчер Minecraft: Java Edition для Windows: монохромный интерфейс, официальный вход через Microsoft, установка версий и загрузчиков (Fabric, Forge, NeoForge, Quilt), моды и сборки с Modrinth, импорт сборок из Prism Launcher и TLauncher, ИИ-ассистент для создания сборок по текстовому запросу.
 
+## Почему это безопасно
+
+1. **Мы не видим ваш пароль.** Вход идёт через официальный сайт Microsoft в вашем обычном браузере. Лаунчер получает только разрешение на игру, пароль остаётся у Microsoft.
+2. **Вход защищён Windows.** Данные входа шифруются встроенной защитой Windows и привязаны к вашей учётной записи на этом компьютере: скопировать их и войти с другого компьютера не получится.
+3. **Файлы только с официальных серверов.** Игра скачивается с серверов Mojang, моды и сборки с Modrinth и CurseForge. У каждого файла проверяется контрольная сумма: подменённый или повреждённый файл не установится.
+4. **Сборку делают роботы GitHub, а не человек.** Каждый установщик собирается автоматически из этого открытого кода ([журнал сборок](https://github.com/ssearazer/applelauncher/actions/workflows/release.yml)). В каждом выпуске есть ссылки на проверку VirusTotal.
+5. **Два установщика на выбор.** `AppleLauncher-Installer` — красивый установщик с анимацией; внутри у него обычный установщик, который он запускает сам. `AppleLauncher-Setup` — этот самый обычный установщик NSIS без обёртки, для тех, кто хочет без лишнего.
+
+> **Why it is safe.** You sign in on Microsoft's own page in your usual browser, so the launcher never sees your password. Sign-in data is encrypted by Windows and tied to your Windows account. The game comes from Mojang, mods from Modrinth and CurseForge, and every file's checksum is checked. Every installer is built by GitHub Actions from this public code, and each release links its VirusTotal reports. Each release has two Windows files: the branded `AppleLauncher-Installer` and the plain NSIS `AppleLauncher-Setup`.
+
 > **English.** AppleLauncher is a free, open-source (MIT) launcher for Minecraft: Java Edition on Windows. Players sign in with their own Microsoft account (OAuth 2.0 + PKCE in the system browser; the launcher never sees the password), and Microsoft sign-in checks game ownership. Offline nicknames can be added and used without a Microsoft account for singleplayer, LAN, and servers with `online-mode=false`. It installs official versions and the Fabric, Forge, NeoForge and Quilt loaders, and manages mods and modpacks from Modrinth. Game files come only from official servers and are checked by hash. Not affiliated with Mojang or Microsoft.
 
 Electron 45, TypeScript, React 19, Vite (electron-vite), Tailwind 4, Framer Motion, lucide-react. Установку и запуск игры выполняют `@xmcl/core` и `@xmcl/installer`.
@@ -102,7 +112,10 @@ tests/           тесты node:test
 - **Данные:** настройки, профили и аккаунты лежат JSON-файлами в `%APPDATA%/AppleLauncher` и записываются атомарно. Игра по умолчанию живёт в `%APPDATA%/.applelauncher`, у каждого профиля своя папка `instances/<id>`.
 - **Токены:** refresh-токен Microsoft и токен Minecraft шифруются через Electron `safeStorage` (Windows DPAPI, привязка к пользователю Windows).
 
-## Безопасность
+## Безопасность (подробно, для разработчиков)
+
+Простыми словами — в разделе [«Почему это безопасно»](#почему-это-безопасно). Об уязвимостях сообщайте по [SECURITY.md](SECURITY.md).
+
 
 - `contextIsolation`, `sandbox`, `nodeIntegration: false`, строгая CSP, переходы и новые окна заблокированы, все запросы разрешений отклоняются.
 - Каждый IPC-канал проверяет отправителя и аргументы схемами zod; лишние аргументы отклоняются.
