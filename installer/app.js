@@ -48,6 +48,7 @@ const TEXT = {
     failTitle: 'Не удалось установить',
     f_payload: 'В установщике нет файлов программы. Скачайте установщик заново.',
     f_exit: 'Установка завершилась с ошибкой (код {c}). Если антивирус блокирует файлы, добавьте установщик в исключения и повторите.',
+    f_busy: 'Старую версию не удалось заменить: её файлы заняты программой «{n}». Закройте её и нажмите «Повторить».',
     f_timeout: 'Установка идёт слишком долго и была остановлена. Повторите попытку.',
     f_spawn: 'Не удалось запустить установку. Возможно, файл заблокировал антивирус.',
     retry: 'Повторить',
@@ -100,6 +101,7 @@ const TEXT = {
     failTitle: 'Installation failed',
     f_payload: 'The installer has no program files inside. Download it again.',
     f_exit: 'Setup ended with an error (code {c}). If an antivirus blocks the files, add the installer to its exclusions and try again.',
+    f_busy: 'The old version could not be replaced: its files are in use by "{n}". Close it and press Retry.',
     f_timeout: 'Setup took too long and was stopped. Please try again.',
     f_spawn: 'Could not start the setup. An antivirus may have blocked the file.',
     retry: 'Retry',
@@ -294,8 +296,11 @@ function paintResult() {
     $('doneText').textContent = r.dry ? tr('doneDry') : builder() ? tr('doneBuild') : tr('doneText')
   } else {
     $('doneTitle').textContent = tr('failTitle')
-    const key = r.error in { payload: 1, exit: 1, timeout: 1, spawn: 1 } ? `f_${r.error}` : `e_${r.error}`
-    $('doneText').textContent = tr(key, { c: r.code, n: r.needMb })
+    if (r.error === 'exit' && r.busy?.length) $('doneText').textContent = tr('f_busy', { n: r.busy.join('», «') })
+    else {
+      const key = r.error in { payload: 1, exit: 1, timeout: 1, spawn: 1 } ? `f_${r.error}` : `e_${r.error}`
+      $('doneText').textContent = tr(key, { c: r.code, n: r.needMb })
+    }
   }
 }
 

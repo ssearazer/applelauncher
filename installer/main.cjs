@@ -145,6 +145,58 @@ function restartHelpers(stopped) {
   }
 }
 
+/* Which programs hold files of the install folder open (Windows Restart Manager): when the old version cannot be
+   removed, the player is told what to close instead of a bare error code. */
+const LOCKERS_PS = String.raw`
+$d = $env:AL_TARGET
+Add-Type -TypeDefinition @'
+using System; using System.Collections.Generic; using System.Runtime.InteropServices;
+public static class AlRm {
+  [StructLayout(LayoutKind.Sequential)] struct UP { public int pid; public System.Runtime.InteropServices.ComTypes.FILETIME t; }
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct PI {
+    public UP p; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string app;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string svc; public int type; public int status; public int sess;
+    [MarshalAs(UnmanagedType.Bool)] public bool restartable; }
+  [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] static extern int RmStartSession(out uint h, int f, string key);
+  [DllImport("rstrtmgr.dll")] static extern int RmEndSession(uint h);
+  [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] static extern int RmRegisterResources(uint h, uint n, string[] files, uint a, IntPtr b, uint c, string[] d);
+  [DllImport("rstrtmgr.dll")] static extern int RmGetList(uint h, out uint need, ref uint n, [In, Out] PI[] info, ref uint reasons);
+  public static string[] Who(string[] files) {
+    var list = new List<string>(); uint h;
+    if (RmStartSession(out h, 0, Guid.NewGuid().ToString()) != 0) return list.ToArray();
+    try {
+      if (RmRegisterResources(h, (uint)files.Length, files, 0, IntPtr.Zero, 0, null) != 0) return list.ToArray();
+      uint need = 0, n = 0, r = 0;
+      if (RmGetList(h, out need, ref n, null, ref r) == 234 && need > 0) {
+        var info = new PI[need]; n = need;
+        if (RmGetList(h, out need, ref n, info, ref r) == 0) for (int i = 0; i < n; i++) list.Add(info[i].p.pid + "|" + info[i].app);
+      }
+    } finally { RmEndSession(h); }
+    return list.ToArray();
+  }
+}
+'@
+$f = @(Get-ChildItem -LiteralPath $d -Recurse -File -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+if ($f.Count -eq 0) { exit }
+foreach ($x in [AlRm]::Who($f)) {
+  $id, $n = $x.Split('|', 2)
+  $p = Get-CimInstance Win32_Process -Filter "ProcessId=$id" -ErrorAction SilentlyContinue
+  "$id|$n|$($p.Name)|$($p.ExecutablePath)"
+}`
+function lockers(target) {
+  if (process.platform !== 'win32') return Promise.resolve([])
+  const encoded = Buffer.from(LOCKERS_PS, 'utf16le').toString('base64')
+  return new Promise((resolve) =>
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded], { windowsHide: true, timeout: 30000, env: { ...process.env, AL_TARGET: target } }, (_e, out) => {
+      const rows = String(out || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => {
+        const [pid, appName, procName, exePath] = l.split('|')
+        return { pid: Number(pid), name: appName || procName || 'pid ' + pid, exe: exePath }
+      })
+      resolve(rows)
+    })
+  )
+}
+
 async function runInstall(opts) {
   const check = await checkDir(opts?.dir)
   if (!check.ok) return { ok: false, error: check.error, needMb: check.needMb }
@@ -200,7 +252,11 @@ async function runInstall(opts) {
       return { ok: false, error: 'spawn' }
     }
     log('setup exit code', exit.code)
-    if (exit.code !== 0) return { ok: false, error: 'exit', code: exit.code }
+    if (exit.code !== 0) {
+      const who = await lockers(target)
+      if (who.length) log('files held by', who.map((w) => `${w.name} (pid ${w.pid}, ${w.exe || '?'})`).join('; '))
+      return { ok: false, error: 'exit', code: exit.code, busy: [...new Set(who.map((w) => w.name))] }
+    }
 
     for (const key of ['desktop', 'startmenu']) {
       if (opts[key] === false && !before[key]) await fsp.rm(links[key], { force: true }).catch(() => undefined)
