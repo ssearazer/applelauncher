@@ -52,7 +52,8 @@ jobs:
           cp -r ui out/ui
           # the launcher's own source code, so whoever made it can change anything
           mkdir -p out/source
-          git archive --format=tar HEAD "native/${{ matrix.lang }}" native/ui native/README.md | tar -x -C out/source --strip-components=1
+          # paths are from the repository root (this step runs in native/)
+          git -C .. archive --format=tar HEAD "native/${{ matrix.lang }}" native/ui native/README.md | tar -x -C out/source --strip-components=1
           cd out && 7z a -tzip -mx=9 "../native-${{ matrix.lang }}.zip" . > /dev/null
       - uses: actions/upload-artifact@v4
         with:
