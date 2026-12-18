@@ -297,7 +297,7 @@ function FullHome() {
       case 'quick': return <QuickSection ids={layout.quick} actions={actions} />
       case 'packs': return packs
       case 'servers': return <ServersSection />
-      case 'news': return <NewsSection />
+      case 'news': return brand ? null : <NewsSection />
       case 'stats': return <StatsSection />
       case 'screenshots': return <ScreenshotsSection />
     }

@@ -1113,7 +1113,8 @@ function registerIpc() {
 
   // "What's new" after an update: release notes since the version the player had before; empty when nothing changed
   handle('app:changelog', [], async () => {
-    if (!app.isPackaged) return []
+    // a made launcher has no AppleLauncher release notes to show
+    if (!app.isPackaged || brand) return []
     const cur = app.getVersion()
     const seen = getSettings().lastSeenVersion
     if (seen && !isNewer(cur, seen)) {
@@ -1124,7 +1125,7 @@ function registerIpc() {
     setSettings({ lastSeenVersion: cur }) // reached only when GitHub answered, so a failed fetch is retried next launch
     return entries
   })
-  handle('app:news', [], () => updater.latestReleases(4))
+  handle('app:news', [], async () => (brand ? [] : updater.latestReleases(4)))
   // the window's error screen: counted as a crash; its button asks about going back at once
   handle('app:reportCrash', [z.string().max(400), z.string().max(8000)], (message, detail) => stability.crashed('error screen', message, detail))
   handle('app:rollback', [], () => stability.offer(true))
@@ -1182,7 +1183,7 @@ let brandIcon: string | undefined
 ipcMain.on('brand:get', (e) => {
   if (brand && brandIcon === undefined) {
     const img = nativeImage.createFromPath(join(process.resourcesPath, 'icon.png'))
-    brandIcon = img.isEmpty() ? '' : img.resize({ width: 64, height: 64 }).toDataURL()
+    brandIcon = img.isEmpty() ? '' : img.resize({ width: 256, height: 256, quality: 'best' }).toDataURL()
   }
   e.returnValue = brand ? { ...brand, icon: brandIcon || undefined } : null
 })

@@ -13,6 +13,8 @@ export const LOOK_CORNERS = ['square', 'sharp', 'soft', 'round'] as const
 export const LOOK_FONTS = ['system', 'rounded', 'serif', 'mono'] as const
 export const LOOK_HOMES = ['full', 'focus'] as const
 export const LOOK_DENSITY = ['compact', 'normal', 'large'] as const
+/** the animation when the launcher opens: its own name and icon, never AppleLauncher's apple */
+export const LOOK_INTROS = ['reveal', 'zoom', 'type', 'blocks', 'none'] as const
 export interface Look {
   /** where the menu is: a sidebar, a narrow icon rail, tabs along the top or a floating dock at the bottom */
   nav: (typeof LOOK_NAV)[number]
@@ -21,15 +23,16 @@ export interface Look {
   /** home: everything (packs, news, friends) or one big Play button */
   home: (typeof LOOK_HOMES)[number]
   density: (typeof LOOK_DENSITY)[number]
+  intro: (typeof LOOK_INTROS)[number]
 }
 /** AppleLauncher's own look */
-export const APPLE_LOOK: Look = { nav: 'sidebar', corners: 'soft', font: 'system', home: 'full', density: 'normal' }
+export const APPLE_LOOK: Look = { nav: 'sidebar', corners: 'soft', font: 'system', home: 'full', density: 'normal', intro: 'reveal' }
 
 /** Ready styles: one click gives a launcher that does not look like AppleLauncher. */
 export const LOOK_PRESETS = [
-  { id: 'arena', look: { nav: 'top', corners: 'square', font: 'mono', home: 'focus', density: 'normal' }, accent: '#ff375f', theme: 'dark' },
-  { id: 'bubble', look: { nav: 'dock', corners: 'round', font: 'rounded', home: 'focus', density: 'large' }, accent: '#bf5af2', theme: 'dark' },
-  { id: 'studio', look: { nav: 'rail', corners: 'sharp', font: 'system', home: 'full', density: 'compact' }, accent: '#30d158', theme: 'light' },
+  { id: 'arena', look: { nav: 'top', corners: 'square', font: 'mono', home: 'focus', density: 'normal', intro: 'type' }, accent: '#ff375f', theme: 'dark' },
+  { id: 'bubble', look: { nav: 'dock', corners: 'round', font: 'rounded', home: 'focus', density: 'large', intro: 'zoom' }, accent: '#bf5af2', theme: 'dark' },
+  { id: 'studio', look: { nav: 'rail', corners: 'sharp', font: 'system', home: 'full', density: 'compact', intro: 'blocks' }, accent: '#30d158', theme: 'light' },
   { id: 'classic', look: APPLE_LOOK, accent: '#0a84ff', theme: 'dark' }
 ] as const satisfies readonly { id: string; look: Look; accent: string; theme: 'dark' | 'light' }[]
 
@@ -41,7 +44,8 @@ export function normalizeLook(raw: unknown): Look {
     corners: pick(LOOK_CORNERS, r.corners, APPLE_LOOK.corners),
     font: pick(LOOK_FONTS, r.font, APPLE_LOOK.font),
     home: pick(LOOK_HOMES, r.home, APPLE_LOOK.home),
-    density: pick(LOOK_DENSITY, r.density, APPLE_LOOK.density)
+    density: pick(LOOK_DENSITY, r.density, APPLE_LOOK.density),
+    intro: pick(LOOK_INTROS, r.intro, APPLE_LOOK.intro)
   }
 }
 

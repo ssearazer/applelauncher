@@ -3,8 +3,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Boxes, Check, CircleUserRound, Copy, ExternalLink, FolderOpen, Hammer, ImagePlus, Layers, MessagesSquare, Play, Save, Server, ServerCog, Sparkles, Upload, Users, Wand2 } from 'lucide-react'
-import { BRAND_ACCENTS, BRAND_FEATURES, LOOK_CORNERS, LOOK_FONTS, LOOK_HOMES, LOOK_NAV, LOOK_PRESETS, brandId, type Look, brandProblems, defaultBrand, designPrompt, modrinthId, normalizeBrand, safeCss, type Brand, type BrandFeature } from '../../../shared/brand'
+import { BRAND_ACCENTS, BRAND_FEATURES, LOOK_CORNERS, LOOK_FONTS, LOOK_HOMES, LOOK_INTROS, LOOK_NAV, LOOK_PRESETS, brandId, type Look, brandProblems, defaultBrand, designPrompt, modrinthId, normalizeBrand, safeCss, type Brand, type BrandFeature } from '../../../shared/brand'
 import { applyLook, previewLook } from '../brand'
+import { BrandIntroArt, introTimes } from '../components/Intro'
 import { api, useApp } from '../state'
 import { Button, Input, PageHeader, Progress, Segmented, Toggle, cx } from '../ui'
 
@@ -46,6 +47,8 @@ export function Builder() {
   const [answer, setAnswer] = useState(brand.css)
   // the window itself shows the launcher being made: menu, corners, font, colour, picture
   const [live, setLive] = useState(true)
+  // the start animation being watched (a key, so pressing again replays it)
+  const [watching, setWatching] = useState(0)
 
   useEffect(() => void api.builder.can().then(setCan, () => undefined), [])
   useEffect(() => {
@@ -269,6 +272,18 @@ export function Builder() {
                       ))}
                     </div>
                   </Field>
+                  <Field label={L('Анимация при запуске', 'Start animation')} hint={L('С названием и иконкой твоего лаунчера', 'With your launcher\'s name and icon')}>
+                    <div className="grid grid-cols-5 gap-2">
+                      {LOOK_INTROS.map((k) => (
+                        <Variant key={k} on={brand.look.intro === k} onClick={() => { set({ look: { ...brand.look, intro: k } }); if (k !== 'none') setWatching((w) => w + 1) }} label={INTRO_TEXT[k][en ? 1 : 0]}>
+                          <span className="grid h-[52px] place-items-center text-[22px]">{INTRO_TEXT[k][2]}</span>
+                        </Variant>
+                      ))}
+                    </div>
+                    {brand.look.intro !== 'none' && (
+                      <Button size="sm" className="self-start" onClick={() => setWatching((w) => w + 1)}><Play size={13} /> {L('Посмотреть', 'Watch')}</Button>
+                    )}
+                  </Field>
                   <Field label={L('Скругления', 'Corners')}>
                     <div className="grid grid-cols-4 gap-2">
                       {LOOK_CORNERS.map((c) => (
@@ -404,8 +419,28 @@ export function Builder() {
           </AnimatePresence>
         </section>
       </div>
+      {watching > 0 && brand.look.intro !== 'none' && (
+        <IntroPreview key={watching} kind={brand.look.intro} name={brand.name || L('Мой лаунчер', 'My launcher')} icon={icon} onDone={() => setWatching(0)} />
+      )}
     </div>
   )
+}
+
+/** Plays a start animation over the window, as the made launcher will when it opens. A click closes it. */
+function IntroPreview({ kind, name, icon, onDone }: { kind: Look['intro']; name: string; icon?: string; onDone: () => void }) {
+  useEffect(() => {
+    const end = setTimeout(onDone, introTimes(kind, name).end * 1000 + 300)
+    return () => clearTimeout(end)
+  }, [kind, name, onDone])
+  return (
+    <motion.div className="fixed inset-0 z-[100] flex items-center justify-center bg-bg" initial={{ opacity: 0 }} animate={{ opacity: 1 }} onClick={onDone} role="presentation">
+      <BrandIntroArt kind={kind} name={name} icon={icon} />
+    </motion.div>
+  )
+}
+
+const INTRO_TEXT: Record<Look['intro'], [string, string, string]> = {
+  reveal: ['Плавная', 'Smooth', '✨'], zoom: ['Взрыв', 'Burst', '💥'], type: ['Печать', 'Typing', '⌨️'], blocks: ['Блоки', 'Blocks', '🧱'], none: ['Без анимации', 'None', '⏭️']
 }
 
 const FEATURE_TEXT: Record<BrandFeature, [string, string, string, string]> = {

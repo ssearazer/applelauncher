@@ -38,7 +38,8 @@ test('problems in plain words', () => {
 })
 
 test('look and background are checked', () => {
-  assert.deepEqual(normalizeLook({ nav: 'dock', corners: 'blob', font: 'mono' }), { ...APPLE_LOOK, nav: 'dock', font: 'mono' })
+  assert.deepEqual(normalizeLook({ nav: 'dock', corners: 'blob', font: 'mono', intro: 'zoom' }), { ...APPLE_LOOK, nav: 'dock', font: 'mono', intro: 'zoom' })
+  assert.equal(normalizeLook({ intro: 'apple' }).intro, 'reveal')
   assert.deepEqual(normalizeLook(null), APPLE_LOOK)
   assert.equal(safeBackground('data:image/jpeg;base64,AAAA'), 'data:image/jpeg;base64,AAAA')
   assert.equal(safeBackground('https://x.y/a.jpg'), undefined)
