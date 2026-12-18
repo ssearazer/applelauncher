@@ -10,6 +10,10 @@ const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron')
 const { spawn, execFile } = require('node:child_process')
 const fs = require('node:fs')
 const fsp = require('node:fs/promises')
+// Electron's own fs opens any app.asar it walks past as an archive and keeps it open: the installed copy's
+// resources\app.asar then cannot be moved and the old version's uninstaller fails with code 2.
+// Everything that looks into the install folder uses the plain file system instead.
+const rawFsp = require('original-fs').promises
 const os = require('node:os')
 const path = require('node:path')
 
@@ -67,7 +71,7 @@ async function checkDir(input) {
 
   let target = dir
   try {
-    const items = await fsp.readdir(dir)
+    const items = await rawFsp.readdir(dir)
     const hasApp = items.some((n) => n.toLowerCase() === `${NAME}.exe`.toLowerCase())
     if (items.length && !hasApp && path.win32.basename(dir).toLowerCase() !== NAME.toLowerCase()) target = path.win32.join(dir, NAME)
   } catch {
@@ -99,8 +103,8 @@ async function checkDir(input) {
 async function folderSize(dir) {
   let total = 0
   try {
-    const entries = await fsp.readdir(dir, { recursive: true, withFileTypes: true })
-    const sizes = await Promise.all(entries.filter((e) => e.isFile()).map((e) => fsp.stat(path.join(e.parentPath ?? e.path, e.name)).then((s) => s.size, () => 0)))
+    const entries = await rawFsp.readdir(dir, { recursive: true, withFileTypes: true })
+    const sizes = await Promise.all(entries.filter((e) => e.isFile()).map((e) => rawFsp.stat(path.join(e.parentPath ?? e.path, e.name)).then((s) => s.size, () => 0)))
     for (const n of sizes) total += n
   } catch {
     /* not there yet */
