@@ -1202,8 +1202,10 @@ async function brandSetup(): Promise<void> {
 
 app.whenReady().then(() => {
   // only the launcher's own window may use the microphone and camera (voice and round video messages); nothing else is allowed
-  session.defaultSession.setPermissionRequestHandler((w, p, cb) => cb(p === 'media' && !!win && w === win.webContents))
-  session.defaultSession.setPermissionCheckHandler((w, p) => p === 'media' && !!win && w === win.webContents)
+  // ...and writing to the clipboard ("Copy" buttons); reading it stays closed
+  const allowed = (p: string) => p === 'media' || p === 'clipboard-sanitized-write'
+  session.defaultSession.setPermissionRequestHandler((w, p, cb) => cb(allowed(p) && !!win && w === win.webContents))
+  session.defaultSession.setPermissionCheckHandler((w, p) => allowed(p) && !!win && w === win.webContents)
   chat.serveScheme()
   void chat.trimCache().catch(() => undefined)
   registerIpc()

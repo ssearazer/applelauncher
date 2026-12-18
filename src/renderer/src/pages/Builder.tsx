@@ -70,7 +70,7 @@ export function Builder() {
   }
 
   const copyPrompt = async () => {
-    await navigator.clipboard.writeText(designPrompt(brand, wish))
+    if (!(await attempt(async () => (await navigator.clipboard.writeText(designPrompt(brand, wish)), true)))) return
     toast(L('Промпт скопирован. Вставь его в любой ИИ', 'Prompt copied. Paste it into any AI'))
   }
   const tryDesign = () => {
