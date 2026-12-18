@@ -4,7 +4,7 @@ import { autoBackup } from './worlds'
 import { perfPlan } from './perf'
 import { prepareOverlay } from './overlay'
 import {
-  getVersionList, installTask, installDependenciesTask, installFabric, installQuiltVersion, getForgeVersionList,
+  getVersionList, installTask, installDependenciesTask, installFabric, installQuiltVersion,
   installForgeTask, installNeoForgedTask, getLoaderArtifactListFor, getQuiltLoaderVersionsByMinecraft,
   installJavaRuntimeTask, type JavaRuntimeManifest, type MinecraftVersion
 } from '@xmcl/installer'
@@ -17,7 +17,8 @@ import { basename, join } from 'node:path'
 import type { Instance, InstalledVersion, LaunchState, Loader, McVersion } from '../shared/types'
 import { ensureFresh } from './accounts'
 import { getInstance, getInstances, getSettings, instanceDir, logsDir, gameRoot, updateInstance } from './store'
-import { getJson } from './net'
+import { getJson, request } from './net'
+import { forgeArtifact, forgeVersionsFor } from '../shared/forge'
 import { ensureInServerList } from './serverlist'
 import { errorText, neoForgeMatches, splitArgs } from '../shared/pure'
 import { javaExecutable, mojangRuntimePlatform } from '../shared/platform'
@@ -46,6 +47,20 @@ export async function versionMeta(mc: string): Promise<{ server?: { url: string;
   return { server: j.downloads?.server, java: j.javaVersion ?? { component: 'jre-legacy', majorVersion: 8 } }
 }
 
+const FORGE_MAVEN = 'https://maven.minecraftforge.net/net/minecraftforge/forge'
+let forgeCache: { at: number; xml: string; promos: Record<string, string> } | undefined
+/** Forge builds for a game version, from Forge's own maven (kept for 10 minutes). */
+async function forgeVersions(mc: string): Promise<string[]> {
+  if (!forgeCache || Date.now() - forgeCache.at > 600_000) {
+    const [xml, promos] = await Promise.all([
+      request(`${FORGE_MAVEN}/maven-metadata.xml`).then((r) => r.text()),
+      getJson<{ promos: Record<string, string> }>('https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json').then((r) => r.promos, () => ({}))
+    ])
+    forgeCache = { at: Date.now(), xml, promos }
+  }
+  return forgeVersionsFor(forgeCache.xml, mc, forgeCache.promos)
+}
+
 export async function listLoaderVersions(loader: Loader, mc: string): Promise<string[]> {
   switch (loader) {
     case 'vanilla':
@@ -55,7 +70,7 @@ export async function listLoaderVersions(loader: Loader, mc: string): Promise<st
     case 'quilt':
       return (await getQuiltLoaderVersionsByMinecraft({ minecraftVersion: mc })).map((a) => a.loader.version)
     case 'forge':
-      return (await getForgeVersionList({ minecraft: mc })).versions.map((v) => v.version)
+      return forgeVersions(mc)
     case 'neoforge': {
       const r = await getJson<{ versions: string[] }>('https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge')
       return r.versions.filter((v) => neoForgeMatches(v, mc)).reverse()
@@ -250,9 +265,14 @@ export async function prepare(inst: Instance, emit: Emit, cancelled?: () => bool
         versionId = await installQuiltVersion({ minecraftVersion: inst.minecraft, version: lv!, minecraft: root })
         break
       case 'forge': {
-        const fv = (await getForgeVersionList({ minecraft: inst.minecraft })).versions.find((v) => v.version === lv)
-        if (!fv) throw new Error(`Forge ${lv} не найден`)
-        versionId = await run(installForgeTask(fv, root, { java, dispatcher }), progress('Forge'))
+        const art = lv && (await forgeVersions(inst.minecraft)).includes(lv) ? forgeArtifact(forgeCache!.xml, inst.minecraft, lv) : undefined
+        if (!lv || !art) throw new Error(`Forge ${lv} для Minecraft ${inst.minecraft} не найден`)
+        // the installer comes straight from Forge's maven over https, checked against the maven's own sha1;
+        // the oldest builds (1.4 and earlier) are a different kind of file, so the library picks those itself
+        const legacy = /^1\.[0-4](\.|$)/.test(inst.minecraft)
+        const url = `${FORGE_MAVEN}/${art}/forge-${art}-installer.jar`
+        const sha1 = legacy ? undefined : await request(`${url}.sha1`).then((r) => r.text()).then((t) => t.trim().slice(0, 40)).catch(() => undefined)
+        versionId = await run(installForgeTask({ mcversion: inst.minecraft, version: lv, ...(legacy ? {} : { installer: { path: url, ...(sha1 && /^[0-9a-f]{40}$/.test(sha1) ? { sha1 } : {}) } }) }, root, { java, dispatcher }), progress('Forge'))
         break
       }
       case 'neoforge':
