@@ -45,3 +45,15 @@ test('look and background are checked', () => {
   assert.equal(safeBackground('https://x.y/a.jpg'), undefined)
   assert.equal(normalizeBrand({ name: 'Craft', background: 'javascript:alert(1)' }).background, undefined)
 })
+
+test('a launcher in Rust, Python or C++ keeps only what it can do', () => {
+  assert.equal(normalizeBrand({ name: 'Craft' }).base, 'electron')
+  assert.equal(normalizeBrand({ name: 'Craft', base: 'go' }).base, 'electron')
+  const b = normalizeBrand({ name: 'Craft', base: 'rust', features: ['packs', 'friends', 'servers', 'forum'] })
+  assert.equal(b.base, 'rust')
+  assert.deepEqual(b.features, ['packs', 'servers'])
+  assert.deepEqual(normalizeBrand({ name: 'Craft', base: 'electron', features: ['friends'] }).features, ['friends'])
+  assert.match(brandProblems(normalizeBrand({ name: 'Craft', base: 'cpp', pack: { minecraft: '1.20.1', loader: 'forge' } }))[0], /Forge/)
+  assert.match(brandProblems(normalizeBrand({ name: 'Craft', base: 'python', pack: { minecraft: '1.20.1', loader: 'fabric', modrinth: 'fabulously-optimized' } }))[0], /Modrinth/)
+  assert.deepEqual(brandProblems(normalizeBrand({ name: 'Craft', base: 'python', pack: { minecraft: '1.20.1', loader: 'quilt' } })), [])
+})

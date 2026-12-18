@@ -1,0 +1,75 @@
+name: Native launchers
+# Builds the three ready-made launchers the builder uses for Rust, Python and C++ (see native/README.md):
+# native-rust.zip, native-python.zip, native-cpp.zip — the program, the ui folder and its source code.
+# Called by release.yml after a release is published (the archives are added to it); a push that changes native/
+# only builds them, to catch a broken build early.
+on:
+  push:
+    branches: [main]
+    paths: ['native/**', '.github/workflows/native.yml']
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: [rust, python, cpp]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - if: matrix.lang == 'rust'
+        working-directory: native/rust
+        run: cargo build --release && mkdir -p ../out && cp target/release/launcher.exe ../out/
+      - if: matrix.lang == 'python'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - if: matrix.lang == 'python'
+        working-directory: native/python
+        run: |
+          pip install -r requirements.txt
+          pyinstaller --noconfirm launcher.spec
+          mkdir -p ../out && cp -r dist/launcher/. ../out/
+      - if: matrix.lang == 'cpp'
+        working-directory: native/cpp
+        run: |
+          cmake -B build -A x64
+          cmake --build build --config Release
+          mkdir -p ../out && cp build/Release/launcher.exe ../out/
+      - name: Pack
+        working-directory: native
+        run: |
+          cp -r ui out/ui
+          # the launcher's own source code, so whoever made it can change anything
+          mkdir -p out/source
+          git archive --format=tar HEAD "native/${{ matrix.lang }}" native/ui native/README.md | tar -x -C out/source --strip-components=1
+          cd out && 7z a -tzip -mx=9 "../native-${{ matrix.lang }}.zip" . > /dev/null
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.lang }}
+          path: native/native-${{ matrix.lang }}.zip
+  publish:
+    if: inputs.tag != ''
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: native-*
+          merge-multiple: true
+          path: assets
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ inputs.tag }}" assets/*.zip --clobber --repo "${{ github.repository }}"

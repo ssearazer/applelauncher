@@ -160,6 +160,14 @@ jobs:
           prerelease: ${{ github.event_name == 'workflow_dispatch' }}
           body_path: build/release-notes.md
           files: assets/*
+  # the builder's ready-made Rust, Python and C++ launchers, added to the release (a failure here does not stop the release)
+  native:
+    needs: release
+    permissions:
+      contents: write
+    uses: ./.github/workflows/native.yml
+    with:
+      tag: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.ref_name }}
   # both Windows files go to VirusTotal and the release text gets links to the reports.
   # Needs the VT_API_KEY secret (a free VirusTotal account's API key); without it this job is skipped.
   virustotal:

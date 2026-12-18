@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Boxes, Check, CircleUserRound, Copy, ExternalLink, FolderOpen, Hammer, ImagePlus, Layers, MessagesSquare, Play, Save, Server, ServerCog, Sparkles, Upload, Users, Wand2 } from 'lucide-react'
-import { BRAND_ACCENTS, BRAND_FEATURES, LOOK_CORNERS, LOOK_FONTS, LOOK_HOMES, LOOK_INTROS, LOOK_NAV, LOOK_PRESETS, brandId, type Look, brandProblems, defaultBrand, designPrompt, modrinthId, normalizeBrand, safeCss, type Brand, type BrandFeature } from '../../../shared/brand'
+import { BRAND_ACCENTS, BRAND_FEATURES, NATIVE_FEATURES, isNative, type BrandBase, LOOK_CORNERS, LOOK_FONTS, LOOK_HOMES, LOOK_INTROS, LOOK_NAV, LOOK_PRESETS, brandId, type Look, brandProblems, defaultBrand, designPrompt, modrinthId, normalizeBrand, safeCss, type Brand, type BrandFeature } from '../../../shared/brand'
 import { applyLook, letterIcon, previewLook } from '../brand'
 import { BrandIntroArt, introTimes } from '../components/Intro'
 import { api, useApp } from '../state'
@@ -80,6 +80,16 @@ export function Builder() {
     setResult(undefined)
     // plain merge while typing (spaces stay where they are); everything is checked again when building
     setBrand((b) => ({ ...b, ...patch, ...(patch.name !== undefined ? { id: brandId(patch.name) } : {}) }))
+  }
+  /** another base: what it cannot do is switched off right away, so the next steps only show what works */
+  const setBase = (base: BrandBase) => {
+    const native = base !== 'electron'
+    const pack = brand.pack
+    set({
+      base,
+      ...(native ? { features: brand.features.filter((f) => NATIVE_FEATURES.includes(f)) } : {}),
+      ...(native && pack ? { pack: { minecraft: pack.minecraft, loader: pack.loader === 'forge' || pack.loader === 'neoforge' ? 'vanilla' : pack.loader } } : {})
+    })
   }
   const problems = useMemo(() => brandProblems(brand), [brand])
   // no picture chosen: the launcher still gets an icon of its own, never AppleLauncher's
@@ -172,11 +182,17 @@ export function Builder() {
                 <>
                   <p className="text-[13px] text-muted">{L('Основа — то, на чём работает лаунчер внутри. Ничего устанавливать не нужно: всё уже есть в AppleLauncher.', 'The base is what runs the launcher inside. Nothing to install: AppleLauncher already has it.')}</p>
                   <div className="grid grid-cols-2 gap-3">
-                    <Choice active title="Electron" text={L('Готово. Все функции AppleLauncher, сборка за секунды', 'Ready. Every AppleLauncher feature, builds in seconds')} badge={L('Выбрано', 'Selected')} />
-                    <Choice disabled title="Rust (Tauri)" text={L('Лёгкий лаунчер на 10 МБ', 'A light 10 MB launcher')} badge={L('Скоро', 'Soon')} />
-                    <Choice disabled title="Python" text={L('Для тех, кто учит Python и хочет править код', 'For people learning Python who want to edit the code')} badge={L('Позже', 'Later')} />
-                    <Choice disabled title="C++" text={L('Самый быстрый, но самый сложный', 'Fastest, but hardest')} badge={L('Позже', 'Later')} />
+                    {BASES.map((x) => (
+                      <Choice key={x.id} active={brand.base === x.id} onClick={() => setBase(x.id)} title={x.title}
+                        text={L(x.ru, x.en)} badge={brand.base === x.id ? L('Выбрано', 'Selected') : x.size} />
+                    ))}
                   </div>
+                  {isNative(brand) && (
+                    <p className="rounded-[12px] border border-line p-3 text-[12px] text-muted">
+                      {L('Лаунчер на ' + BASES.find((x) => x.id === brand.base)!.title + ' умеет: вход по нику и через Microsoft, сборки (без модов, Fabric, Quilt), серверы и весь дизайн. Друзья, форум, каталог модов и хостинг есть только в Electron. Рядом с программой будет папка source — исходный код, его можно менять.',
+                        'A ' + BASES.find((x) => x.id === brand.base)!.title + ' launcher has: nickname and Microsoft sign-in, profiles (vanilla, Fabric, Quilt), servers and the whole design. Friends, forum, mod catalog and hosting are Electron-only. Next to the program is a source folder with the code you can change.')}
+                    </p>
+                  )}
                 </>
               )}
 
@@ -184,7 +200,7 @@ export function Builder() {
                 <>
                   <p className="text-[13px] text-muted">{L('Включи то, что нужно твоим игрокам. Главная и настройки есть всегда.', 'Turn on what your players need. Home and Settings are always there.')}</p>
                   <div className="grid grid-cols-2 gap-3">
-                    {BRAND_FEATURES.map((f) => {
+                    {BRAND_FEATURES.filter((f) => !isNative(brand) || NATIVE_FEATURES.includes(f)).map((f) => {
                       const Icon = FEATURE_ICON[f]
                       const on = brand.features.includes(f)
                       return (
@@ -368,7 +384,7 @@ export function Builder() {
                     <div className="min-w-0">
                       <div className="truncate text-[16px] font-semibold">{brand.name || L('Без названия', 'Untitled')}</div>
                       <div className="text-[12px] text-muted">
-                        {brand.features.length} {L('функций', 'features')} · {brand.auth === 'offline' ? L('вход по нику', 'nickname sign-in') : brand.auth === 'both' ? L('ник или Microsoft', 'nickname or Microsoft') : 'Microsoft'}
+                        {BASES.find((x) => x.id === brand.base)?.title} · {brand.features.length} {L('функций', 'features')} · {brand.auth === 'offline' ? L('вход по нику', 'nickname sign-in') : brand.auth === 'both' ? L('ник или Microsoft', 'nickname or Microsoft') : 'Microsoft'}
                         {brand.server ? ` · ${brand.server.address}` : ''}
                         {brand.pack ? ` · Minecraft ${brand.pack.minecraft}` : ''}
                       </div>
@@ -466,15 +482,22 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   )
 }
 
-function Choice({ title, text, badge, active, disabled }: { title: string; text: string; badge: string; active?: boolean; disabled?: boolean }) {
+const BASES: { id: BrandBase; title: string; size: string; ru: string; en: string }[] = [
+  { id: 'electron', title: 'Electron', size: '~100 МБ', ru: 'Все функции AppleLauncher: друзья, форум, моды, хостинг', en: 'Every AppleLauncher feature: friends, forum, mods, hosting' },
+  { id: 'rust', title: 'Rust', size: '~3 МБ', ru: 'Лёгкий и быстрый. Сборки, серверы и твой дизайн', en: 'Light and fast. Profiles, servers and your design' },
+  { id: 'python', title: 'Python', size: '~25 МБ', ru: 'Код на Python внутри — легко поменять, если учишь Python', en: 'Python code inside: easy to change if you are learning Python' },
+  { id: 'cpp', title: 'C++', size: '~2 МБ', ru: 'Самый маленький. Код на C++ внутри', en: 'The smallest. C++ code inside' }
+]
+
+function Choice({ title, text, badge, active, disabled, onClick }: { title: string; text: string; badge: string; active?: boolean; disabled?: boolean; onClick?: () => void }) {
   return (
-    <div aria-disabled={disabled} className={cx('flex flex-col gap-1 rounded-[14px] border p-3.5', active ? 'border-accent/60 bg-hover' : 'border-line', disabled && 'opacity-55')}>
+    <button type="button" aria-pressed={active} disabled={disabled} onClick={onClick} className={cx('flex flex-col gap-1 rounded-[14px] border p-3.5 text-left transition-colors', active ? 'border-accent/60 bg-hover' : 'border-line hover:bg-hover', disabled && 'opacity-55')}>
       <div className="flex items-center justify-between gap-2">
         <span className="text-[14px] font-semibold">{title}</span>
         <span className={cx('rounded-full px-2 py-0.5 text-[11px] font-medium', active ? 'bg-accent text-accent-fg' : 'border border-line text-muted')}>{badge}</span>
       </div>
       <span className="text-[12px] text-muted">{text}</span>
-    </div>
+    </button>
   )
 }
 
@@ -518,10 +541,14 @@ function ServerStep({ brand, set, L }: { brand: Brand; set: (p: Partial<Brand>) 
               <select value={pack.minecraft} onChange={(e) => set({ pack: { ...pack, minecraft: e.target.value } })} aria-label={L('Версия Minecraft', 'Minecraft version')} className="h-9 rounded-[10px] border border-line bg-surface px-2 text-[13px]">
                 {(versions.length ? versions : [pack.minecraft]).map((v) => <option key={v} value={v}>{v}</option>)}
               </select>
-              <Segmented label={L('Загрузчик', 'Loader')} value={pack.loader} onChange={(v) => set({ pack: { ...pack, loader: v } })} options={(['vanilla', 'fabric', 'forge', 'neoforge'] as const).map((l) => ({ value: l, label: l === 'vanilla' ? L('Без модов', 'Vanilla') : l[0].toUpperCase() + l.slice(1) }))} />
+              <Segmented label={L('Загрузчик', 'Loader')} value={pack.loader} onChange={(v) => set({ pack: { ...pack, loader: v } })} options={(isNative(brand) ? (['vanilla', 'fabric', 'quilt'] as const) : (['vanilla', 'fabric', 'forge', 'neoforge'] as const)).map((l) => ({ value: l, label: l === 'vanilla' ? L('Без модов', 'Vanilla') : l[0].toUpperCase() + l.slice(1) }))} />
             </div>
-            <Input value={link} onChange={(e) => { setLink(e.target.value); set({ pack: { ...pack, modrinth: modrinthId(e.target.value) || undefined } }) }} placeholder={L('Ссылка на сборку с Modrinth (необязательно)', 'Modrinth modpack link (optional)')} aria-label="Modrinth" />
-            <p className="text-[12px] text-muted">{L('Со ссылкой на сборку Modrinth лаунчер сам скачает её при первом запуске (версия возьмётся из сборки).', 'With a Modrinth modpack link the launcher downloads it on first start (the version comes from the pack).')}</p>
+            {!isNative(brand) && (
+              <>
+                <Input value={link} onChange={(e) => { setLink(e.target.value); set({ pack: { ...pack, modrinth: modrinthId(e.target.value) || undefined } }) }} placeholder={L('Ссылка на сборку с Modrinth (необязательно)', 'Modrinth modpack link (optional)')} aria-label="Modrinth" />
+                <p className="text-[12px] text-muted">{L('Со ссылкой на сборку Modrinth лаунчер сам скачает её при первом запуске (версия возьмётся из сборки).', 'With a Modrinth modpack link the launcher downloads it on first start (the version comes from the pack).')}</p>
+              </>
+            )}
           </>
         )}
       </div>

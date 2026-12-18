@@ -6,6 +6,13 @@ export type BrandFeature = (typeof BRAND_FEATURES)[number]
 export const BRAND_AUTH = ['offline', 'microsoft', 'both'] as const
 export type BrandAuth = (typeof BRAND_AUTH)[number]
 export const BRAND_LOADERS = ['vanilla', 'fabric', 'forge', 'neoforge', 'quilt'] as const
+/** what the made launcher is written in: AppleLauncher's own Electron program, or a small one in Rust, Python or C++ (native/) */
+export const BRAND_BASES = ['electron', 'rust', 'python', 'cpp'] as const
+export type BrandBase = (typeof BRAND_BASES)[number]
+/** what the small Rust / Python / C++ launchers can do */
+export const NATIVE_FEATURES: readonly BrandFeature[] = ['packs', 'servers']
+export const NATIVE_LOADERS: readonly string[] = ['vanilla', 'fabric', 'quilt']
+export const isNative = (b: { base: BrandBase }) => b.base !== 'electron'
 
 /* ---------- the look: the frame of the window, not just its colours ---------- */
 export const LOOK_NAV = ['sidebar', 'rail', 'top', 'dock'] as const
@@ -55,6 +62,7 @@ export const safeBackground = (v: unknown): string | undefined =>
 
 export interface Brand {
   v: 1
+  base: BrandBase
   /** folder name for the launcher's data: latin letters, digits and dashes */
   id: string
   name: string
@@ -79,7 +87,7 @@ export interface Brand {
 export const BRAND_ACCENTS = ['#0a84ff', '#30d158', '#ff9f0a', '#ff375f', '#bf5af2', '#64d2ff', '#ffd60a', '#ffffff'] as const
 
 export const defaultBrand = (): Brand => ({
-  v: 1, id: '', name: '', accent: LOOK_PRESETS[0].accent, theme: 'dark', features: ['packs', 'mods', 'servers', 'friends'],
+  v: 1, base: 'electron', id: '', name: '', accent: LOOK_PRESETS[0].accent, theme: 'dark', features: ['packs', 'mods', 'servers', 'friends'],
   auth: 'offline', msClientId: '', welcome: '', css: '', look: { ...LOOK_PRESETS[0].look }
 })
 
@@ -104,6 +112,9 @@ export function brandProblems(b: Brand): string[] {
   else if (RESERVED.test(b.name)) out.push('В названии нельзя использовать Minecraft, Mojang, Microsoft или AppleLauncher: это чужие торговые марки')
   if (b.auth !== 'offline' && !GUID.test(b.msClientId.trim())) out.push('Для входа через Microsoft вставьте Client ID своего приложения Azure или выберите «Без входа Microsoft»')
   if (b.server && !b.server.address.trim()) out.push('Укажите адрес сервера или уберите сервер')
+  if (isNative(b) && b.pack && !NATIVE_LOADERS.includes(b.pack.loader))
+    out.push('Forge и NeoForge есть только в лаунчере на Electron. Выберите Fabric, Quilt или игру без модов')
+  if (isNative(b) && b.pack?.modrinth) out.push('Модпаки Modrinth есть только в лаунчере на Electron. Уберите модпак или выберите Electron')
   return out
 }
 
@@ -131,13 +142,17 @@ export function normalizeBrand(raw: unknown): Brand {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   const d = defaultBrand()
   const name = clean(r.name, 40)
-  const features = Array.isArray(r.features) ? BRAND_FEATURES.filter((f) => (r.features as unknown[]).includes(f)) : d.features
+  const base = pick(BRAND_BASES, r.base, 'electron')
+  const all = Array.isArray(r.features) ? BRAND_FEATURES.filter((f) => (r.features as unknown[]).includes(f)) : d.features
+  // the small launchers have only profiles and servers
+  const features = base === 'electron' ? all : all.filter((f) => NATIVE_FEATURES.includes(f))
   const srv = r.server as Record<string, unknown> | undefined
   const pack = r.pack as Record<string, unknown> | undefined
   const mcv = clean(pack?.minecraft, 20)
   const modrinth = clean(pack?.modrinth, 80)
   return {
     v: 1,
+    base,
     id: typeof r.id === 'string' && /^[a-z0-9-]{3,32}$/.test(r.id) ? r.id : brandId(name),
     name,
     accent: /^#[0-9a-f]{6}$/i.test(String(r.accent)) ? String(r.accent).toLowerCase() : d.accent,
@@ -181,7 +196,7 @@ export function designPrompt(b: Brand, wish: string): string {
 --bg-image (картинка или градиент на фоне окна, например linear-gradient(...)).
 
 Классы, которые тоже можно стилизовать:
-aside (боковая панель с разделами), main (содержимое страницы), button,
+aside или nav (меню с разделами), main (содержимое страницы), button,
 .glass (стеклянные панели и окна), h1, h2 (заголовки), input, textarea, select, body (фон).
 Можно добавлять анимации (@keyframes, transition), скругления (border-radius), шрифты из системы (font-family).
 

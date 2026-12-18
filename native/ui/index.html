@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <!-- The window of the launcher. The same page runs in the Rust, Python and C++ versions:
+       each of them only gives it the brand and does the work (downloads, sign-in, starting the game). -->
+  <link rel="stylesheet" href="style.css" />
+  <title>Launcher</title>
+</head>
+<body>
+  <div id="intro" hidden></div>
+  <div id="app" class="app">
+    <nav id="nav" class="nav"></nav>
+    <main id="main" class="main"></main>
+  </div>
+  <div id="modal" class="modal" hidden></div>
+  <div id="toast" class="toast" hidden></div>
+  <style id="brand-css"></style>
+  <script src="app.js"></script>
+</body>
+</html>
