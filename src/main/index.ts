@@ -11,7 +11,7 @@ import { isPublicServer, parseAddress, serverFromLog } from '../shared/servers'
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { homedir, release } from 'node:os'
-import { isAbsolute, join } from 'node:path'
+import { dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { BACKDROPS, SUPPORTER_THEMES, THEME_IDS, nativePalette, themeOpen } from '../shared/themes'
 import { HERO_STYLES, LOADERS, PERF_PROFILES, SOUND_THEMES, MOD_SORTS, PACK_ICONS, type FriendsView, type JobState, type LaunchState, type Settings } from '../shared/types'
@@ -1087,6 +1087,34 @@ function registerIpc() {
     const exe = inOutput(p)
     if (!exe.toLowerCase().endsWith('.exe') || !existsSync(exe)) throw new Error('Лаунчер не найден, соберите его заново')
     spawn(exe, [], { detached: true, stdio: 'ignore' }).unref()
+  })
+  // someone who installed AppleLauncher only to make their own launcher may remove it afterwards; the made launcher is a separate copy
+  // in the output folder and keeps working. Only the installed Windows AppleLauncher has an uninstaller (made launchers never ask).
+  const uninstaller = () => (process.platform === 'win32' && app.isPackaged && !brand ? join(dirname(process.execPath), `Uninstall ${app.getName()}.exe`) : undefined)
+  handle('builder:canUninstall', [], () => {
+    const u = uninstaller()
+    return !!u && existsSync(u)
+  })
+  handle('builder:uninstall', [], async () => {
+    const u = uninstaller()
+    if (!u || !existsSync(u)) throw new Error('Удалить можно только установленный AppleLauncher')
+    const en = getSettings().language === 'en'
+    const r = await dialog.showMessageBox(win!, {
+      type: 'question',
+      buttons: en ? ['Remove AppleLauncher', 'Keep it'] : ['Удалить AppleLauncher', 'Оставить'],
+      defaultId: 1,
+      cancelId: 1,
+      title: en ? 'Remove AppleLauncher?' : 'Удалить AppleLauncher?',
+      message: en ? 'Remove AppleLauncher from this computer?' : 'Удалить AppleLauncher с компьютера?',
+      detail: en
+        ? `Your launcher stays in ${builder.outputRoot()} and keeps working. You can get AppleLauncher back at applelauncher.site.`
+        : `Твой лаунчер останется в папке ${builder.outputRoot()} и будет работать. Вернуть AppleLauncher можно с сайта applelauncher.site.`
+    })
+    if (r.response !== 0) return false
+    // the uninstaller shows its own window; AppleLauncher closes so its files can be removed
+    spawn(u, [], { detached: true, stdio: 'ignore' }).unref()
+    setTimeout(() => app.quit(), 400)
+    return true
   })
   handle('builder:save', [brandInput, iconInput], async (b, icon) => {
     const name = typeof b.name === 'string' && b.name.trim() ? b.name.replace(/[\\/:*?"<>|]/g, '_') : 'Мой лаунчер'

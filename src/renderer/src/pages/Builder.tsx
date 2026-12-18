@@ -2,7 +2,7 @@
 // Made for someone who has never programmed: every choice has a sensible default and plain words.
 import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Boxes, Check, CircleUserRound, Copy, ExternalLink, FolderOpen, Hammer, ImagePlus, Layers, MessagesSquare, Play, Save, Server, ServerCog, Sparkles, Upload, Users, Wand2 } from 'lucide-react'
+import { Boxes, Check, CircleUserRound, Copy, ExternalLink, FolderOpen, Hammer, ImagePlus, Layers, MessagesSquare, Play, Save, Server, ServerCog, Sparkles, Trash2, Upload, Users, Wand2 } from 'lucide-react'
 import { BRAND_ACCENTS, BRAND_FEATURES, NATIVE_FEATURES, isNative, type BrandBase, LOOK_CORNERS, LOOK_FONTS, LOOK_HOMES, LOOK_INTROS, LOOK_NAV, LOOK_PRESETS, brandId, type Look, brandProblems, defaultBrand, designPrompt, modrinthId, normalizeBrand, safeCss, type Brand, type BrandFeature } from '../../../shared/brand'
 import { applyLook, letterIcon, previewLook } from '../brand'
 import { BrandIntroArt, introTimes } from '../components/Intro'
@@ -40,6 +40,8 @@ export function Builder() {
   const [step, setStep] = useState<Step>('name')
   const [can, setCan] = useState<{ ok: boolean; reason?: string }>()
   const [result, setResult] = useState<{ dir: string; exe: string; zip: string }>()
+  const [canUninstall, setCanUninstall] = useState(false)
+  useEffect(() => void api.builder.canUninstall().then(setCanUninstall, () => undefined), [])
   const [building, setBuilding] = useState(false)
   // design through an AI
   const [designMode, setDesignMode] = useState<'simple' | 'ai'>(brand.css ? 'ai' : 'simple')
@@ -421,6 +423,14 @@ export function Builder() {
                         {L(' Поменял что-то? Просто собери ещё раз.', ' Changed something? Just build again.')}
                       </p>
                       <Button variant="ghost" size="sm" className="self-start" onClick={() => setResult(undefined)}>{L('Собрать заново', 'Build again')}</Button>
+                      {canUninstall && (
+                        <div className="flex flex-wrap items-center gap-3 rounded-[12px] bg-hover px-3 py-2.5">
+                          <p className="min-w-[220px] flex-1 text-[12px] text-muted">
+                            {L('Ставил AppleLauncher только ради своего лаунчера? Его можно удалить: твой лаунчер — отдельная программа и продолжит работать.', 'Installed AppleLauncher only to make your own launcher? You can remove it: your launcher is a separate program and keeps working.')}
+                          </p>
+                          <Button size="sm" onClick={() => attempt(() => api.builder.uninstall())}><Trash2 size={13} /> {L('Удалить AppleLauncher…', 'Remove AppleLauncher…')}</Button>
+                        </div>
+                      )}
                     </motion.div>
                   )}
                 </>
