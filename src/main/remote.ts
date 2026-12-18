@@ -48,7 +48,8 @@ const stopAgent = () => run('taskkill', ['/IM', AGENT, '/F'])
 function startAgent() {
   const exe = join(dir(), AGENT)
   if (!existsSync(exe)) return
-  spawn(exe, [], { detached: true, stdio: 'ignore', windowsHide: true }).unref()
+  // own working folder: an inherited one (the launcher's install folder) would keep that folder busy and break the next install
+  spawn(exe, [], { cwd: dir(), detached: true, stdio: 'ignore', windowsHide: true }).unref()
 }
 
 /** puts the bundled helper into the user's folder (an update of the launcher can then replace its own files freely) */

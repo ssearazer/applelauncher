@@ -7,7 +7,7 @@
 //   AppleLauncher-Installer-<version>.exe --dry-run    test run: walks through every screen, installs nothing
 //   npm run installer:dev                              the same test run straight from the sources
 const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron')
-const { spawn } = require('node:child_process')
+const { spawn, execFile } = require('node:child_process')
 const fs = require('node:fs')
 const fsp = require('node:fs/promises')
 const os = require('node:os')
@@ -119,6 +119,32 @@ function shortcuts() {
   }
 }
 
+/* Helpers the launcher starts from its data folder (phone remote, playit) outlive it. Older launchers started them with
+   the install folder as their working folder, which keeps that folder busy: the old uninstaller cannot move it and
+   fails with code 2. They are stopped for the install, and the remote helper is started again afterwards. */
+function stopHelpers() {
+  if (process.platform !== 'win32' || !process.env.APPDATA) return Promise.resolve([])
+  const data = path.win32.join(process.env.APPDATA, NAME) + '\\'
+  const ps = `$d='${data.replace(/'/g, "''")}'; $r=@(); Get-CimInstance Win32_Process | ? { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($d, 'CurrentCultureIgnoreCase') } | % { $r += $_.ExecutablePath; Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; $r -join '|'`
+  return new Promise((resolve) =>
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, timeout: 15000 }, (_e, out) => {
+      const stopped = String(out || '').trim().split('|').filter(Boolean)
+      if (stopped.length) log('stopped helpers', stopped.join(', '))
+      setTimeout(() => resolve(stopped), stopped.length ? 600 : 0)
+    })
+  )
+}
+function restartHelpers(stopped) {
+  for (const exe of new Set(stopped)) {
+    if (!/AppleLauncherRemote\.exe$/i.test(exe) || !exists(exe)) continue
+    try {
+      spawn(exe, [], { cwd: path.win32.dirname(exe), detached: true, stdio: 'ignore', windowsHide: true }).unref()
+    } catch (e) {
+      log('helper restart failed', e.message)
+    }
+  }
+}
+
 async function runInstall(opts) {
   const check = await checkDir(opts?.dir)
   if (!check.ok) return { ok: false, error: check.error, needMb: check.needMb }
@@ -146,6 +172,7 @@ async function runInstall(opts) {
   const startBytes = await folderSize(target)
 
   installing = true
+  const helpers = await stopHelpers()
   try {
     // /D= must be last and unquoted for NSIS; argv0 is quoted by hand because verbatim arguments switch Node's own quoting off
     const child = spawn(PAYLOAD, ['/S', `/D=${target}`], { argv0: `"${PAYLOAD}"`, windowsVerbatimArguments: true, windowsHide: true, stdio: 'ignore' })
@@ -182,6 +209,7 @@ async function runInstall(opts) {
     return { ok: true, target }
   } finally {
     installing = false
+    restartHelpers(helpers)
   }
 }
 
@@ -195,15 +223,19 @@ function runSilent() {
     app.exit(1)
     return
   }
-  // no /D=: the setup reuses the folder of the existing installation
-  const child = spawn(PAYLOAD, args, { windowsHide: true, stdio: 'ignore' })
-  child.on('error', (e) => {
-    log('spawn failed', e.message)
-    app.exit(1)
-  })
-  child.on('exit', (code) => {
-    log('silent setup exit code', code)
-    app.exit(code ?? 1)
+  void stopHelpers().then((helpers) => {
+    // no /D=: the setup reuses the folder of the existing installation
+    const child = spawn(PAYLOAD, args, { windowsHide: true, stdio: 'ignore' })
+    child.on('error', (e) => {
+      log('spawn failed', e.message)
+      restartHelpers(helpers)
+      app.exit(1)
+    })
+    child.on('exit', (code) => {
+      log('silent setup exit code', code)
+      restartHelpers(helpers)
+      app.exit(code ?? 1)
+    })
   })
 }
 

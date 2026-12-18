@@ -184,7 +184,7 @@ export async function startAgent(onBytes?: (n: number) => void) {
   await ensureBinary(onBytes)
   await writeFile(secretFile(), key, { mode: 0o600 })
   const socket = process.platform === 'win32' ? '\\\\.\\pipe\\applelauncher-playitd' : join(dir(), 'playitd.sock')
-  const p = spawn(exe(), ['--secret-path', secretFile(), '--socket-path', socket, '--log-path', join(dir(), 'playitd.log')], { windowsHide: true, stdio: 'ignore' })
+  const p = spawn(exe(), ['--secret-path', secretFile(), '--socket-path', socket, '--log-path', join(dir(), 'playitd.log')], { cwd: dir(), windowsHide: true, stdio: 'ignore' })
   agent = p
   p.on('exit', () => {
     if (agent === p) agent = undefined
