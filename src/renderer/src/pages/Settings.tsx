@@ -1,3 +1,4 @@
+import { brand } from '../brand'
 import { Check, Cpu, Lock, Gamepad2, Paintbrush, UserRound, Wrench } from 'lucide-react'
 import { docsUrl } from '../components/home-meta'
 import { useEffect, useState } from 'react'
@@ -370,16 +371,23 @@ function Launcher() {
       <SupporterGroup />
       <HelpGroup />
       <TelegramGroup />
+      {brand && (
+        <Group title={brand.name}>
+          <Row label={s.language === 'en' ? 'Made in the AppleLauncher builder' : 'Сделан в конструкторе AppleLauncher'} hint={s.language === 'en' ? 'Its author releases new versions by rebuilding it' : 'Новые версии выходят, когда автор пересобирает лаунчер'}>
+            <Button size="sm" variant="ghost" onClick={() => attempt(() => api.app.openExternal('https://applelauncher.site'))}>applelauncher.site</Button>
+          </Row>
+        </Group>
+      )}
       <Group title={t('settings.updates')}>
-        <Row label={t('settings.autoUpdate')} hint={t('settings.autoUpdateHint')}>
+        {!brand && <Row label={t('settings.autoUpdate')} hint={t('settings.autoUpdateHint')}>
           <Toggle label={t('settings.autoUpdate')} checked={s.checkUpdates} onChange={set('checkUpdates')} />
-        </Row>
+        </Row>}
         <Row label={t('settings.crashReports')} hint={t('settings.crashReportsHint')}>
           <Segmented label={t('settings.crashReports')} value={s.crashReports} onChange={(v) => void setSettings({ crashReports: v })} options={(['', 'on', 'off'] as const).map((v) => ({ value: v, label: t(`settings.crashReports.${v || 'ask'}`) }))} />
         </Row>
-        <Row label={t('settings.checkNow')}>
+        {!brand && <Row label={t('settings.checkNow')}>
           <Button size="sm" disabled={checking} onClick={check}>{checking ? t('settings.checking') : t('settings.check')}</Button>
-        </Row>
+        </Row>}
       </Group>
       <Group title={t('settings.files')}>
         <PathRow label={t('settings.downloads')} hint={t('settings.downloadsHint')} value={s.downloadsDir} pick={async () => { const p = await attempt(() => api.app.pickDir()); if (p) await set('downloadsDir')(p) }} />
@@ -485,14 +493,14 @@ function Advanced() {
   return (
     <>
       <PageHeader title={t('settings.advanced')} />
-      <Group title={t('settings.account')}>
+      {!brand && <Group title={t('settings.account')}>
         <Row label={t('settings.clientId')} hint={t('settings.clientIdHint')}>
           <TextField value={s.msClientId} onSave={set('msClientId')} placeholder="00000000-0000-0000-0000-000000000000" />
         </Row>
         <Row label={t('settings.azureGuide')}>
           <Button size="sm" variant="ghost" onClick={() => attempt(() => api.app.openExternal('https://aka.ms/mce-reviewappid'))}>{t('settings.openGuide')}</Button>
         </Row>
-      </Group>
+      </Group>}
       <Group title={t('settings.maintenance')}>
         <Row label={t('logs.title')} hint={t('settings.logsHint')}>
           <Button size="sm" onClick={() => dialogs.setLogs(true)}>{t('settings.show')}</Button>

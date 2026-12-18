@@ -1,12 +1,15 @@
+// first: a launcher made in the builder moves its data folders before any other module reads them
+import { brand } from './brand'
 import { FOLDERS_MAX, FOLDER_MAX, PACK_SORTS } from '../shared/pack-order'
 import { errorText, isNewer } from '../shared/pure'
 import dns from 'node:dns'
 import { Agent, setGlobalDispatcher } from 'undici'
-import { app, BrowserWindow, clipboard, ClipboardItem, dialog, Menu, nativeImage, nativeTheme, Notification, screen, session, shell, Tray } from 'electron'
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, screen, session, shell, Tray } from 'electron'
+import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { isPublicServer, parseAddress, serverFromLog } from '../shared/servers'
 import { existsSync } from 'node:fs'
-import { mkdir, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { homedir, release } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -49,10 +52,11 @@ import * as tools from './server-tools'
 import * as playit from './playit'
 import { CORE_IDS, eventQuestion } from '../shared/hosting'
 import * as updater from './updater'
+import * as builder from './builder'
 import * as stability from './stability'
 import * as crashReport from './crash-report'
 import { handle, setAllowedOrigin, z } from './ipc'
-import { gameRoot, getInstance, getInstances, getSettings, instanceDir, logsDir, setSettings, updateInstance } from './store'
+import { gameRoot, getInstance, getInstances, getSettings, instanceDir, logsDir, readStore, setSettings, updateInstance, writeJson } from './store'
 
 // Minecraft CDN downloads (@xmcl/installer) use undici's default 10s connect timeout; raise it for slow/unstable networks
 dns.setDefaultResultOrder('ipv4first')
@@ -105,7 +109,7 @@ function createWindow() {
     minWidth: 960,
     minHeight: 640,
     show: false,
-    title: 'AppleLauncher',
+    title: brand?.name ?? 'AppleLauncher',
     // Windows takes the icon from the .exe; on Linux the window needs it explicitly (a .desktop file does not cover every desktop)
     icon: app.isPackaged ? (process.platform === 'linux' ? join(process.resourcesPath, 'icon.png') : undefined) : join(here, '../../build/icon.png'),
     backgroundColor: materialSupported ? '#00000000' : first.bg,
@@ -201,7 +205,7 @@ function hideToTray() {
     const icon = nativeImage.createFromPath(file)
     tray = new Tray(icon.isEmpty() ? icon : icon.resize({ width: 32, height: 32 }))
     const x = TRAY_TEXT[getSettings().language] ?? TRAY_TEXT.ru
-    tray.setToolTip(x.tip)
+    tray.setToolTip(brand?.name ?? x.tip)
     tray.setContextMenu(
       Menu.buildFromTemplate([
         { label: x.open, click: showWindow },
@@ -376,7 +380,7 @@ function registerIpc() {
     if ('autostart' in patch && app.isPackaged) void setAutostart(s.autostart)
     if ('friendsJoin' in patch) friends.joinSettingChanged()
     // switching the beta channel on looks for a beta right away
-    if (patch.betaUpdates === true && app.isPackaged) updater.checkOnStartup((info) => send('update', info))
+    if (patch.betaUpdates === true && app.isPackaged && !brand) updater.checkOnStartup((info) => send('update', info))
     return s
   })
 
@@ -1055,7 +1059,54 @@ function registerIpc() {
     const versions = join(gameRoot(), 'versions')
     if (existsSync(versions)) for (const v of await readdir(versions)) await rm(join(versions, v, `${v}-natives`), { recursive: true, force: true })
   })
-  handle('app:checkUpdates', [], () => updater.check())
+  handle('app:checkUpdates', [], () => {
+    // a made launcher must never update itself into AppleLauncher: its author rebuilds it in the builder instead
+    if (brand) throw new Error('Новая версия этого лаунчера выходит, когда автор пересобирает его в конструкторе')
+    return updater.check()
+  })
+  /* ---------- the launcher builder ---------- */
+  const inOutput = (p: string) => {
+    const root = builder.outputRoot()
+    if (!isAbsolute(p) || !p.startsWith(root + '\\') || p.includes('..')) throw new Error('Можно открыть только собранный лаунчер')
+    return p
+  }
+  const brandInput = z.object({}).passthrough()
+  const iconInput = z.string().max(400_000).regex(/^data:image\/png;base64,[A-Za-z0-9+/=]+$/).optional()
+  handle('builder:can', [], () => builder.canBuild())
+  handle('builder:pickIcon', [], async () => {
+    const r = await dialog.showOpenDialog(win!, { filters: [{ name: 'Картинка', extensions: ['png', 'jpg', 'jpeg', 'ico', 'webp'] }], properties: ['openFile'] })
+    return r.canceled || !r.filePaths[0] ? undefined : builder.loadIcon(r.filePaths[0])
+  })
+  handle('builder:build', [brandInput, iconInput], (b, icon) => withJob('builder', 'Сборка лаунчера', (p) => builder.build(b, icon, p)))
+  handle('builder:show', [z.string().max(1000)], (p) => shell.showItemInFolder(inOutput(p)))
+  handle('builder:run', [z.string().max(1000)], (p) => {
+    const exe = inOutput(p)
+    if (!exe.toLowerCase().endsWith('.exe') || !existsSync(exe)) throw new Error('Лаунчер не найден, соберите его заново')
+    spawn(exe, [], { detached: true, stdio: 'ignore' }).unref()
+  })
+  handle('builder:save', [brandInput, iconInput], async (b, icon) => {
+    const name = typeof b.name === 'string' && b.name.trim() ? b.name.replace(/[\\/:*?"<>|]/g, '_') : 'Мой лаунчер'
+    const r = await dialog.showSaveDialog(win!, { defaultPath: join(builder.outputRoot(), `${name}.launcher.json`), filters: [{ name: 'Проект лаунчера', extensions: ['json'] }] })
+    if (r.canceled || !r.filePath) return false
+    await mkdir(builder.outputRoot(), { recursive: true })
+    await writeFile(r.filePath, JSON.stringify({ brand: b, ...(icon ? { icon } : {}) }, null, 2))
+    return true
+  })
+  handle('builder:load', [], async () => {
+    const r = await dialog.showOpenDialog(win!, { defaultPath: builder.outputRoot(), filters: [{ name: 'Проект лаунчера', extensions: ['json'] }], properties: ['openFile'] })
+    if (r.canceled || !r.filePaths[0]) return undefined
+    return builder.readProject(await readFile(r.filePaths[0], 'utf8'))
+  })
+  // the made launcher's big button: its profile straight onto its server
+  handle('brand:play', [], () => {
+    if (!brand) throw new Error('Это не лаунчер из конструктора')
+    const list = getInstances()
+    const inst = list.find((i) => i.name === brand!.name) ?? list[0]
+    if (!inst) throw new Error('Профиль ещё устанавливается, подождите немного')
+    const srv = brand.server && servers.listServers().find((s) => s.address === brand!.server!.address)
+    startGame(inst.id, srv ? servers.joinTarget(srv.id) : undefined, srv ? () => servers.markPlayed(srv.id, inst.id) : undefined)
+  })
+
   // "What's new" after an update: release notes since the version the player had before; empty when nothing changed
   handle('app:changelog', [], async () => {
     if (!app.isPackaged) return []
@@ -1073,7 +1124,7 @@ function registerIpc() {
   // the window's error screen: counted as a crash; its button asks about going back at once
   handle('app:reportCrash', [z.string().max(400), z.string().max(8000)], (message, detail) => stability.crashed('error screen', message, detail))
   handle('app:rollback', [], () => stability.offer(true))
-  handle('app:installUpdate', [], () => withJob('update', 'Обновление AppleLauncher', (p) => updater.installUpdate(p)))
+  handle('app:installUpdate', [], () => brand ? Promise.reject(new Error('Обновления выключены')) : withJob('update', 'Обновление AppleLauncher', (p) => updater.installUpdate(p)))
 }
 
 /** Start at login. Electron's setLoginItemSettings does nothing on Linux, where a freedesktop .desktop file in ~/.config/autostart does the job. */
@@ -1122,6 +1173,33 @@ const flushPack = () => {
 
 crashReport.startLog()
 stability.watchCrashes()
+// the page reads the brand once, before its first paint, so a made launcher never flashes AppleLauncher's look
+let brandIcon: string | undefined
+ipcMain.on('brand:get', (e) => {
+  if (brand && brandIcon === undefined) {
+    const img = nativeImage.createFromPath(join(process.resourcesPath, 'icon.png'))
+    brandIcon = img.isEmpty() ? '' : img.resize({ width: 64, height: 64 }).toDataURL()
+  }
+  e.returnValue = brand ? { ...brand, icon: brandIcon || undefined } : null
+})
+
+/** First start of a made launcher: its server goes into the list and its profile (or modpack) is created. Runs once. */
+async function brandSetup(): Promise<void> {
+  if (!brand || readStore<{ at?: number }>('brand-setup.json', {}).at) return
+  if (brand.server?.address && !servers.listServers().some((s) => s.address === brand!.server!.address)) servers.addServer(brand.server)
+  const pack = brand.pack
+  if (pack && getInstances().length === 0) {
+    if (pack.modrinth) await withJob('brand-pack', 'Установка сборки', (p) => instances.installModpack(pack.modrinth!, p))
+    else {
+      const loaderVersion = pack.loader === 'vanilla' ? '' : ((await mc.listLoaderVersions(pack.loader, pack.minecraft))[0] ?? '')
+      if (pack.loader !== 'vanilla' && !loaderVersion) throw new Error(`Нет ${pack.loader} для Minecraft ${pack.minecraft}`)
+      instances.createInstance({ name: brand.name, minecraft: pack.minecraft, loader: pack.loader, loaderVersion, icon: 'block' })
+    }
+  }
+  writeJson('brand-setup.json', { at: Date.now() })
+  send('brand:ready', true)
+}
+
 app.whenReady().then(() => {
   // only the launcher's own window may use the microphone and camera (voice and round video messages); nothing else is allowed
   session.defaultSession.setPermissionRequestHandler((w, p, cb) => cb(p === 'media' && !!win && w === win.webContents))
@@ -1130,7 +1208,7 @@ app.whenReady().then(() => {
   void chat.trimCache().catch(() => undefined)
   registerIpc()
   createWindow()
-  stability.start({ win: () => win, job: (fn) => withJob('update', 'Возврат к прошлой версии', fn) })
+  if (!brand) stability.start({ win: () => win, job: (fn) => withJob('update', 'Возврат к прошлой версии', fn) })
   // the page has to be listening before the answer is sent
   win?.webContents.on('did-finish-load', () => {
     rendererReady = true
@@ -1214,8 +1292,9 @@ app.whenReady().then(() => {
   })
   // a revoked supporter code stops working within a day; offline the last list is used
   void supporter.refreshRevoked().then(() => siteAccount.checkClaim()).then(applyTheme)
-  if (app.isPackaged && getSettings().checkUpdates) updater.checkOnStartup((info) => send('update', info))
-  if (app.isPackaged) updater.watchBetas((info) => send('update', info))
+  if (app.isPackaged && getSettings().checkUpdates && !brand) updater.checkOnStartup((info) => send('update', info))
+  if (app.isPackaged && !brand) updater.watchBetas((info) => send('update', info))
+  void brandSetup().catch((e) => console.error('[brand] setup', e))
 })
 app.on('second-instance', (_e, argv) => {
   // a command from the phone, passed on by the helper: the window stays where it is unless asked to open

@@ -1,0 +1,401 @@
+// The launcher builder: seven short steps, one decision each, and a "Build" button at the end.
+// Made for someone who has never programmed: every choice has a sensible default and plain words.
+import { useEffect, useMemo, useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
+import { Boxes, Check, CircleUserRound, Copy, ExternalLink, FolderOpen, Hammer, ImagePlus, Layers, MessagesSquare, Play, Save, Server, ServerCog, Sparkles, Upload, Users, Wand2 } from 'lucide-react'
+import { BRAND_ACCENTS, BRAND_FEATURES, brandId, brandProblems, defaultBrand, designPrompt, modrinthId, normalizeBrand, safeCss, type Brand, type BrandFeature } from '../../../shared/brand'
+import { applyLook } from '../brand'
+import { api, useApp } from '../state'
+import { Button, Input, PageHeader, Progress, Segmented, Toggle, cx } from '../ui'
+
+const STEPS = ['name', 'base', 'features', 'login', 'server', 'design', 'build'] as const
+type Step = (typeof STEPS)[number]
+const DRAFT = 'al-builder-draft'
+
+const FEATURE_ICON: Record<BrandFeature, typeof Boxes> = {
+  packs: Layers, mods: Boxes, servers: Server, hosting: ServerCog, friends: Users, profile: CircleUserRound, forum: MessagesSquare, cosmetics: Sparkles
+}
+
+export function Builder() {
+  const { settings, attempt, toast, jobs } = useApp()
+  const en = settings.language === 'en'
+  const L = (ru: string, eng: string) => (en ? eng : ru)
+
+  // the draft survives closing the launcher: nobody should lose half an hour of choices
+  const [brand, setBrand] = useState<Brand>(() => {
+    try {
+      return normalizeBrand(JSON.parse(localStorage.getItem(DRAFT) ?? 'null')?.brand ?? defaultBrand())
+    } catch {
+      return defaultBrand()
+    }
+  })
+  const [icon, setIcon] = useState<string | undefined>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(DRAFT) ?? 'null')?.icon
+    } catch {
+      return undefined
+    }
+  })
+  const [step, setStep] = useState<Step>('name')
+  const [can, setCan] = useState<{ ok: boolean; reason?: string }>()
+  const [result, setResult] = useState<{ dir: string; exe: string; zip: string }>()
+  const [building, setBuilding] = useState(false)
+  // design through an AI
+  const [designMode, setDesignMode] = useState<'simple' | 'ai'>(brand.css ? 'ai' : 'simple')
+  const [wish, setWish] = useState('')
+  const [answer, setAnswer] = useState(brand.css)
+  const [trying, setTrying] = useState(false)
+
+  useEffect(() => void api.builder.can().then(setCan, () => undefined), [])
+  useEffect(() => localStorage.setItem(DRAFT, JSON.stringify({ brand, icon })), [brand, icon])
+  // a design being tried is taken off when the builder closes
+  useEffect(() => () => applyLook(), [])
+
+  const set = (patch: Partial<Brand>) => {
+    setResult(undefined)
+    // plain merge while typing (spaces stay where they are); everything is checked again when building
+    setBrand((b) => ({ ...b, ...patch, ...(patch.name !== undefined ? { id: brandId(patch.name) } : {}) }))
+  }
+  const problems = useMemo(() => brandProblems(brand), [brand])
+  const index = STEPS.indexOf(step)
+  const job = jobs.builder
+
+  const build = async () => {
+    setBuilding(true)
+    applyLook()
+    setTrying(false)
+    const r = await attempt(() => api.builder.build(brand, icon))
+    setBuilding(false)
+    if (r) setResult(r)
+  }
+
+  const copyPrompt = async () => {
+    await navigator.clipboard.writeText(designPrompt(brand, wish))
+    toast(L('Промпт скопирован. Вставь его в любой ИИ', 'Prompt copied. Paste it into any AI'))
+  }
+  const tryDesign = () => {
+    const css = safeCss(answer)
+    if (!css) return toast(L('Вставь сюда ответ ИИ: блок с CSS', 'Paste the AI answer here: the CSS block'))
+    set({ css })
+    applyLook({ accent: brand.accent, css })
+    setTrying(true)
+    toast(L('Дизайн примерен на этом окне. Загляни в другие разделы, потом вернись сюда', 'The design is on this window now. Look around, then come back'))
+  }
+
+  const titles: Record<Step, string> = {
+    name: L('Название', 'Name'), base: L('Основа', 'Base'), features: L('Функции', 'Features'), login: L('Вход', 'Sign-in'),
+    server: L('Сервер и сборка', 'Server & pack'), design: L('Дизайн', 'Design'), build: L('Собрать', 'Build')
+  }
+
+  return (
+    <div>
+      <PageHeader title={L('Конструктор лаунчера', 'Launcher builder')} subtitle={L('Свой лаунчер за 5 минут. Без программирования', 'Your own launcher in 5 minutes. No coding')}>
+        <Button size="sm" variant="ghost" onClick={async () => { const p = await attempt(() => api.builder.load()); if (p) { setBrand(p.brand); setIcon(p.icon); setAnswer(p.brand.css); setDesignMode(p.brand.css ? 'ai' : 'simple'); toast(L('Проект открыт', 'Project opened')) } }}>
+          <Upload size={14} /> {L('Открыть проект', 'Open project')}
+        </Button>
+        <Button size="sm" variant="ghost" onClick={async () => { if (await attempt(() => api.builder.save(brand, icon))) toast(L('Проект сохранён', 'Project saved')) }}>
+          <Save size={14} /> {L('Сохранить', 'Save')}
+        </Button>
+      </PageHeader>
+
+      <div className="flex gap-8">
+        {/* steps */}
+        <nav aria-label={L('Шаги', 'Steps')} className="flex w-[190px] shrink-0 flex-col gap-1">
+          {STEPS.map((s, i) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => setStep(s)}
+              aria-current={s === step ? 'step' : undefined}
+              className={cx('flex items-center gap-3 rounded-[10px] px-3 py-2 text-left text-[13px] transition-colors', s === step ? 'bg-hover font-medium text-fg' : 'text-muted hover:bg-hover hover:text-fg')}
+            >
+              <span className={cx('grid size-6 shrink-0 place-items-center rounded-full text-[12px] font-semibold', i < index ? 'bg-accent text-accent-fg' : s === step ? 'border-2 border-accent text-fg' : 'border border-line')}>
+                {i < index ? <Check size={13} /> : i + 1}
+              </span>
+              {titles[s]}
+            </button>
+          ))}
+        </nav>
+
+        {/* the step */}
+        <section className="min-w-0 flex-1">
+          <AnimatePresence mode="wait">
+            <motion.div key={step} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.16 }} className="flex max-w-[620px] flex-col gap-5">
+              <h2 className="text-[22px] font-semibold tracking-[-0.02em]">{titles[step]}</h2>
+
+              {step === 'name' && (
+                <>
+                  <Field label={L('Как назовёшь лаунчер?', 'What is your launcher called?')} hint={L('Это имя будет на ярлыке, в заголовке окна и в боковой панели', 'Shown on the shortcut, the window title and the sidebar')}>
+                    <Input value={brand.name} onChange={(e) => set({ name: e.target.value })} maxLength={40} placeholder={L('Например: SkyCraft', 'For example: SkyCraft')} autoFocus />
+                  </Field>
+                  <Field label={L('Иконка', 'Icon')} hint={L('Квадратная картинка PNG или JPG. Лучше 256×256 и больше', 'A square PNG or JPG, 256×256 or larger')}>
+                    <div className="flex items-center gap-4">
+                      <div className="grid size-16 place-items-center overflow-hidden rounded-[14px] border border-line bg-card">
+                        {icon ? <img src={icon} alt="" className="size-full object-cover" /> : <ImagePlus size={22} className="text-muted" />}
+                      </div>
+                      <Button onClick={async () => { const i = await attempt(() => api.builder.pickIcon()); if (i) { setIcon(i); setResult(undefined) } }}>{L('Выбрать картинку', 'Choose picture')}</Button>
+                      {icon && <Button variant="ghost" onClick={() => setIcon(undefined)}>{L('Убрать', 'Remove')}</Button>}
+                    </div>
+                  </Field>
+                  <Field label={L('Приветствие на главной (необязательно)', 'Welcome text on Home (optional)')}>
+                    <Input value={brand.welcome} onChange={(e) => set({ welcome: e.target.value })} maxLength={200} placeholder={L('Добро пожаловать на наш сервер!', 'Welcome to our server!')} />
+                  </Field>
+                </>
+              )}
+
+              {step === 'base' && (
+                <>
+                  <p className="text-[13px] text-muted">{L('Основа — то, на чём работает лаунчер внутри. Ничего устанавливать не нужно: всё уже есть в AppleLauncher.', 'The base is what runs the launcher inside. Nothing to install: AppleLauncher already has it.')}</p>
+                  <div className="grid grid-cols-2 gap-3">
+                    <Choice active title="Electron" text={L('Готово. Все функции AppleLauncher, сборка за секунды', 'Ready. Every AppleLauncher feature, builds in seconds')} badge={L('Выбрано', 'Selected')} />
+                    <Choice disabled title="Rust (Tauri)" text={L('Лёгкий лаунчер на 10 МБ', 'A light 10 MB launcher')} badge={L('Скоро', 'Soon')} />
+                    <Choice disabled title="Python" text={L('Для тех, кто учит Python и хочет править код', 'For people learning Python who want to edit the code')} badge={L('Позже', 'Later')} />
+                    <Choice disabled title="C++" text={L('Самый быстрый, но самый сложный', 'Fastest, but hardest')} badge={L('Позже', 'Later')} />
+                  </div>
+                </>
+              )}
+
+              {step === 'features' && (
+                <>
+                  <p className="text-[13px] text-muted">{L('Включи то, что нужно твоим игрокам. Главная и настройки есть всегда.', 'Turn on what your players need. Home and Settings are always there.')}</p>
+                  <div className="grid grid-cols-2 gap-3">
+                    {BRAND_FEATURES.map((f) => {
+                      const Icon = FEATURE_ICON[f]
+                      const on = brand.features.includes(f)
+                      return (
+                        <button key={f} type="button" aria-pressed={on} onClick={() => set({ features: on ? brand.features.filter((x) => x !== f) : [...brand.features, f] })}
+                          className={cx('flex items-start gap-3 rounded-[14px] border p-3.5 text-left transition-colors', on ? 'border-accent/60 bg-hover' : 'border-line hover:bg-hover')}>
+                          <Icon size={18} className={on ? 'text-fg' : 'text-muted'} />
+                          <span className="flex-1">
+                            <span className="block text-[13px] font-medium">{FEATURE_TEXT[f][en ? 1 : 0]}</span>
+                            <span className="block text-[12px] text-muted">{FEATURE_TEXT[f][en ? 3 : 2]}</span>
+                          </span>
+                          <span className={cx('grid size-5 place-items-center rounded-full border', on ? 'border-accent bg-accent text-accent-fg' : 'border-line')}>{on && <Check size={12} />}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </>
+              )}
+
+              {step === 'login' && (
+                <>
+                  <div className="flex flex-col gap-2">
+                    <Radio on={brand.auth === 'offline'} onClick={() => set({ auth: 'offline' })} title={L('Без Microsoft — проще всего', 'No Microsoft — simplest')} text={L('Игроки вводят только ник. Работает сразу, но на лицензионные серверы так не зайти', 'Players just type a nickname. Works right away, but not on licensed servers')} />
+                    <Radio on={brand.auth === 'both'} onClick={() => set({ auth: 'both' })} title={L('Оба способа — игрок выбирает', 'Both — players choose')} text={L('Можно войти по нику или своим аккаунтом Microsoft', 'Nickname or a Microsoft account')} />
+                    <Radio on={brand.auth === 'microsoft'} onClick={() => set({ auth: 'microsoft' })} title={L('Только Microsoft (лицензия)', 'Microsoft only (licensed)')} text={L('Только купленный Minecraft. Для лицензионных серверов', 'Only bought Minecraft. For licensed servers')} />
+                  </div>
+                  {brand.auth !== 'offline' && (
+                    <div className="flex flex-col gap-3 rounded-[14px] border border-line bg-card p-4">
+                      <div className="text-[13px] font-medium">{L('Для входа через Microsoft нужен свой ключ (Client ID)', 'Microsoft sign-in needs your own key (Client ID)')}</div>
+                      <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-[13px] text-muted">
+                        <li>{L('Открой портал Azure и войди своим аккаунтом Microsoft (бесплатно)', 'Open the Azure portal and sign in with your Microsoft account (free)')}</li>
+                        <li>{L('«Регистрация приложений» → «Новая регистрация». Имя — как у лаунчера. Тип: «Личные учётные записи Microsoft»', '"App registrations" → "New registration". Name it like your launcher. Type: "Personal Microsoft accounts"')}</li>
+                        <li>{L('«Проверка подлинности» → «Мобильные и классические приложения» → включи «Разрешить общедоступные клиентские потоки»', '"Authentication" → "Mobile and desktop" → turn on "Allow public client flows"')}</li>
+                        <li>{L('Скопируй «Идентификатор приложения (клиента)» и вставь ниже', 'Copy the "Application (client) ID" and paste it below')}</li>
+                        <li>{L('Отправь заявку Mojang на доступ к Minecraft. Одобрение может занять несколько дней', 'Send Mojang the Minecraft access form. Approval can take a few days')}</li>
+                      </ol>
+                      <div className="flex flex-wrap gap-2">
+                        <Button size="sm" onClick={() => attempt(() => api.app.openExternal('https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade'))}><ExternalLink size={13} /> {L('Портал Azure', 'Azure portal')}</Button>
+                        <Button size="sm" onClick={() => attempt(() => api.app.openExternal('https://aka.ms/mce-reviewappid'))}><ExternalLink size={13} /> {L('Заявка Mojang', 'Mojang form')}</Button>
+                      </div>
+                      <Input value={brand.msClientId} onChange={(e) => set({ msClientId: e.target.value.trim() })} placeholder="00000000-0000-0000-0000-000000000000" aria-label="Client ID" />
+                      <p className="text-[12px] text-muted">{L('Пока заявку не одобрили, можно собрать лаунчер «Без Microsoft», а потом пересобрать с ключом. Игроки ничего не потеряют.', 'Until approved, build it "No Microsoft" and rebuild with the key later. Players lose nothing.')}</p>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {step === 'server' && <ServerStep brand={brand} set={set} L={L} />}
+
+              {step === 'design' && (
+                <>
+                  <Segmented label={L('Дизайн', 'Design')} value={designMode} onChange={(v) => { setDesignMode(v); if (v === 'simple') { set({ css: '' }); applyLook(); setTrying(false) } }} options={[{ value: 'simple', label: L('Минималистичный', 'Minimal') }, { value: 'ai', label: L('Свой через ИИ', 'Your own with AI') }]} />
+                  <Field label={L('Главный цвет', 'Main colour')}>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {BRAND_ACCENTS.map((c) => (
+                        <button key={c} type="button" aria-label={c} aria-pressed={brand.accent === c} onClick={() => { set({ accent: c }); if (trying) applyLook({ accent: c, css: brand.css }) }}
+                          className={cx('size-8 rounded-full border-2 transition-transform active:scale-90', brand.accent === c ? 'border-fg' : 'border-transparent')} style={{ background: c }} />
+                      ))}
+                      <label className="relative size-8 cursor-pointer overflow-hidden rounded-full border border-line" title={L('Свой цвет', 'Custom colour')}>
+                        <input type="color" value={brand.accent} onChange={(e) => set({ accent: e.target.value })} className="absolute -inset-2 size-12 cursor-pointer opacity-0" />
+                        <span className="grid size-full place-items-center text-[14px] text-muted">+</span>
+                      </label>
+                    </div>
+                  </Field>
+                  <Field label={L('Тема', 'Theme')}>
+                    <Segmented label={L('Тема', 'Theme')} value={brand.theme} onChange={(v) => set({ theme: v })} options={[{ value: 'dark', label: L('Тёмная', 'Dark') }, { value: 'light', label: L('Светлая', 'Light') }]} />
+                  </Field>
+                  {designMode === 'ai' && (
+                    <div className="flex flex-col gap-3 rounded-[14px] border border-line bg-card p-4">
+                      <Field label={L('1. Опиши, какой дизайн хочешь', '1. Describe the design you want')}>
+                        <textarea value={wish} onChange={(e) => setWish(e.target.value)} maxLength={500} rows={2} placeholder={L('Например: в стиле Незера, красно-оранжевый, с мягким свечением кнопок', 'For example: Nether style, red and orange, glowing buttons')} className="w-full resize-none rounded-[10px] border border-line bg-surface px-3 py-2 text-[13px] outline-none focus:border-accent" />
+                      </Field>
+                      <div>
+                        <div className="mb-1.5 text-[13px] font-medium">{L('2. Скопируй промпт и вставь в любой ИИ', '2. Copy the prompt into any AI')}</div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Button size="sm" variant="primary" onClick={() => void copyPrompt()}><Copy size={13} /> {L('Скопировать промпт', 'Copy prompt')}</Button>
+                          <span className="text-[12px] text-muted">ChatGPT, Gemini, Claude, DeepSeek…</span>
+                        </div>
+                      </div>
+                      <Field label={L('3. Вставь сюда ответ ИИ', '3. Paste the AI answer here')} hint={L('Можно целиком, с текстом вокруг: лишнее уберётся само. Код, который может навредить, не загрузится', 'The whole answer is fine: extra text is dropped. Anything unsafe will not load')}>
+                        <textarea value={answer} onChange={(e) => setAnswer(e.target.value)} rows={6} spellCheck={false} placeholder="```css ... ```" className="selectable w-full resize-y rounded-[10px] border border-line bg-surface px-3 py-2 font-mono text-[12px] outline-none focus:border-accent" />
+                      </Field>
+                      <div className="flex gap-2">
+                        <Button onClick={tryDesign}><Wand2 size={14} /> {L('Примерить', 'Try it on')}</Button>
+                        {trying && <Button variant="ghost" onClick={() => { applyLook(); setTrying(false) }}>{L('Снять', 'Take off')}</Button>}
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {step === 'build' && (
+                <>
+                  <div className="flex items-center gap-4 rounded-[16px] border border-line bg-card p-4">
+                    <div className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-[13px]" style={{ background: brand.accent }}>
+                      {icon ? <img src={icon} alt="" className="size-full object-cover" /> : <Hammer size={22} color="#fff" />}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="truncate text-[16px] font-semibold">{brand.name || L('Без названия', 'Untitled')}</div>
+                      <div className="text-[12px] text-muted">
+                        {brand.features.length} {L('функций', 'features')} · {brand.auth === 'offline' ? L('вход по нику', 'nickname sign-in') : brand.auth === 'both' ? L('ник или Microsoft', 'nickname or Microsoft') : 'Microsoft'}
+                        {brand.server ? ` · ${brand.server.address}` : ''}
+                        {brand.pack ? ` · Minecraft ${brand.pack.minecraft}` : ''}
+                      </div>
+                    </div>
+                  </div>
+                  {problems.length > 0 && (
+                    <ul className="flex flex-col gap-1.5 rounded-[14px] border border-[#ff9f0a]/50 p-3.5 text-[13px]" role="alert">
+                      {problems.map((p) => <li key={p}>⚠️ {p}</li>)}
+                    </ul>
+                  )}
+                  {can && !can.ok && <p className="text-[13px] text-muted">{can.reason}</p>}
+                  {!result && (
+                    <Button variant="primary" className="h-11 text-[14px]" disabled={building || problems.length > 0 || !can?.ok} onClick={() => void build()}>
+                      <Hammer size={16} /> {building ? L('Собираю…', 'Building…') : L('Собрать лаунчер', 'Build launcher')}
+                    </Button>
+                  )}
+                  {building && job && (
+                    <div className="flex flex-col gap-1.5">
+                      <Progress value={job.progress} />
+                      <span className="text-[12px] text-muted">{job.title}</span>
+                    </div>
+                  )}
+                  {result && (
+                    <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} className="flex flex-col gap-3 rounded-[16px] border border-accent/50 p-4">
+                      <div className="text-[15px] font-semibold">🎉 {L('Готово! Лаунчер собран', 'Done! Your launcher is built')}</div>
+                      <div className="flex flex-wrap gap-2">
+                        <Button variant="primary" onClick={() => attempt(() => api.builder.run(result.exe))}><Play size={14} /> {L('Запустить', 'Run')}</Button>
+                        <Button onClick={() => attempt(() => api.builder.show(result.exe))}><FolderOpen size={14} /> {L('Показать папку', 'Show folder')}</Button>
+                        <Button onClick={() => attempt(() => api.builder.show(result.zip))}><FolderOpen size={14} /> {L('Показать zip', 'Show zip')}</Button>
+                      </div>
+                      <p className="text-[12px] text-muted">
+                        {L('Чтобы отправить другу, отправь ему zip-файл. Он распаковывает его и запускает ', 'To share it, send the zip. Your friend unpacks it and runs ')}
+                        <b className="text-fg">{result.exe.split('\\').pop()}</b>.
+                        {L(' Поменял что-то? Просто собери ещё раз.', ' Changed something? Just build again.')}
+                      </p>
+                      <Button variant="ghost" size="sm" className="self-start" onClick={() => setResult(undefined)}>{L('Собрать заново', 'Build again')}</Button>
+                    </motion.div>
+                  )}
+                </>
+              )}
+
+              {/* back / next: one primary action per step */}
+              {step !== 'build' && (
+                <div className="mt-2 flex gap-2">
+                  {index > 0 && <Button onClick={() => setStep(STEPS[index - 1])}>{L('Назад', 'Back')}</Button>}
+                  <Button variant="primary" disabled={step === 'name' && brand.name.trim().length < 2} onClick={() => setStep(STEPS[index + 1])}>{L('Дальше', 'Next')}</Button>
+                </div>
+              )}
+            </motion.div>
+          </AnimatePresence>
+        </section>
+      </div>
+    </div>
+  )
+}
+
+const FEATURE_TEXT: Record<BrandFeature, [string, string, string, string]> = {
+  packs: ['Сборки и версии', 'Packs & versions', 'Свои профили игры с любой версией', 'Game profiles with any version'],
+  mods: ['Моды', 'Mods', 'Каталог модов Modrinth и CurseForge', 'Modrinth and CurseForge catalog'],
+  servers: ['Серверы', 'Servers', 'Список серверов с онлайном', 'Server list with player counts'],
+  hosting: ['Свой сервер', 'Hosting', 'Запустить сервер на своём компьютере', 'Run a server on your computer'],
+  friends: ['Друзья и чаты', 'Friends & chats', 'Друзья, сообщения, «зайти к другу»', 'Friends, messages, join a friend'],
+  profile: ['Профиль', 'Profile', 'Свой профиль и чужие профили', 'Your profile and other players'],
+  forum: ['Форум', 'Forum', 'Форум сообщества AppleLauncher', 'AppleLauncher community forum'],
+  cosmetics: ['Косметика', 'Cosmetics', 'Плащи, рамки, цвет ника', 'Capes, frames, nickname colour']
+}
+
+function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="text-[13px] font-medium">{label}</div>
+      {children}
+      {hint && <div className="text-[12px] text-muted">{hint}</div>}
+    </div>
+  )
+}
+
+function Choice({ title, text, badge, active, disabled }: { title: string; text: string; badge: string; active?: boolean; disabled?: boolean }) {
+  return (
+    <div aria-disabled={disabled} className={cx('flex flex-col gap-1 rounded-[14px] border p-3.5', active ? 'border-accent/60 bg-hover' : 'border-line', disabled && 'opacity-55')}>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[14px] font-semibold">{title}</span>
+        <span className={cx('rounded-full px-2 py-0.5 text-[11px] font-medium', active ? 'bg-accent text-accent-fg' : 'border border-line text-muted')}>{badge}</span>
+      </div>
+      <span className="text-[12px] text-muted">{text}</span>
+    </div>
+  )
+}
+
+function Radio({ on, onClick, title, text }: { on: boolean; onClick: () => void; title: string; text: string }) {
+  return (
+    <button type="button" role="radio" aria-checked={on} onClick={onClick} className={cx('flex items-start gap-3 rounded-[14px] border p-3.5 text-left transition-colors', on ? 'border-accent/60 bg-hover' : 'border-line hover:bg-hover')}>
+      <span className={cx('mt-0.5 grid size-[18px] shrink-0 place-items-center rounded-full border-2', on ? 'border-accent' : 'border-line')}>{on && <span className="size-2 rounded-full bg-accent" />}</span>
+      <span>
+        <span className="block text-[13px] font-medium">{title}</span>
+        <span className="block text-[12px] text-muted">{text}</span>
+      </span>
+    </button>
+  )
+}
+
+function ServerStep({ brand, set, L }: { brand: Brand; set: (p: Partial<Brand>) => void; L: (ru: string, en: string) => string }) {
+  const [versions, setVersions] = useState<string[]>([])
+  useEffect(() => void api.versions.minecraft().then((l) => setVersions(l.filter((v) => v.type === 'release').map((v) => v.id)), () => undefined), [])
+  const pack = brand.pack
+  const [link, setLink] = useState(pack?.modrinth ? `https://modrinth.com/modpack/${pack.modrinth}` : '')
+  return (
+    <>
+      <p className="text-[13px] text-muted">{L('Делаешь лаунчер для своего сервера? Тогда игроки нажмут одну кнопку — и сразу окажутся на нём, с нужной версией и модами. Если сервера нет, просто нажми «Дальше».', 'Making a launcher for your server? Then players press one button and land on it, with the right version and mods. No server? Just press Next.')}</p>
+      <div className="flex flex-col gap-3 rounded-[14px] border border-line p-4">
+        <div className="flex items-center justify-between">
+          <span className="text-[13px] font-medium">{L('Свой сервер', 'Your server')}</span>
+          <Toggle label={L('Свой сервер', 'Your server')} checked={!!brand.server} onChange={(on) => set({ server: on ? { name: brand.name || L('Сервер', 'Server'), address: '' } : undefined })} />
+        </div>
+        {brand.server && (
+          <Input value={brand.server.address} onChange={(e) => set({ server: { name: brand.server!.name, address: e.target.value.trim() } })} placeholder="play.myserver.net" aria-label={L('Адрес сервера', 'Server address')} />
+        )}
+      </div>
+      <div className="flex flex-col gap-3 rounded-[14px] border border-line p-4">
+        <div className="flex items-center justify-between">
+          <span className="text-[13px] font-medium">{L('Готовый профиль игры', 'Ready game profile')}</span>
+          <Toggle label={L('Готовый профиль игры', 'Ready game profile')} checked={!!pack} onChange={(on) => set({ pack: on ? { minecraft: versions[0] ?? '1.21.1', loader: 'vanilla' } : undefined })} />
+        </div>
+        {pack && (
+          <>
+            <div className="flex gap-2">
+              <select value={pack.minecraft} onChange={(e) => set({ pack: { ...pack, minecraft: e.target.value } })} aria-label={L('Версия Minecraft', 'Minecraft version')} className="h-9 rounded-[10px] border border-line bg-surface px-2 text-[13px]">
+                {(versions.length ? versions : [pack.minecraft]).map((v) => <option key={v} value={v}>{v}</option>)}
+              </select>
+              <Segmented label={L('Загрузчик', 'Loader')} value={pack.loader} onChange={(v) => set({ pack: { ...pack, loader: v } })} options={(['vanilla', 'fabric', 'forge', 'neoforge'] as const).map((l) => ({ value: l, label: l === 'vanilla' ? L('Без модов', 'Vanilla') : l[0].toUpperCase() + l.slice(1) }))} />
+            </div>
+            <Input value={link} onChange={(e) => { setLink(e.target.value); set({ pack: { ...pack, modrinth: modrinthId(e.target.value) || undefined } }) }} placeholder={L('Ссылка на сборку с Modrinth (необязательно)', 'Modrinth modpack link (optional)')} aria-label="Modrinth" />
+            <p className="text-[12px] text-muted">{L('Со ссылкой на сборку Modrinth лаунчер сам скачает её при первом запуске (версия возьмётся из сборки).', 'With a Modrinth modpack link the launcher downloads it on first start (the version comes from the pack).')}</p>
+          </>
+        )}
+      </div>
+    </>
+  )
+}

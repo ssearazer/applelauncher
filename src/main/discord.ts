@@ -1,3 +1,4 @@
+import { brand } from './brand'
 import { connect, type Socket } from 'node:net'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
@@ -75,6 +76,8 @@ function push(): void {
 
 /** Shows what the player plays, or clears it with undefined. Errors (no Discord running) are ignored. */
 export function setActivity(a: { pack: string; minecraft: string; loader: string; server?: string; since: number } | undefined): void {
+  // Discord shows AppleLauncher's app name and picture: a launcher made in the builder stays out of it
+  if (brand) return
   if (!available()) return
   if (!getSettings().discordRpc) a = undefined
   const loader = a && a.loader !== 'vanilla' ? ` · ${a.loader[0].toUpperCase()}${a.loader.slice(1)}` : ''

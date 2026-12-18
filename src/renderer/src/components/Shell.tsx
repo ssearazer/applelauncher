@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { Blocks, Boxes, CircleUserRound, MessagesSquare, Users, Lock, Sparkles, Copy, ExternalLink, Home, Images, Layers, LogIn, PanelLeftClose, PanelLeftOpen, Plus, Server, ServerCog, Settings, Shirt, Trash2, UserRound, X } from 'lucide-react'
+import { pageOn, brand } from '../brand'
+import { Hammer, Blocks, Boxes, CircleUserRound, MessagesSquare, Users, Lock, Sparkles, Copy, ExternalLink, Home, Images, Layers, LogIn, PanelLeftClose, PanelLeftOpen, Plus, Server, ServerCog, Settings, Shirt, Trash2, UserRound, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { api, formatBytes, useApp, type Page } from '../state'
 import { Button, IconButton, Input, Modal, Progress, cx } from '../ui'
@@ -47,11 +48,12 @@ const NAV: { id: Page; icon: typeof Home }[] = [
   { id: 'friends', icon: Users },
   { id: 'profile', icon: CircleUserRound },
   { id: 'forum', icon: MessagesSquare },
-  { id: 'cosmetics', icon: Sparkles }
+  { id: 'cosmetics', icon: Sparkles },
+  { id: 'builder', icon: Hammer }
 ]
 /** pages that have no button of their own light up the section they belong to */
 const SECTION: Partial<Record<Page, Page>> = { versions: 'packs', screenshots: 'packs' }
-const PAGES: Page[] = ['home', 'versions', 'mods', 'packs', 'servers', 'hosting', 'friends', 'skins', 'screenshots', 'settings', 'cosmetics', 'profile', 'forum']
+const PAGES: Page[] = (['home', 'versions', 'mods', 'packs', 'servers', 'hosting', 'friends', 'skins', 'screenshots', 'settings', 'cosmetics', 'profile', 'forum', 'builder'] as Page[]).filter(pageOn)
 export function Sidebar() {
   const { page, go, t, account, dialogs, supporter, settings, setSettings } = useApp()
   const compact = settings.sidebarCompact
@@ -74,8 +76,8 @@ export function Sidebar() {
       {/* macOS: the window buttons sit here, so the logo moves under them */}
       {IS_MAC && <div className="drag h-[38px] shrink-0" />}
       <div className={cx('drag flex items-center gap-3', compact ? 'justify-center px-2' : 'px-5', IS_MAC ? 'h-[40px]' : 'h-[60px]')}>
-        {!compact && <AppIcon size={26} />}
-        {!compact && <span className="flex-1 truncate text-[15px] font-semibold tracking-[-0.01em]">AppleLauncher</span>}
+        {!compact && (brand?.icon ? <img src={brand.icon} width={26} height={26} alt="" draggable={false} className="rounded-[6px]" /> : <AppIcon size={26} />)}
+        {!compact && <span className="flex-1 truncate text-[15px] font-semibold tracking-[-0.01em]">{brand?.name ?? 'AppleLauncher'}</span>}
         <button type="button" onClick={() => void setSettings({ sidebarCompact: !compact })} aria-label={t(compact ? 'nav.expand' : 'nav.collapse')} title={t(compact ? 'nav.expand' : 'nav.collapse')} className="side-toggle no-drag grid size-8 shrink-0 place-items-center rounded-[9px] text-muted transition-[background-color,color,transform] duration-150 hover:bg-hover hover:text-fg active:scale-[0.86]">
           {/* keyed by state: each press replays the flip, and the panel stripe slides the way the sidebar goes */}
           <span key={compact ? 'open' : 'close'} className={cx('side-toggle-ico grid place-items-center', compact ? 'to-open' : 'to-close')}>
@@ -88,7 +90,7 @@ export function Sidebar() {
         <div className="mx-4 mt-2 border-t border-line" />
       </div>
       <nav aria-label={t('nav')} className="flex flex-1 flex-col gap-1 px-3 pt-2">
-        {NAV.map(({ id, icon: Icon }) => (
+        {NAV.filter((n) => pageOn(n.id)).map(({ id, icon: Icon }) => (
           <button
             key={id}
             onClick={() => go(id)}
@@ -278,6 +280,7 @@ export function AccountsDialog() {
         ))}
         {accounts.length === 0 && <p className="py-2 text-[13px] text-muted">{t('accounts.empty')}</p>}
       </div>
+      {brand?.auth !== 'offline' && (<>
       <Button variant="primary" className="mt-4 w-full" onClick={login} disabled={waiting}>
         {waiting ? t('accounts.waiting') : <><LogIn size={14} /> {accounts.length ? t('accounts.add') : t('accounts.signIn')}</>}
       </Button>
@@ -292,7 +295,9 @@ export function AccountsDialog() {
         </div>
       )}
       <p className="mt-3 text-[12px] text-muted">{t('accounts.privacy')}</p>
-      <div className="mt-5 border-t border-line pt-4">
+      </>)}
+      {brand?.auth !== 'microsoft' && (
+      <div className={cx(brand?.auth === 'offline' ? 'mt-4' : 'mt-5 border-t border-line pt-4')}>
         <div className="text-[13px] font-medium">{t('accounts.offlineTitle')}</div>
         <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (nickOk) void addOffline() }}>
           <Input value={nick} onChange={(e) => setNick(e.target.value)} maxLength={16} placeholder={t('accounts.offlineNick')} aria-label={t('accounts.offlineNick')} className="flex-1" />
@@ -300,6 +305,7 @@ export function AccountsDialog() {
         </form>
         <p className="mt-2 text-[12px] text-muted">{t('accounts.offlineHint')}</p>
       </div>
+      )}
     </Modal>
   )
 }

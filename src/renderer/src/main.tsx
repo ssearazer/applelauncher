@@ -6,6 +6,12 @@ import { AiProvider } from './ai-session'
 import { CrashScreen } from './components/CrashScreen'
 import { AppProvider, useApp } from './state'
 import './styles.css'
+import { applyLook, brand } from './brand'
+
+if (brand) {
+  document.title = brand.name
+  applyLook()
+}
 
 function Motion({ children }: { children: React.ReactNode }) {
   const { settings } = useApp()

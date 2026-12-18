@@ -1,3 +1,4 @@
+import { brand } from '../brand'
 import { AnimatePresence, Reorder, motion } from 'framer-motion'
 import { Blocks, Check, ChevronsDown, Clock, MoreHorizontal, Pencil, Play, Plus, Power, Search, Sparkles, SquareX, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
@@ -369,8 +370,8 @@ export function Home() {
         </div>
       ) : (
         <div className="flex flex-col gap-9">
-          <HomePromoBanner />
-          {!layout.sections.includes('stats') && <RecapBanner />}
+          {brand ? <BrandBanner /> : <HomePromoBanner />}
+          {!brand && !layout.sections.includes('stats') && <RecapBanner />}
           <FavoritesSection />
           <RecentSection />
           {layout.sections.map((id) => (
@@ -407,5 +408,26 @@ function RecapBanner() {
       </div>
       <RecapDialog open={open} onClose={() => setOpen(false)} />
     </>
+  )
+}
+
+/** A made launcher's welcome: its text and, with a server or a ready profile, one button straight into the game. */
+function BrandBanner() {
+  const { t, attempt, launch } = useApp()
+  if (!brand || (!brand.welcome && !brand.server && !brand.pack)) return null
+  const busy = launch.phase !== 'idle' && launch.phase !== 'error'
+  return (
+    <div className="flex items-center gap-5 rounded-[20px] border border-line bg-card p-5">
+      {brand.icon && <img src={brand.icon} alt="" className="size-14 rounded-[14px]" />}
+      <div className="min-w-0 flex-1">
+        <div className="text-[18px] font-semibold tracking-[-0.01em]">{brand.name}</div>
+        {brand.welcome && <p className="mt-0.5 text-[13px] text-muted">{brand.welcome}</p>}
+      </div>
+      {(brand.server || brand.pack) && (
+        <Button variant="primary" className="h-11 px-6 text-[14px]" disabled={busy} onClick={() => attempt(() => api.builder.play())}>
+          <Play size={16} /> {brand.server ? `${t('home.play')} · ${brand.server.address}` : t('home.play')}
+        </Button>
+      )}
+    </div>
   )
 }

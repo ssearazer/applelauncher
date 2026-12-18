@@ -5,6 +5,7 @@ import { homedir } from 'node:os'
 import { isAbsolute, join, resolve, sep } from 'node:path'
 import { defaultHome, normalizeHome } from '../shared/home-layout'
 import { defaultGameDir } from '../shared/platform'
+import { brand, brandGameDir } from './brand'
 import { HERO_STYLES, type Instance, type Settings } from '../shared/types'
 import { DEFAULT_CUSTOM, cleanCustom, isThemeId, setCustomTheme } from '../shared/themes'
 import { normalizeFavorites, normalizeRecent } from '../shared/library'
@@ -32,7 +33,7 @@ export function readStore<T>(name: string, fallback: T): T {
 }
 
 const defaults = (): Settings => ({
-  theme: 'dark',
+  theme: brand?.theme === 'light' ? 'light' : 'dark',
   transparency: 0.7,
   backdrop: 'auto',
   animations: true,
@@ -48,7 +49,7 @@ const defaults = (): Settings => ({
   width: 1280,
   height: 720,
   fullscreen: false,
-  gameDir: defaultGameDir(process.platform, app.getPath('appData'), homedir(), process.env),
+  gameDir: brandGameDir() ?? defaultGameDir(process.platform, app.getPath('appData'), homedir(), process.env),
   autostart: false,
   closeOnLaunch: false,
   checkUpdates: true,

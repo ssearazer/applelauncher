@@ -1,3 +1,5 @@
+import { Builder } from './pages/Builder'
+import { pageOn } from './brand'
 import { Cosmetics, SupportDialog } from './components/SupportDialogs'
 import { cx } from './ui'
 import { useEffect, useLayoutEffect } from 'react'
@@ -30,7 +32,7 @@ import { setSoundTheme } from './sounds'
 // game versions and screenshots live on the packs page as tabs; their old page names open those tabs
 const PackVersions = () => <Packs initial="versions" />
 const PackShots = () => <Packs initial="shots" />
-const PAGES = { home: Home, versions: PackVersions, mods: Mods, packs: Packs, servers: Servers, hosting: Hosting, friends: Friends, skins: Skins, screenshots: PackShots, settings: Settings, cosmetics: Cosmetics, profile: Profile, forum: Forum }
+const PAGES = { builder: Builder, home: Home, versions: PackVersions, mods: Mods, packs: Packs, servers: Servers, hosting: Hosting, friends: Friends, skins: Skins, screenshots: PackShots, settings: Settings, cosmetics: Cosmetics, profile: Profile, forum: Forum }
 
 export function App() {
   const { page, settings, supporter, setSettings } = useApp()
@@ -46,7 +48,8 @@ export function App() {
   }, [supporter.active, settings.autoSeason])
   // a supporter theme falls back to dark once the code is gone or expired
   const theme = (SUPPORTER_THEMES.has(settings.theme) && !supporter.active) || !themeOpen(settings.theme) ? 'dark' : settings.theme
-  const Page = PAGES[page]
+  // a section switched off in a made launcher is never shown, whatever asked for it
+  const Page = PAGES[pageOn(page) ? page : 'home']
   useLayoutEffect(() => {
     setCustomTheme(settings.customTheme)
     applyThemeVars(theme, settings.transparency)

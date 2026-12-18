@@ -1,3 +1,4 @@
+import { brand } from './brand'
 import { clipboard, safeStorage, shell } from 'electron'
 import { createHash, randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
@@ -62,7 +63,8 @@ const b64url = (b: Buffer) => b.toString('base64url')
 
 // AppleLauncher's own Azure app (public client, not a secret); settings or env can override it
 const BUILT_IN_CLIENT_ID = 'cf19bd3a-0d9c-4c7a-b791-4ca1647cb852'
-const clientId = () => getSettings().msClientId.trim() || process.env.APPLELAUNCHER_MS_CLIENT_ID || BUILT_IN_CLIENT_ID
+// a launcher made in the builder signs in only with its own Azure app: AppleLauncher's may not be handed on
+const clientId = () => (brand ? brand.msClientId : getSettings().msClientId.trim() || process.env.APPLELAUNCHER_MS_CLIENT_ID || BUILT_IN_CLIENT_ID)
 
 let cancelPending: (() => void) | undefined
 /** The sign-in link of the login that is waiting for the browser, so it can be copied or opened again. */
@@ -229,6 +231,7 @@ function upsert(refresh: string, r: Awaited<ReturnType<typeof minecraftLogin>>):
 
 /** Resolves with the new account, or with undefined when the player cancelled the sign-in. */
 export async function login(): Promise<Account | undefined> {
+  if (brand && (brand.auth === 'offline' || !brand.msClientId)) throw new Error('В этом лаунчере вход через Microsoft выключен')
   let auth: Awaited<ReturnType<typeof authorize>>
   try {
     auth = await authorize()

@@ -19,7 +19,7 @@ export function shareSummary(t: T, r: ShareImportResult): string {
   return parts.join(' ')
 }
 
-export type Page = 'home' | 'versions' | 'mods' | 'packs' | 'servers' | 'hosting' | 'friends' | 'skins' | 'screenshots' | 'settings' | 'cosmetics' | 'profile' | 'forum'
+export type Page = 'home' | 'versions' | 'mods' | 'packs' | 'servers' | 'hosting' | 'friends' | 'skins' | 'screenshots' | 'settings' | 'cosmetics' | 'profile' | 'forum' | 'builder'
 export interface Toast { id: number; text: string; kind: 'info' | 'error' }
 
 interface Ctx {
@@ -107,6 +107,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const reloadInstances = useCallback(async () => setInstances(await api.instances.list()), [])
   const reloadAccounts = useCallback(async () => setAccounts(await api.accounts.list()), [])
   const reloadServers = useCallback(async () => setServers(await api.servers.list()), [])
+  // a made launcher's first start adds its server and profile in the background
+  useEffect(() => api.builder.onReady(() => void Promise.all([reloadInstances(), reloadServers()])), [reloadInstances, reloadServers])
 
   useEffect(() => {
     void api.settings.get().then(setLocal)

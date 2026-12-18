@@ -1,8 +1,9 @@
+import { pageOn } from '../brand'
 import { openUser } from './people'
 import { SiteAvatar } from './SiteUser'
 import { useInstallGuard } from './InstallGuard'
 import { AnimatePresence, Reorder, motion } from 'framer-motion'
-import { Boxes, CircleHelp, CircleUserRound, MessagesSquare, FolderOpen, History, Home, Image as ImageIcon, Layers, MoreHorizontal, Search, Server, ServerCog, Settings2, Shirt, Moon, Sparkles, Star, Sun, Users } from 'lucide-react'
+import { Boxes, CircleHelp, CircleUserRound, MessagesSquare, FolderOpen, History, Home, Image as ImageIcon, Layers, MoreHorizontal, Search, Server, ServerCog, Settings2, Shirt, Moon, Sparkles, Star, Sun, Users, Hammer } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { existing, launchedAt, moveSelection, removeRecent, searchByName, toggleFavorite } from '../../../shared/library'
 import type { ForumAuthor, Instance, ModrinthHit } from '../../../shared/types'
@@ -277,12 +278,12 @@ const rememberQuery = (q: string) => {
   localStorage.setItem(RECENT_KEY, JSON.stringify([v, ...recentQueries().filter((x) => x.toLowerCase() !== v.toLowerCase())].slice(0, 5)))
 }
 
-const SEARCH_PAGES: { page: Page; icon: typeof Search }[] = [
+const SEARCH_PAGES: { page: Page; icon: typeof Search }[] = ([
   { page: 'home', icon: Home }, { page: 'packs', icon: Layers }, { page: 'versions', icon: Layers }, { page: 'mods', icon: Boxes },
   { page: 'servers', icon: Server }, { page: 'hosting', icon: ServerCog }, { page: 'friends', icon: Users }, { page: 'skins', icon: Shirt },
   { page: 'screenshots', icon: ImageIcon }, { page: 'cosmetics', icon: Sparkles }, { page: 'settings', icon: Settings2 },
-  { page: 'profile', icon: CircleUserRound }, { page: 'forum', icon: MessagesSquare }
-]
+  { page: 'profile', icon: CircleUserRound }, { page: 'forum', icon: MessagesSquare }, { page: 'builder', icon: Hammer }
+] as { page: Page; icon: typeof Search }[]).filter((x) => pageOn(x.page))
 
 /**
  * One box for everything: profiles (Enter starts the game), launcher sections, and the questions from the documentation

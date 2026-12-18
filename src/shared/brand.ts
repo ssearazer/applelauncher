@@ -1,0 +1,138 @@
+// "Your own launcher": a launcher made in the builder is AppleLauncher's own program with a brand.json next to it.
+// Everything about the brand is checked here, in one place, both when the builder saves it and when a launcher starts.
+
+export const BRAND_FEATURES = ['packs', 'mods', 'servers', 'hosting', 'friends', 'profile', 'forum', 'cosmetics'] as const
+export type BrandFeature = (typeof BRAND_FEATURES)[number]
+export const BRAND_AUTH = ['offline', 'microsoft', 'both'] as const
+export type BrandAuth = (typeof BRAND_AUTH)[number]
+export const BRAND_LOADERS = ['vanilla', 'fabric', 'forge', 'neoforge', 'quilt'] as const
+
+export interface Brand {
+  v: 1
+  /** folder name for the launcher's data: latin letters, digits and dashes */
+  id: string
+  name: string
+  accent: string
+  theme: 'dark' | 'light'
+  features: BrandFeature[]
+  auth: BrandAuth
+  /** the launcher's own Azure app, needed for Microsoft sign-in */
+  msClientId: string
+  /** a server players join with one button */
+  server?: { name: string; address: string }
+  /** the profile created on first start */
+  pack?: { minecraft: string; loader: (typeof BRAND_LOADERS)[number]; modrinth?: string }
+  welcome: string
+  /** design made by the player's AI: plain CSS, cleaned by safeCss */
+  css: string
+}
+
+export const BRAND_ACCENTS = ['#0a84ff', '#30d158', '#ff9f0a', '#ff375f', '#bf5af2', '#64d2ff', '#ffd60a', '#ffffff'] as const
+
+export const defaultBrand = (): Brand => ({
+  v: 1, id: '', name: '', accent: '#0a84ff', theme: 'dark', features: ['packs', 'mods', 'servers', 'friends'],
+  auth: 'offline', msClientId: '', welcome: '', css: ''
+})
+
+/** Folder-safe id made from a name: "Мой Лаунчер" -> "moy-launcher". */
+export function brandId(name: string): string {
+  const map: Record<string, string> = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'c', ч: 'ch', ш: 'sh', щ: 'sch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya', і: 'i', ї: 'yi', є: 'ye', ґ: 'g' }
+  const s = [...name.toLowerCase()].map((c) => map[c] ?? c).join('').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32)
+  return s.length >= 3 ? s : `launcher-${s || 'my'}`.slice(0, 32)
+}
+
+/** File name for the launcher's program: the name without characters Windows forbids. */
+export const exeName = (name: string) => (name.replace(/[\\/:*?"<>|\x00-\x1f]/g, '').replace(/[. ]+$/, '').trim().slice(0, 40) || 'Launcher')
+
+// names that would pass the launcher off as Mojang's, Microsoft's or ours
+const RESERVED = /minecraft|mojang|microsoft|apple\s*launcher/i
+const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** Problems a player has to fix before building, in plain words (empty = ready). */
+export function brandProblems(b: Brand): string[] {
+  const out: string[] = []
+  if (b.name.trim().length < 2) out.push('Придумайте название лаунчера (хотя бы 2 буквы)')
+  else if (RESERVED.test(b.name)) out.push('В названии нельзя использовать Minecraft, Mojang, Microsoft или AppleLauncher: это чужие торговые марки')
+  if (b.auth !== 'offline' && !GUID.test(b.msClientId.trim())) out.push('Для входа через Microsoft вставьте Client ID своего приложения Azure или выберите «Без входа Microsoft»')
+  if (b.server && !b.server.address.trim()) out.push('Укажите адрес сервера или уберите сервер')
+  return out
+}
+
+/**
+ * CSS from an AI, made safe to load: nothing can be fetched from the internet, no scripts, no escaping the style tag.
+ * Pictures can still be embedded as data: URLs.
+ */
+export function safeCss(css: string): string {
+  let s = css.slice(0, 60_000)
+  // an AI answer often comes wrapped in a ``` block
+  const fenced = /```(?:css)?\s*([\s\S]*?)```/i.exec(s)
+  if (fenced) s = fenced[1]
+  s = s.replace(/\/\*[\s\S]*?\*\//g, '')
+  s = s.replace(/<\/?style[^>]*>/gi, '').replace(/</g, '')
+  s = s.replace(/@import[^;]*;?/gi, '')
+  s = s.replace(/url\(\s*(['"]?)(?!data:image\/)[^)]*\)/gi, 'none')
+  s = s.replace(/expression\s*\(|javascript:|behavior\s*:|-moz-binding/gi, '')
+  return s.trim()
+}
+
+const clean = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/[\x00-\x1f]/g, ' ').trim().slice(0, max) : '')
+
+/** Any JSON (a brand.json, a saved project) turned into a valid brand: unknown fields dropped, bad values replaced. */
+export function normalizeBrand(raw: unknown): Brand {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const d = defaultBrand()
+  const name = clean(r.name, 40)
+  const features = Array.isArray(r.features) ? BRAND_FEATURES.filter((f) => (r.features as unknown[]).includes(f)) : d.features
+  const srv = r.server as Record<string, unknown> | undefined
+  const pack = r.pack as Record<string, unknown> | undefined
+  const mcv = clean(pack?.minecraft, 20)
+  const modrinth = clean(pack?.modrinth, 80)
+  return {
+    v: 1,
+    id: typeof r.id === 'string' && /^[a-z0-9-]{3,32}$/.test(r.id) ? r.id : brandId(name),
+    name,
+    accent: /^#[0-9a-f]{6}$/i.test(String(r.accent)) ? String(r.accent).toLowerCase() : d.accent,
+    theme: r.theme === 'light' ? 'light' : 'dark',
+    features,
+    auth: BRAND_AUTH.includes(r.auth as BrandAuth) ? (r.auth as BrandAuth) : d.auth,
+    // kept as typed (only key characters): brandProblems says when it is not a full key yet
+    msClientId: typeof r.msClientId === 'string' ? r.msClientId.replace(/[^0-9a-fA-F-]/g, '').slice(0, 36).toLowerCase() : '',
+    ...(srv && typeof srv === 'object' ? { server: { name: clean(srv.name, 40) || name || 'Сервер', address: clean(srv.address, 260) } } : {}),
+    ...(pack && /^\d+\.\d+(\.\d+)?$/.test(mcv)
+      ? { pack: { minecraft: mcv, loader: BRAND_LOADERS.find((l) => l === pack.loader) ?? 'vanilla', ...(modrinthId(modrinth) ? { modrinth: modrinthId(modrinth) } : {}) } }
+      : {}),
+    welcome: clean(r.welcome, 200),
+    css: safeCss(typeof r.css === 'string' ? r.css : '')
+  }
+}
+
+/** A Modrinth modpack from its link or id: "https://modrinth.com/modpack/fabulously-optimized" -> "fabulously-optimized". */
+export function modrinthId(input: string): string {
+  const m = /modrinth\.com\/modpack\/([\w.-]{2,64})/i.exec(input) ?? /^([\w.-]{2,64})$/.exec(input.trim())
+  return m ? m[1] : ''
+}
+
+/** The prompt a player gives any AI (ChatGPT, Gemini, Claude, DeepSeek...) to get a design for their launcher. */
+export function designPrompt(b: Brand, wish: string): string {
+  return `Ты дизайнер. Сделай оформление (только CSS) для лаунчера Minecraft «${b.name || 'Мой лаунчер'}».
+Что я хочу: ${wish.trim() || 'красиво, современно, удобно'}.
+
+ПРАВИЛА (иначе дизайн не загрузится):
+- Ответь ОДНИМ блоком \`\`\`css ... \`\`\` и ничего больше. Никакого HTML и JavaScript.
+- Нельзя @import и ссылки на интернет в url(...). Картинки только как data:image/...;base64.
+- Не прячь кнопки и не делай текст нечитаемым: контраст текста к фону не меньше 4.5:1.
+
+ЧТО МОЖНО МЕНЯТЬ. Главное — CSS-переменные, пиши их в :root { ... }:
+--bg (фон окна), --surface (фон боковой панели), --card (карточки), --border (рамки),
+--text (текст), --muted (второстепенный текст), --hover, --press (наведение и нажатие),
+--accent (главный цвет кнопок), --accent-fg (текст на главных кнопках),
+--glass (полупрозрачные панели), --shadow, --shadow-pop (тени),
+--bg-image (картинка или градиент на фоне окна, например linear-gradient(...)).
+
+Классы, которые тоже можно стилизовать:
+aside (боковая панель с разделами), main (содержимое страницы), button,
+.glass (стеклянные панели и окна), h1, h2 (заголовки), input, textarea, select, body (фон).
+Можно добавлять анимации (@keyframes, transition), скругления (border-radius), шрифты из системы (font-family).
+
+Главный цвет сейчас: ${b.accent}. Тема: ${b.theme === 'light' ? 'светлая' : 'тёмная'}.`
+}

@@ -21,6 +21,7 @@ import type {
 import type { Server, ServerStatus } from '../shared/servers'
 import type { CoreBuild, CoreId, CreateInput, HostAddon, HostBackup, HostInfo, HostLog, HostStatus, HostSample, HostSchedule, HostedServer, PlayerLists, RuleId, RulesState, ServerWorld, WorldType } from '../shared/hosting'
 import type { SupporterState } from '../shared/supporter'
+import type { Brand } from '../shared/brand'
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string }
 async function call<T>(channel: string, ...args: unknown[]): Promise<T> {
@@ -34,7 +35,22 @@ function on<T>(channel: string, cb: (v: T) => void): () => void {
   return () => ipcRenderer.removeListener(channel, fn)
 }
 
+// a launcher made in the builder: its brand, read once before the page starts (null in AppleLauncher itself)
+const brand = ipcRenderer.sendSync('brand:get') as (Brand & { icon?: string }) | null
+
 const api = {
+  brand,
+  builder: {
+    can: () => call<{ ok: boolean; reason?: string }>('builder:can'),
+    pickIcon: () => call<string | undefined>('builder:pickIcon'),
+    build: (b: Brand, icon?: string) => call<{ dir: string; exe: string; zip: string }>('builder:build', b, icon),
+    show: (path: string) => call<void>('builder:show', path),
+    run: (exe: string) => call<void>('builder:run', exe),
+    save: (b: Brand, icon?: string) => call<boolean>('builder:save', b, icon),
+    load: () => call<{ brand: Brand; icon?: string } | undefined>('builder:load'),
+    play: () => call<void>('brand:play'),
+    onReady: (cb: () => void) => on('brand:ready', cb)
+  },
   settings: {
     get: () => call<Settings>('settings:get'),
     set: (patch: Partial<Settings>) => call<Settings>('settings:set', patch)
