@@ -1182,7 +1182,7 @@ stability.watchCrashes()
 let brandIcon: string | undefined
 ipcMain.on('brand:get', (e) => {
   if (brand && brandIcon === undefined) {
-    const img = nativeImage.createFromPath(join(process.resourcesPath, 'icon.png'))
+    const img = nativeImage.createFromPath(join(process.resourcesPath, 'brand-icon.png'))
     brandIcon = img.isEmpty() ? '' : img.resize({ width: 256, height: 256, quality: 'best' }).toDataURL()
   }
   e.returnValue = brand ? { ...brand, icon: brandIcon || undefined } : null

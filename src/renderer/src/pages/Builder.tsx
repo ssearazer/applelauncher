@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Boxes, Check, CircleUserRound, Copy, ExternalLink, FolderOpen, Hammer, ImagePlus, Layers, MessagesSquare, Play, Save, Server, ServerCog, Sparkles, Upload, Users, Wand2 } from 'lucide-react'
 import { BRAND_ACCENTS, BRAND_FEATURES, LOOK_CORNERS, LOOK_FONTS, LOOK_HOMES, LOOK_INTROS, LOOK_NAV, LOOK_PRESETS, brandId, type Look, brandProblems, defaultBrand, designPrompt, modrinthId, normalizeBrand, safeCss, type Brand, type BrandFeature } from '../../../shared/brand'
-import { applyLook, previewLook } from '../brand'
+import { applyLook, letterIcon, previewLook } from '../brand'
 import { BrandIntroArt, introTimes } from '../components/Intro'
 import { api, useApp } from '../state'
 import { Button, Input, PageHeader, Progress, Segmented, Toggle, cx } from '../ui'
@@ -82,12 +82,14 @@ export function Builder() {
     setBrand((b) => ({ ...b, ...patch, ...(patch.name !== undefined ? { id: brandId(patch.name) } : {}) }))
   }
   const problems = useMemo(() => brandProblems(brand), [brand])
+  // no picture chosen: the launcher still gets an icon of its own, never AppleLauncher's
+  const shownIcon = useMemo(() => icon ?? letterIcon(brand.name || '?', brand.accent), [icon, brand.name, brand.accent])
   const index = STEPS.indexOf(step)
   const job = jobs.builder
 
   const build = async () => {
     setBuilding(true)
-    const r = await attempt(() => api.builder.build(brand, icon))
+    const r = await attempt(() => api.builder.build(brand, shownIcon))
     setBuilding(false)
     if (r) setResult(r)
   }
@@ -151,10 +153,10 @@ export function Builder() {
                   <Field label={L('Как назовёшь лаунчер?', 'What is your launcher called?')} hint={L('Это имя будет на ярлыке, в заголовке окна и в боковой панели', 'Shown on the shortcut, the window title and the sidebar')}>
                     <Input value={brand.name} onChange={(e) => set({ name: e.target.value })} maxLength={40} placeholder={L('Например: SkyCraft', 'For example: SkyCraft')} autoFocus />
                   </Field>
-                  <Field label={L('Иконка', 'Icon')} hint={L('Квадратная картинка PNG или JPG. Лучше 256×256 и больше', 'A square PNG or JPG, 256×256 or larger')}>
+                  <Field label={L('Иконка', 'Icon')} hint={icon ? L('Квадратная картинка PNG или JPG. Лучше 256×256 и больше', 'A square PNG or JPG, 256×256 or larger') : L('Пока это буква названия на главном цвете. Можно выбрать свою картинку: квадратную, PNG или JPG', 'For now, the first letter on your main colour. You can choose your own square PNG or JPG')}>
                     <div className="flex items-center gap-4">
                       <div className="grid size-16 place-items-center overflow-hidden rounded-[14px] border border-line bg-card">
-                        {icon ? <img src={icon} alt="" className="size-full object-cover" /> : <ImagePlus size={22} className="text-muted" />}
+                        <img src={shownIcon} alt="" className="size-full object-cover" />
                       </div>
                       <Button onClick={async () => { const i = await attempt(() => api.builder.pickIcon()); if (i) { setIcon(i); setResult(undefined) } }}>{L('Выбрать картинку', 'Choose picture')}</Button>
                       {icon && <Button variant="ghost" onClick={() => setIcon(undefined)}>{L('Убрать', 'Remove')}</Button>}
@@ -361,7 +363,7 @@ export function Builder() {
                 <>
                   <div className="flex items-center gap-4 rounded-[16px] border border-line bg-card p-4">
                     <div className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-[13px]" style={{ background: brand.accent }}>
-                      {icon ? <img src={icon} alt="" className="size-full object-cover" /> : <Hammer size={22} color="#fff" />}
+                      <img src={shownIcon} alt="" className="size-full object-cover" />
                     </div>
                     <div className="min-w-0">
                       <div className="truncate text-[16px] font-semibold">{brand.name || L('Без названия', 'Untitled')}</div>
@@ -420,7 +422,7 @@ export function Builder() {
         </section>
       </div>
       {watching > 0 && brand.look.intro !== 'none' && (
-        <IntroPreview key={watching} kind={brand.look.intro} name={brand.name || L('Мой лаунчер', 'My launcher')} icon={icon} onDone={() => setWatching(0)} />
+        <IntroPreview key={watching} kind={brand.look.intro} name={brand.name || L('Мой лаунчер', 'My launcher')} icon={shownIcon} onDone={() => setWatching(0)} />
       )}
     </div>
   )

@@ -152,7 +152,13 @@ export async function build(raw: unknown, icon: string | undefined, onProgress: 
   if (basename(src.exe).toLowerCase() !== `${name}.exe`.toLowerCase()) await rename(join(dir, src.exe), exe)
   await stampExe(exe, b, icon)
   await writeFile(join(dir, 'resources', 'brand.json'), JSON.stringify(b, null, 2))
-  if (icon) await writeFile(join(dir, 'resources', 'icon.png'), nativeImage.createFromDataURL(icon).toPNG())
+  if (icon) {
+    const png = nativeImage.createFromDataURL(icon).toPNG()
+    // icon.png is what the window, tray and notifications use (it starts as AppleLauncher's own);
+    // brand-icon.png says the launcher has an icon of its own, so the page never mistakes AppleLauncher's for it
+    await writeFile(join(dir, 'resources', 'icon.png'), png)
+    await writeFile(join(dir, 'resources', 'brand-icon.png'), png)
+  }
   onProgress(0.65, 'Упаковываю в zip')
   const zipFile = `${dir}.zip`
   process.noAsar = true

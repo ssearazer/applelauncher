@@ -2,7 +2,40 @@
 import { useSyncExternalStore } from 'react'
 import { APPLE_LOOK, BRAND_FEATURES, type BrandFeature, type Look } from '../../shared/brand'
 
-export const brand = window.api.brand
+/** An icon for a launcher whose maker chose none: the first letter of its name on its main colour (PNG data URL). */
+export function letterIcon(name: string, accent: string, size = 256): string {
+  const c = document.createElement('canvas')
+  c.width = c.height = size
+  const g = c.getContext('2d')
+  if (!g) return ''
+  const r = size * 0.22
+  const grad = g.createLinearGradient(0, 0, size, size)
+  grad.addColorStop(0, accent)
+  grad.addColorStop(1, shade(accent, -0.35))
+  g.fillStyle = grad
+  g.beginPath()
+  g.roundRect(0, 0, size, size, r)
+  g.fill()
+  const words = name.trim().split(/\s+/).filter(Boolean)
+  const text = (words.length > 1 ? words[0][0] + words[1][0] : [...(words[0] ?? '?')][0]).toUpperCase()
+  g.fillStyle = textOn(accent)
+  g.font = `700 ${size * (text.length > 1 ? 0.42 : 0.56)}px "Segoe UI", system-ui, sans-serif`
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  g.fillText(text, size / 2, size * 0.53)
+  return c.toDataURL('image/png')
+}
+
+/** A colour made lighter (amount > 0) or darker (amount < 0). */
+function shade(hex: string, amount: number): string {
+  const n = parseInt(hex.slice(1), 16)
+  const f = (v: number) => Math.round(amount < 0 ? v * (1 + amount) : v + (255 - v) * amount)
+  return `#${[n >> 16, (n >> 8) & 255, n & 255].map((v) => f(v).toString(16).padStart(2, '0')).join('')}`
+}
+
+const given = window.api.brand
+// launchers made before every launcher got an icon still show their own letter, never AppleLauncher's apple
+export const brand = given && !given.icon ? { ...given, icon: letterIcon(given.name, given.accent) } : given
 
 // pages without a button of their own belong to a section
 const OWNER: Record<string, string> = { versions: 'packs', screenshots: 'packs' }
