@@ -21,6 +21,8 @@ FetchContent_MakeAvailable(webview)
 FetchContent_Declare(json URL https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz)
 FetchContent_MakeAvailable(json)
 
+# windows.h defines min/max macros that break std::min/std::max
+add_compile_definitions(NOMINMAX)
 add_executable(launcher WIN32 src/main.cpp)
 target_link_libraries(launcher PRIVATE webview::core_static nlohmann_json::nlohmann_json winhttp bcrypt shell32)
 if(MINGW)
