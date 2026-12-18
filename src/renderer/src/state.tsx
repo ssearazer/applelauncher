@@ -140,12 +140,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const offUpdate = api.app.onUpdate((u) => u.status === 'available' && setOffer({ version: u.version }))
     // first launch after an update: show what changed (a failed or empty answer simply shows nothing)
     api.app.changelog().then((e) => e.length && setChangelog(e), () => undefined)
+    api.app.startPage().then((p) => p && go(p), () => undefined)
     return () => {
       offState()
       offJob()
       offUpdate()
     }
-  }, [reloadInstances, reloadAccounts, reloadServers, reloadSupporter, toast])
+  }, [reloadInstances, reloadAccounts, reloadServers, reloadSupporter, toast, go])
+  // AppleLauncher already open when the installer finishes with "Make my own launcher"
+  useEffect(() => api.app.onOpenPage((p) => go(p)), [go])
 
   const setSettings = useCallback(
     async (p: Partial<Settings>) => {

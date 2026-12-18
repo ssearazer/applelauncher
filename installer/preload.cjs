@@ -7,7 +7,7 @@ contextBridge.exposeInMainWorld('setup', {
   checkDir: (dir) => ipcRenderer.invoke('checkDir', dir),
   pickDir: (current) => ipcRenderer.invoke('pickDir', current),
   install: (opts) => ipcRenderer.invoke('install', opts),
-  finish: (launch, target) => ipcRenderer.invoke('finish', launch, target),
+  finish: (launch, target, builder) => ipcRenderer.invoke('finish', launch, target, builder),
   openLog: () => ipcRenderer.invoke('openLog'),
   minimize: () => ipcRenderer.invoke('minimize'),
   close: () => ipcRenderer.invoke('close'),

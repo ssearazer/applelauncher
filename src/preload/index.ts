@@ -376,6 +376,9 @@ const api = {
     discordAvailable: () => call<boolean>('discord:available'),
     info: () => call<{ version: string; electron: string; chrome: string; node: string; gameDir: string; packaged: boolean }>('app:info'),
     pickDir: () => call<string | undefined>('app:pickDir'),
+    /** the page to open first ('builder' after the installer's "Make my own launcher"), asked once */
+    startPage: () => call<'builder' | undefined>('app:startPage'),
+    onOpenPage: (cb: (page: 'builder') => void) => on('app:openPage', cb),
     pickJava: () => call<string | undefined>('app:pickJava'),
     openLogs: () => call<string>('app:openLogs'),
     openGameDir: () => call<string>('app:openGameDir'),

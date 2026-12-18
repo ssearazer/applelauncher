@@ -1116,6 +1116,11 @@ function registerIpc() {
     setTimeout(() => app.quit(), 400)
     return true
   })
+  handle('app:startPage', [], () => {
+    const page = startOnBuilder ? 'builder' : undefined
+    startOnBuilder = false
+    return page
+  })
   handle('builder:save', [brandInput, iconInput], async (b, icon) => {
     const name = typeof b.name === 'string' && b.name.trim() ? b.name.replace(/[\\/:*?"<>|]/g, '_') : 'Мой лаунчер'
     const r = await dialog.showSaveDialog(win!, { defaultPath: join(builder.outputRoot(), `${name}.launcher.json`), filters: [{ name: 'Проект лаунчера', extensions: ['json'] }] })
@@ -1187,6 +1192,8 @@ const playFromShortcut = (i: string) => {
 const packArg = (argv: string[]) => argv.find((a) => a.toLowerCase().endsWith(`.${SHARE_EXT}`) && isAbsolute(a))
 let rendererReady = false
 let pendingPack: string | undefined = packArg(process.argv)
+// the installer's "Make my own launcher" choice starts AppleLauncher with --builder: it opens on the launcher builder
+let startOnBuilder = !brand && process.argv.includes('--builder')
 
 async function openPackFile(file: string) {
   try {
@@ -1343,6 +1350,7 @@ app.on('second-instance', (_e, argv) => {
     pendingPack = f
     flushPack()
   }
+  if (!brand && argv.includes('--builder')) send('app:openPage', 'builder')
 })
 // macOS hands a double-clicked .applepack over by event, not in argv
 app.on('open-file', (e, file) => {

@@ -22,6 +22,12 @@ const TEXT = {
     e_space: 'Недостаточно места на диске: нужно около {n} МБ.',
     optTitle: 'Параметры',
     optDesktop: 'Ярлык на рабочем столе',
+    pPlay: 'Играть в Minecraft',
+    pPlayText: 'Обычный лаунчер: сборки, моды, серверы',
+    pBuild: 'Сделать свой лаунчер',
+    pBuildText: 'Откроется конструктор. AppleLauncher потом можно удалить',
+    doneBuild: 'AppleLauncher установлен. Сейчас откроется конструктор: собери свой лаунчер, а AppleLauncher после этого можно удалить.',
+    runBuild: 'Открыть конструктор лаунчера',
     optStart: 'Ярлык в меню «Пуск»',
     sumFolder: 'Папка',
     sumVersion: 'Версия',
@@ -68,6 +74,12 @@ const TEXT = {
     e_space: 'Not enough disk space: about {n} MB is needed.',
     optTitle: 'Options',
     optDesktop: 'Desktop shortcut',
+    pPlay: 'Play Minecraft',
+    pPlayText: 'The usual launcher: profiles, mods, servers',
+    pBuild: 'Make my own launcher',
+    pBuildText: 'Opens the builder. You can remove AppleLauncher afterwards',
+    doneBuild: 'AppleLauncher is installed. The builder opens next: make your launcher, then you can remove AppleLauncher.',
+    runBuild: 'Open the launcher builder',
     optStart: 'Start menu shortcut',
     sumFolder: 'Folder',
     sumVersion: 'Version',
@@ -100,6 +112,7 @@ const TEXT = {
 const state = { lang: /^(ru|uk|be)/i.test(navigator.language) ? 'ru' : 'en', step: 0, info: null, dir: '', check: null, installedTo: '', failed: false, checkId: 0, busy: false }
 const tr = (k, vars = {}) => (TEXT[state.lang][k] ?? k).replace(/\{(\w+)\}/g, (_, n) => String(vars[n] ?? ''))
 const STEPS = 5
+const builder = () => document.querySelector('input[name=purpose]:checked')?.value === 'builder'
 
 /* ---------- text ---------- */
 
@@ -132,8 +145,12 @@ function paintText() {
   set('optTitle', 'optTitle')
   set('optDesktopText', 'optDesktop')
   set('optStartText', 'optStart')
+  set('pPlay', 'pPlay')
+  set('pPlayText', 'pPlayText')
+  set('pBuild', 'pBuild')
+  set('pBuildText', 'pBuildText')
   set('dontClose', 'dontClose')
-  set('optRunText', 'run')
+  set('optRunText', builder() ? 'runBuild' : 'run')
   set('openLog', 'log')
   if (state.info) {
     $('welcomeMeta').textContent = `${tr('version', { v: state.info.version })} · ${tr('welcomeNote')}`
@@ -274,7 +291,7 @@ function paintResult() {
   $('openLog').hidden = r.ok
   if (r.ok) {
     $('doneTitle').textContent = tr('doneTitle')
-    $('doneText').textContent = r.dry ? tr('doneDry') : tr('doneText')
+    $('doneText').textContent = r.dry ? tr('doneDry') : builder() ? tr('doneBuild') : tr('doneText')
   } else {
     $('doneTitle').textContent = tr('failTitle')
     const key = r.error in { payload: 1, exit: 1, timeout: 1, spawn: 1 } ? `f_${r.error}` : `e_${r.error}`
@@ -358,7 +375,7 @@ $('next').addEventListener('click', async () => {
   } else if (n === 2) void startInstall()
   else if (n === 4) {
     if (state.failed) void startInstall()
-    else void window.setup.finish($('optRun').checked, state.installedTo)
+    else void window.setup.finish($('optRun').checked, state.installedTo, builder())
   }
 })
 $('back').addEventListener('click', () => {
@@ -378,6 +395,7 @@ $('dir').addEventListener('input', (e) => {
   state.dir = e.target.value
   scheduleCheck()
 })
+$('purpose').addEventListener('change', () => paintText())
 $('openLog').addEventListener('click', () => void window.setup.openLog())
 $('min').addEventListener('click', () => void window.setup.minimize())
 $('close').addEventListener('click', () => void window.setup.close())

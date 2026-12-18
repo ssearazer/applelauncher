@@ -256,10 +256,11 @@ app.whenReady().then(() => {
     return r.canceled ? undefined : r.filePaths[0]
   })
   ipcMain.handle('install', (_e, opts) => runInstall(opts).catch((e) => (log('install crashed', e && e.stack), { ok: false, error: 'spawn' })))
-  ipcMain.handle('finish', (_e, launch, target) => {
+  ipcMain.handle('finish', (_e, launch, target, builder) => {
     if (launch && !DRY) {
       const exe = path.win32.join(String(target || ''), `${NAME}.exe`)
-      if (exists(exe)) spawn(exe, [], { detached: true, stdio: 'ignore' }).unref()
+      // "Make my own launcher": AppleLauncher opens on its launcher builder
+      if (exists(exe)) spawn(exe, builder === true ? ['--builder'] : [], { detached: true, stdio: 'ignore' }).unref()
     }
     app.quit()
   })
