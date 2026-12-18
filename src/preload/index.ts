@@ -43,6 +43,7 @@ const api = {
   builder: {
     can: () => call<{ ok: boolean; reason?: string }>('builder:can'),
     pickIcon: () => call<string | undefined>('builder:pickIcon'),
+    pickBackground: () => call<string | undefined>('builder:pickBackground'),
     build: (b: Brand, icon?: string) => call<{ dir: string; exe: string; zip: string }>('builder:build', b, icon),
     show: (path: string) => call<void>('builder:show', path),
     run: (exe: string) => call<void>('builder:run', exe),

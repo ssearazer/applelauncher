@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { brandId, brandProblems, exeName, modrinthId, normalizeBrand, safeCss } from '../src/shared/brand.ts'
+import { APPLE_LOOK, brandId, brandProblems, exeName, modrinthId, normalizeBrand, normalizeLook, safeBackground, safeCss } from '../src/shared/brand.ts'
 
 test('brand ids and exe names', () => {
   assert.equal(brandId('Мой Лаунчер'), 'moy-launcher')
@@ -24,7 +24,7 @@ test('brand.json is normalized', () => {
   assert.equal(b.id, 'craft')
   assert.deepEqual(b.features, ['mods'])
   assert.equal(b.auth, 'offline')
-  assert.equal(b.accent, '#0a84ff')
+  assert.equal(b.accent, '#ff375f')
   assert.deepEqual(b.pack, { minecraft: '1.20.1', loader: 'fabric', modrinth: 'fabulously-optimized' })
   assert.deepEqual(b.server, { name: 'Craft', address: 'play.x.net' })
   assert.equal(modrinthId('bad id!'), '')
@@ -35,4 +35,12 @@ test('problems in plain words', () => {
   assert.equal(brandProblems(normalizeBrand({ name: 'MinecraftPro' })).length, 1)
   assert.equal(brandProblems(normalizeBrand({ name: 'Craft', auth: 'both' })).length, 1)
   assert.equal(brandProblems(normalizeBrand({ name: 'Craft', auth: 'both', msClientId: '00000000-0000-0000-0000-000000000000' })).length, 0)
+})
+
+test('look and background are checked', () => {
+  assert.deepEqual(normalizeLook({ nav: 'dock', corners: 'blob', font: 'mono' }), { ...APPLE_LOOK, nav: 'dock', font: 'mono' })
+  assert.deepEqual(normalizeLook(null), APPLE_LOOK)
+  assert.equal(safeBackground('data:image/jpeg;base64,AAAA'), 'data:image/jpeg;base64,AAAA')
+  assert.equal(safeBackground('https://x.y/a.jpg'), undefined)
+  assert.equal(normalizeBrand({ name: 'Craft', background: 'javascript:alert(1)' }).background, undefined)
 })

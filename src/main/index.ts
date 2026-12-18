@@ -1077,6 +1077,10 @@ function registerIpc() {
     const r = await dialog.showOpenDialog(win!, { filters: [{ name: 'Картинка', extensions: ['png', 'jpg', 'jpeg', 'ico', 'webp'] }], properties: ['openFile'] })
     return r.canceled || !r.filePaths[0] ? undefined : builder.loadIcon(r.filePaths[0])
   })
+  handle('builder:pickBackground', [], async () => {
+    const r = await dialog.showOpenDialog(win!, { filters: [{ name: 'Картинка', extensions: ['png', 'jpg', 'jpeg', 'webp'] }], properties: ['openFile'] })
+    return r.canceled || !r.filePaths[0] ? undefined : builder.loadBackground(r.filePaths[0])
+  })
   handle('builder:build', [brandInput, iconInput], (b, icon) => withJob('builder', 'Сборка лаунчера', (p) => builder.build(b, icon, p)))
   handle('builder:show', [z.string().max(1000)], (p) => shell.showItemInFolder(inOutput(p)))
   handle('builder:run', [z.string().max(1000)], (p) => {

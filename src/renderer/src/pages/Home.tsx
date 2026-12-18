@@ -1,4 +1,5 @@
-import { brand } from '../brand'
+import { brand, useLook } from '../brand'
+import { AppIcon } from '../components/Shell'
 import { AnimatePresence, Reorder, motion } from 'framer-motion'
 import { Blocks, Check, ChevronsDown, Clock, MoreHorizontal, Pencil, Play, Plus, Power, Search, Sparkles, SquareX, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
@@ -33,7 +34,12 @@ function useDark() {
 /** What the "More" menu offers, in groups. The rest of the actions live in "Quick actions" and in the extra button. */
 const MENU: QuickActionId[][] = [['mods', 'ai'], ['folder', 'screenshots', 'logs', 'verify', 'export'], ['edit', 'new']]
 
+/** Home: everything (AppleLauncher's) or, in a made launcher that wants it, one big Play button. */
 export function Home() {
+  return useLook().home === 'focus' ? <FocusHome /> : <FullHome />
+}
+
+function FullHome() {
   const { t, instances, selected, setSettings, settings, servers, account, launch, attempt, dialogs, go, toast, homeEdit, preflight } = useApp()
   const ai = useAi()
   const [dialog, setDialog] = useState<'new' | 'edit'>()
@@ -427,6 +433,46 @@ function BrandBanner() {
         <Button variant="primary" className="h-11 px-6 text-[14px]" disabled={busy} onClick={() => attempt(() => api.builder.play())}>
           <Play size={16} /> {brand.server ? `${t('home.play')} · ${brand.server.address}` : t('home.play')}
         </Button>
+      )}
+    </div>
+  )
+}
+
+/** A calm home: the launcher's logo, its name and one button into the game. */
+function FocusHome() {
+  const { t, instances, selected, setSettings, launch, attempt, preflight, go } = useApp()
+  const busy = launch.phase !== 'idle' && launch.phase !== 'error'
+  const direct = !!brand && !!(brand.server || brand.pack)
+  const play = async () => {
+    if (direct) return void attempt(() => api.builder.play())
+    if (!selected || !(await preflight(selected))) return
+    await attempt(() => api.launch.start(selected.id))
+  }
+  return (
+    <div className="relative flex min-h-full flex-col items-center justify-center gap-6 py-10 text-center">
+      <div aria-hidden className="pointer-events-none absolute top-1/2 left-1/2 size-[520px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-25 blur-[120px]" style={{ background: 'var(--accent)' }} />
+      <div className="relative">
+        {brand?.icon ? <img src={brand.icon} alt="" className="size-24 rounded-[24px] shadow-2xl" /> : <AppIcon size={96} />}
+      </div>
+      <div className="relative flex flex-col gap-1.5">
+        <h1 className="text-[40px] leading-none font-bold tracking-[-0.03em]">{brand?.name ?? 'AppleLauncher'}</h1>
+        {brand?.welcome && <p className="text-[15px] text-muted">{brand.welcome}</p>}
+      </div>
+      {instances.length > 0 || direct ? (
+        <div className="relative flex flex-col items-center gap-3">
+          <Button variant="primary" className="h-14 min-w-[260px] px-10 text-[17px] font-semibold" disabled={busy} onClick={() => void play()}>
+            <Play size={20} fill="currentColor" /> {busy ? t(`phase.${launch.phase}`) : t('home.play')}
+          </Button>
+          {brand?.server && <span className="text-[13px] text-muted">{brand.server.address}</span>}
+          {!direct && instances.length > 1 && (
+            <select value={selected?.id} onChange={(e) => void setSettings({ selectedInstance: e.target.value })} aria-label={t('nav.packs')} className="h-9 rounded-[10px] border border-line bg-surface px-3 text-[13px]">
+              {instances.map((i) => <option key={i.id} value={i.id}>{i.name} · {i.minecraft}</option>)}
+            </select>
+          )}
+          {!direct && instances.length === 1 && selected && <span className="text-[13px] text-muted">{selected.name} · {selected.minecraft}</span>}
+        </div>
+      ) : (
+        <Button variant="primary" className="relative h-12 px-8 text-[15px]" onClick={() => go('packs')}>{t('nav.packs')}</Button>
       )}
     </div>
   )

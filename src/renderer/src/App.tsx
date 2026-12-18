@@ -1,5 +1,6 @@
 import { Builder } from './pages/Builder'
-import { pageOn } from './brand'
+import { pageOn, useLook } from './brand'
+import { Dock, DockTitle, TopNav } from './components/Layouts'
 import { Cosmetics, SupportDialog } from './components/SupportDialogs'
 import { cx } from './ui'
 import { useEffect, useLayoutEffect } from 'react'
@@ -49,17 +50,20 @@ export function App() {
   // a supporter theme falls back to dark once the code is gone or expired
   const theme = (SUPPORTER_THEMES.has(settings.theme) && !supporter.active) || !themeOpen(settings.theme) ? 'dark' : settings.theme
   // a section switched off in a made launcher is never shown, whatever asked for it
+  const look = useLook()
   const Page = PAGES[pageOn(page) ? page : 'home']
   useLayoutEffect(() => {
     setCustomTheme(settings.customTheme)
     applyThemeVars(theme, settings.transparency)
   }, [theme, settings.transparency, settings.customTheme])
   return (
-    <div className="app-shell flex h-screen bg-bg text-fg" style={{ backgroundImage: 'var(--bg-image)' }}>
-      <Sidebar />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <TitleBar />
-        <main className="min-h-0 flex-1 overflow-y-auto px-10 pb-8">
+    <div className={cx('app-shell flex h-screen bg-bg text-fg', (look.nav === 'top' || look.nav === 'dock') && 'flex-col')} style={{ backgroundImage: 'var(--bg-image)' }}>
+      {/* the frame: a sidebar (AppleLauncher), a narrow icon rail, tabs along the top or a dock at the bottom */}
+      {(look.nav === 'sidebar' || look.nav === 'rail') && <Sidebar rail={look.nav === 'rail'} />}
+      {look.nav === 'top' && <TopNav />}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {look.nav === 'dock' ? <DockTitle /> : look.nav !== 'top' && <TitleBar />}
+        <main className={cx('min-h-0 flex-1 overflow-y-auto px-10', look.nav === 'dock' ? 'pb-28' : 'pb-8', look.nav === 'top' && 'pt-6')}>
           {/* a CSS fade-in, keyed by page: with AnimatePresence mode="wait" a quick run of clicks could leave the old page's exit
               unfinished and the new page never mounted (a blank screen until it caught up) */}
           <div key={page} className={cx('mx-auto h-full max-w-[1800px]', settings.animations && 'page-in')}>
@@ -67,6 +71,7 @@ export function App() {
           </div>
         </main>
       </div>
+      {look.nav === 'dock' && <Dock />}
       <AccountsDialog />
       <SupportDialog />
       <LogDialog />

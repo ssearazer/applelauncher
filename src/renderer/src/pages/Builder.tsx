@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Boxes, Check, CircleUserRound, Copy, ExternalLink, FolderOpen, Hammer, ImagePlus, Layers, MessagesSquare, Play, Save, Server, ServerCog, Sparkles, Upload, Users, Wand2 } from 'lucide-react'
-import { BRAND_ACCENTS, BRAND_FEATURES, brandId, brandProblems, defaultBrand, designPrompt, modrinthId, normalizeBrand, safeCss, type Brand, type BrandFeature } from '../../../shared/brand'
-import { applyLook } from '../brand'
+import { BRAND_ACCENTS, BRAND_FEATURES, LOOK_CORNERS, LOOK_FONTS, LOOK_HOMES, LOOK_NAV, LOOK_PRESETS, brandId, type Look, brandProblems, defaultBrand, designPrompt, modrinthId, normalizeBrand, safeCss, type Brand, type BrandFeature } from '../../../shared/brand'
+import { applyLook, previewLook } from '../brand'
 import { api, useApp } from '../state'
 import { Button, Input, PageHeader, Progress, Segmented, Toggle, cx } from '../ui'
 
@@ -44,12 +44,34 @@ export function Builder() {
   const [designMode, setDesignMode] = useState<'simple' | 'ai'>(brand.css ? 'ai' : 'simple')
   const [wish, setWish] = useState('')
   const [answer, setAnswer] = useState(brand.css)
-  const [trying, setTrying] = useState(false)
+  // the window itself shows the launcher being made: menu, corners, font, colour, picture
+  const [live, setLive] = useState(true)
 
   useEffect(() => void api.builder.can().then(setCan, () => undefined), [])
-  useEffect(() => localStorage.setItem(DRAFT, JSON.stringify({ brand, icon })), [brand, icon])
-  // a design being tried is taken off when the builder closes
-  useEffect(() => () => applyLook(), [])
+  useEffect(() => {
+    try {
+      localStorage.setItem(DRAFT, JSON.stringify({ brand, icon }))
+    } catch {
+      // a big background picture may not fit: the draft then keeps everything but the picture
+      localStorage.setItem(DRAFT, JSON.stringify({ brand: { ...brand, background: undefined }, icon }))
+    }
+  }, [brand, icon])
+  // the window turns into the launcher from the Design step on, not while it is still being named
+  const showing = live && (step === 'design' || step === 'build')
+  useEffect(() => {
+    if (!showing) {
+      previewLook(undefined)
+      applyLook()
+      return
+    }
+    previewLook(brand.look)
+    applyLook({ accent: brand.accent, css: designMode === 'ai' ? brand.css : '', background: brand.background, theme: brand.theme })
+  }, [showing, brand.look, brand.accent, brand.css, brand.background, brand.theme, designMode])
+  // AppleLauncher gets its own look back when the builder closes
+  useEffect(() => () => {
+    previewLook(undefined)
+    applyLook()
+  }, [])
 
   const set = (patch: Partial<Brand>) => {
     setResult(undefined)
@@ -62,8 +84,6 @@ export function Builder() {
 
   const build = async () => {
     setBuilding(true)
-    applyLook()
-    setTrying(false)
     const r = await attempt(() => api.builder.build(brand, icon))
     setBuilding(false)
     if (r) setResult(r)
@@ -77,10 +97,10 @@ export function Builder() {
     const css = safeCss(answer)
     if (!css) return toast(L('Вставь сюда ответ ИИ: блок с CSS', 'Paste the AI answer here: the CSS block'))
     set({ css })
-    applyLook({ accent: brand.accent, css })
-    setTrying(true)
-    toast(L('Дизайн примерен на этом окне. Загляни в другие разделы, потом вернись сюда', 'The design is on this window now. Look around, then come back'))
+    setLive(true)
+    toast(L('Дизайн надет на это окно. Загляни в другие разделы', 'The design is on this window now. Look around'))
   }
+
 
   const titles: Record<Step, string> = {
     name: L('Название', 'Name'), base: L('Основа', 'Base'), features: L('Функции', 'Features'), login: L('Вход', 'Sign-in'),
@@ -210,11 +230,70 @@ export function Builder() {
 
               {step === 'design' && (
                 <>
-                  <Segmented label={L('Дизайн', 'Design')} value={designMode} onChange={(v) => { setDesignMode(v); if (v === 'simple') { set({ css: '' }); applyLook(); setTrying(false) } }} options={[{ value: 'simple', label: L('Минималистичный', 'Minimal') }, { value: 'ai', label: L('Свой через ИИ', 'Your own with AI') }]} />
+                  <div className="flex items-center justify-between gap-4 rounded-[14px] border border-line px-4 py-3">
+                    <span className="text-[13px] font-medium">{L('Показывать на этом окне', 'Show on this window')}
+                      <span className="block text-[12px] font-normal text-muted">{L('Окно сразу перестраивается, как будет выглядеть твой лаунчер', 'This window rebuilds itself to look like your launcher')}</span>
+                    </span>
+                    <Toggle label={L('Показывать на этом окне', 'Show on this window')} checked={live} onChange={setLive} />
+                  </div>
+                  <Field label={L('Готовый стиль', 'Ready style')} hint={L('Нажми на любой — потом можно поменять каждую деталь ниже', 'Pick one, then change any detail below')}>
+                    <div className="grid grid-cols-2 gap-3">
+                      {LOOK_PRESETS.map((p) => {
+                        const on = sameLook(brand.look, p.look) && brand.accent === p.accent
+                        return (
+                          <button key={p.id} type="button" aria-pressed={on} onClick={() => set({ look: { ...p.look }, accent: p.accent, theme: p.theme })}
+                            className={cx('flex flex-col gap-2 rounded-[14px] border p-2.5 text-left transition-colors', on ? 'border-accent bg-hover' : 'border-line hover:bg-hover')}>
+                            <Mock look={p.look} accent={p.accent} light={p.theme === 'light'} />
+                            <span className="px-1 text-[13px] font-medium">{PRESET_TEXT[p.id][en ? 1 : 0]}</span>
+                            <span className="-mt-1.5 px-1 text-[12px] text-muted">{PRESET_TEXT[p.id][en ? 3 : 2]}</span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </Field>
+                  <Field label={L('Где меню', 'Menu position')}>
+                    <div className="grid grid-cols-4 gap-2">
+                      {LOOK_NAV.map((n) => (
+                        <Variant key={n} on={brand.look.nav === n} onClick={() => set({ look: { ...brand.look, nav: n } })} label={NAV_TEXT[n][en ? 1 : 0]}>
+                          <Mock look={{ ...brand.look, nav: n }} accent={brand.accent} light={brand.theme === 'light'} />
+                        </Variant>
+                      ))}
+                    </div>
+                  </Field>
+                  <Field label={L('Главный экран', 'Home screen')}>
+                    <div className="grid grid-cols-2 gap-2">
+                      {LOOK_HOMES.map((h) => (
+                        <Variant key={h} on={brand.look.home === h} onClick={() => set({ look: { ...brand.look, home: h } })} label={h === 'focus' ? L('Одна большая кнопка «Играть»', 'One big Play button') : L('Всё сразу: сборки, новости, друзья', 'Everything: packs, news, friends')}>
+                          <Mock look={{ ...brand.look, home: h }} accent={brand.accent} light={brand.theme === 'light'} />
+                        </Variant>
+                      ))}
+                    </div>
+                  </Field>
+                  <Field label={L('Скругления', 'Corners')}>
+                    <div className="grid grid-cols-4 gap-2">
+                      {LOOK_CORNERS.map((c) => (
+                        <Variant key={c} on={brand.look.corners === c} onClick={() => set({ look: { ...brand.look, corners: c } })} label={CORNER_TEXT[c][en ? 1 : 0]}>
+                          <span className="grid h-[52px] place-items-center"><span className="block h-8 w-14 border-2" style={{ borderColor: brand.accent, borderRadius: { square: 0, sharp: 4, soft: 10, round: 18 }[c] }} /></span>
+                        </Variant>
+                      ))}
+                    </div>
+                  </Field>
+                  <Field label={L('Шрифт', 'Font')}>
+                    <div className="grid grid-cols-4 gap-2">
+                      {LOOK_FONTS.map((f) => (
+                        <Variant key={f} on={brand.look.font === f} onClick={() => set({ look: { ...brand.look, font: f } })} label={FONT_TEXT[f][en ? 1 : 0]}>
+                          <span className="grid h-[52px] place-items-center text-[26px] font-semibold" style={{ fontFamily: FONT_STACK[f] }}>Аа</span>
+                        </Variant>
+                      ))}
+                    </div>
+                  </Field>
+                  <Field label={L('Размер интерфейса', 'Interface size')}>
+                    <Segmented label={L('Размер интерфейса', 'Interface size')} value={brand.look.density} onChange={(v) => set({ look: { ...brand.look, density: v } })} options={[{ value: 'compact', label: L('Компактный', 'Compact') }, { value: 'normal', label: L('Обычный', 'Normal') }, { value: 'large', label: L('Крупный', 'Large') }]} />
+                  </Field>
                   <Field label={L('Главный цвет', 'Main colour')}>
                     <div className="flex flex-wrap items-center gap-2">
                       {BRAND_ACCENTS.map((c) => (
-                        <button key={c} type="button" aria-label={c} aria-pressed={brand.accent === c} onClick={() => { set({ accent: c }); if (trying) applyLook({ accent: c, css: brand.css }) }}
+                        <button key={c} type="button" aria-label={c} aria-pressed={brand.accent === c} onClick={() => set({ accent: c })}
                           className={cx('size-8 rounded-full border-2 transition-transform active:scale-90', brand.accent === c ? 'border-fg' : 'border-transparent')} style={{ background: c }} />
                       ))}
                       <label className="relative size-8 cursor-pointer overflow-hidden rounded-full border border-line" title={L('Свой цвет', 'Custom colour')}>
@@ -226,6 +305,19 @@ export function Builder() {
                   <Field label={L('Тема', 'Theme')}>
                     <Segmented label={L('Тема', 'Theme')} value={brand.theme} onChange={(v) => set({ theme: v })} options={[{ value: 'dark', label: L('Тёмная', 'Dark') }, { value: 'light', label: L('Светлая', 'Light') }]} />
                   </Field>
+                  <Field label={L('Фоновая картинка (необязательно)', 'Background picture (optional)')} hint={L('Например, скриншот твоего сервера. Её немного затемнит, чтобы текст читался', 'For example a screenshot of your server. It is dimmed so text stays readable')}>
+                    <div className="flex items-center gap-3">
+                      <div className="h-14 w-24 overflow-hidden rounded-[10px] border border-line bg-card">{brand.background && <img src={brand.background} alt="" className="size-full object-cover" />}</div>
+                      <Button onClick={async () => { const b = await attempt(() => api.builder.pickBackground()); if (b) set({ background: b }) }}><ImagePlus size={14} /> {L('Выбрать картинку', 'Choose picture')}</Button>
+                      {brand.background && <Button variant="ghost" onClick={() => set({ background: undefined })}>{L('Убрать', 'Remove')}</Button>}
+                    </div>
+                  </Field>
+                  <div className="flex items-center justify-between gap-4 rounded-[14px] border border-line px-4 py-3">
+                    <span className="text-[13px] font-medium">{L('Свой дизайн через ИИ', 'Your own design with AI')}
+                      <span className="block text-[12px] font-normal text-muted">{L('Для тех, кто хочет совсем своё: ИИ напишет оформление по твоему описанию', 'For a fully custom look: an AI writes it from your description')}</span>
+                    </span>
+                    <Toggle label={L('Свой дизайн через ИИ', 'Your own design with AI')} checked={designMode === 'ai'} onChange={(on) => { setDesignMode(on ? 'ai' : 'simple'); if (!on) set({ css: '' }) }} />
+                  </div>
                   {designMode === 'ai' && (
                     <div className="flex flex-col gap-3 rounded-[14px] border border-line bg-card p-4">
                       <Field label={L('1. Опиши, какой дизайн хочешь', '1. Describe the design you want')}>
@@ -243,7 +335,7 @@ export function Builder() {
                       </Field>
                       <div className="flex gap-2">
                         <Button onClick={tryDesign}><Wand2 size={14} /> {L('Примерить', 'Try it on')}</Button>
-                        {trying && <Button variant="ghost" onClick={() => { applyLook(); setTrying(false) }}>{L('Снять', 'Take off')}</Button>}
+                        {brand.css && <Button variant="ghost" onClick={() => { set({ css: '' }); setAnswer('') }}>{L('Снять', 'Take off')}</Button>}
                       </div>
                     </div>
                   )}
@@ -397,5 +489,71 @@ function ServerStep({ brand, set, L }: { brand: Brand; set: (p: Partial<Brand>) 
         )}
       </div>
     </>
+  )
+}
+
+const sameLook = (a: Look, b: Look) => a.nav === b.nav && a.corners === b.corners && a.font === b.font && a.home === b.home && a.density === b.density
+
+const PRESET_TEXT: Record<(typeof LOOK_PRESETS)[number]['id'], [string, string, string, string]> = {
+  arena: ['Арена', 'Arena', 'Меню сверху, острые углы, одна кнопка «Играть»', 'Top menu, square corners, one Play button'],
+  bubble: ['Пузырь', 'Bubble', 'Док снизу, круглые кнопки, крупно', 'Bottom dock, round buttons, large'],
+  studio: ['Студия', 'Studio', 'Узкая панель иконок, светлый, компактный', 'Icon rail, light, compact'],
+  classic: ['Классика', 'Classic', 'Как AppleLauncher', 'Like AppleLauncher']
+}
+const NAV_TEXT: Record<Look['nav'], [string, string]> = { sidebar: ['Слева', 'Left'], rail: ['Иконки слева', 'Icon rail'], top: ['Сверху', 'Top'], dock: ['Док снизу', 'Bottom dock'] }
+const CORNER_TEXT: Record<Look['corners'], [string, string]> = { square: ['Прямые', 'Square'], sharp: ['Чуть-чуть', 'Slight'], soft: ['Мягкие', 'Soft'], round: ['Круглые', 'Round'] }
+const FONT_TEXT: Record<Look['font'], [string, string]> = { system: ['Обычный', 'Regular'], rounded: ['Округлый', 'Rounded'], serif: ['С засечками', 'Serif'], mono: ['Моноширинный', 'Mono'] }
+const FONT_STACK: Record<Look['font'], string> = {
+  system: 'system-ui, "Segoe UI", sans-serif', rounded: 'ui-rounded, "Nunito Variable", "Segoe UI", sans-serif', serif: 'Georgia, "Times New Roman", serif', mono: '"Cascadia Mono", Consolas, monospace'
+}
+
+/** One choice drawn as a small picture with its name under it. */
+function Variant({ on, onClick, label, children }: { on: boolean; onClick: () => void; label: string; children: React.ReactNode }) {
+  return (
+    <button type="button" aria-pressed={on} onClick={onClick} className={cx('flex flex-col gap-1.5 rounded-[12px] border p-2 text-left transition-colors', on ? 'border-accent bg-hover' : 'border-line hover:bg-hover')}>
+      {children}
+      <span className="px-0.5 text-[12px] leading-tight">{label}</span>
+    </button>
+  )
+}
+
+/** A tiny drawing of a launcher window with a given look: where the menu is and what the home screen holds. */
+function Mock({ look, accent, light }: { look: Look; accent: string; light?: boolean }) {
+  const r = { square: 0, sharp: 2, soft: 4, round: 8 }[look.corners]
+  const c = light ? { bg: '#f5f5f7', panel: '#e8e8ed', card: '#ffffff', line: '#d2d2d7' } : { bg: '#0b0b0b', panel: '#161616', card: '#1e1e1e', line: '#2a2a2a' }
+  const bar = (w: string) => <span style={{ display: 'block', height: 3, width: w, borderRadius: 2, background: c.line }} />
+  const side = look.nav === 'sidebar' || look.nav === 'rail'
+  return (
+    <div style={{ position: 'relative', height: 64, overflow: 'hidden', borderRadius: r + 3, background: c.bg, border: `1px solid ${c.line}`, display: 'flex', flexDirection: side ? 'row' : 'column' }}>
+      {side && (
+        <div style={{ width: look.nav === 'rail' ? 12 : 30, background: c.panel, display: 'flex', flexDirection: 'column', gap: 4, padding: 4, alignItems: look.nav === 'rail' ? 'center' : 'stretch' }}>
+          {[0, 1, 2, 3].map((i) => (look.nav === 'rail' ? <span key={i} style={{ width: 4, height: 4, borderRadius: 2, background: i === 0 ? accent : c.line }} /> : <span key={i} style={{ display: 'block', height: 3, borderRadius: 2, background: i === 0 ? accent : c.line }} />))}
+        </div>
+      )}
+      {look.nav === 'top' && (
+        <div style={{ height: 11, background: c.panel, display: 'flex', gap: 3, alignItems: 'center', padding: '0 5px' }}>
+          {[0, 1, 2, 3].map((i) => <span key={i} style={{ width: 10, height: 3, borderRadius: 2, background: i === 0 ? accent : c.line }} />)}
+        </div>
+      )}
+      <div style={{ flex: 1, padding: 5, display: 'flex', flexDirection: 'column', gap: 3, alignItems: look.home === 'focus' ? 'center' : 'stretch', justifyContent: look.home === 'focus' ? 'center' : 'flex-start' }}>
+        {look.home === 'focus' ? (
+          <>
+            <span style={{ width: 12, height: 12, borderRadius: Math.min(r + 2, 6), background: c.card, border: `1px solid ${c.line}` }} />
+            <span style={{ width: 30, height: 6, borderRadius: r, background: accent }} />
+          </>
+        ) : (
+          <>
+            <span style={{ height: 16, borderRadius: r, background: c.card, border: `1px solid ${c.line}`, display: 'flex', alignItems: 'flex-end', padding: 2 }}><span style={{ width: 14, height: 4, borderRadius: r, background: accent }} /></span>
+            <span style={{ display: 'flex', gap: 3 }}>{[0, 1, 2].map((i) => <span key={i} style={{ flex: 1, height: 9, borderRadius: r, background: c.card, border: `1px solid ${c.line}` }} />)}</span>
+            {bar('60%')}
+          </>
+        )}
+      </div>
+      {look.nav === 'dock' && (
+        <div style={{ position: 'absolute', bottom: 3, left: '50%', transform: 'translateX(-50%)', display: 'flex', gap: 3, padding: '2px 4px', borderRadius: r + 2, background: c.panel, border: `1px solid ${c.line}` }}>
+          {[0, 1, 2, 3].map((i) => <span key={i} style={{ width: 4, height: 4, borderRadius: 2, background: i === 0 ? accent : c.line }} />)}
+        </div>
+      )}
+    </div>
   )
 }

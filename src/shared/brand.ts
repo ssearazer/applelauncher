@@ -7,6 +7,48 @@ export const BRAND_AUTH = ['offline', 'microsoft', 'both'] as const
 export type BrandAuth = (typeof BRAND_AUTH)[number]
 export const BRAND_LOADERS = ['vanilla', 'fabric', 'forge', 'neoforge', 'quilt'] as const
 
+/* ---------- the look: the frame of the window, not just its colours ---------- */
+export const LOOK_NAV = ['sidebar', 'rail', 'top', 'dock'] as const
+export const LOOK_CORNERS = ['square', 'sharp', 'soft', 'round'] as const
+export const LOOK_FONTS = ['system', 'rounded', 'serif', 'mono'] as const
+export const LOOK_HOMES = ['full', 'focus'] as const
+export const LOOK_DENSITY = ['compact', 'normal', 'large'] as const
+export interface Look {
+  /** where the menu is: a sidebar, a narrow icon rail, tabs along the top or a floating dock at the bottom */
+  nav: (typeof LOOK_NAV)[number]
+  corners: (typeof LOOK_CORNERS)[number]
+  font: (typeof LOOK_FONTS)[number]
+  /** home: everything (packs, news, friends) or one big Play button */
+  home: (typeof LOOK_HOMES)[number]
+  density: (typeof LOOK_DENSITY)[number]
+}
+/** AppleLauncher's own look */
+export const APPLE_LOOK: Look = { nav: 'sidebar', corners: 'soft', font: 'system', home: 'full', density: 'normal' }
+
+/** Ready styles: one click gives a launcher that does not look like AppleLauncher. */
+export const LOOK_PRESETS = [
+  { id: 'arena', look: { nav: 'top', corners: 'square', font: 'mono', home: 'focus', density: 'normal' }, accent: '#ff375f', theme: 'dark' },
+  { id: 'bubble', look: { nav: 'dock', corners: 'round', font: 'rounded', home: 'focus', density: 'large' }, accent: '#bf5af2', theme: 'dark' },
+  { id: 'studio', look: { nav: 'rail', corners: 'sharp', font: 'system', home: 'full', density: 'compact' }, accent: '#30d158', theme: 'light' },
+  { id: 'classic', look: APPLE_LOOK, accent: '#0a84ff', theme: 'dark' }
+] as const satisfies readonly { id: string; look: Look; accent: string; theme: 'dark' | 'light' }[]
+
+const pick = <T extends readonly string[]>(list: T, v: unknown, d: T[number]): T[number] => (list.includes(v as string) ? (v as T[number]) : d)
+export function normalizeLook(raw: unknown): Look {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  return {
+    nav: pick(LOOK_NAV, r.nav, APPLE_LOOK.nav),
+    corners: pick(LOOK_CORNERS, r.corners, APPLE_LOOK.corners),
+    font: pick(LOOK_FONTS, r.font, APPLE_LOOK.font),
+    home: pick(LOOK_HOMES, r.home, APPLE_LOOK.home),
+    density: pick(LOOK_DENSITY, r.density, APPLE_LOOK.density)
+  }
+}
+
+/** A background picture: a JPEG or PNG data URL of reasonable size, or nothing. */
+export const safeBackground = (v: unknown): string | undefined =>
+  typeof v === 'string' && v.length < 3_000_000 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v) ? v : undefined
+
 export interface Brand {
   v: 1
   /** folder name for the launcher's data: latin letters, digits and dashes */
@@ -25,13 +67,16 @@ export interface Brand {
   welcome: string
   /** design made by the player's AI: plain CSS, cleaned by safeCss */
   css: string
+  look: Look
+  /** picture behind the window */
+  background?: string
 }
 
 export const BRAND_ACCENTS = ['#0a84ff', '#30d158', '#ff9f0a', '#ff375f', '#bf5af2', '#64d2ff', '#ffd60a', '#ffffff'] as const
 
 export const defaultBrand = (): Brand => ({
-  v: 1, id: '', name: '', accent: '#0a84ff', theme: 'dark', features: ['packs', 'mods', 'servers', 'friends'],
-  auth: 'offline', msClientId: '', welcome: '', css: ''
+  v: 1, id: '', name: '', accent: LOOK_PRESETS[0].accent, theme: 'dark', features: ['packs', 'mods', 'servers', 'friends'],
+  auth: 'offline', msClientId: '', welcome: '', css: '', look: { ...LOOK_PRESETS[0].look }
 })
 
 /** Folder-safe id made from a name: "Мой Лаунчер" -> "moy-launcher". */
@@ -102,7 +147,9 @@ export function normalizeBrand(raw: unknown): Brand {
       ? { pack: { minecraft: mcv, loader: BRAND_LOADERS.find((l) => l === pack.loader) ?? 'vanilla', ...(modrinthId(modrinth) ? { modrinth: modrinthId(modrinth) } : {}) } }
       : {}),
     welcome: clean(r.welcome, 200),
-    css: safeCss(typeof r.css === 'string' ? r.css : '')
+    css: safeCss(typeof r.css === 'string' ? r.css : ''),
+    look: normalizeLook(r.look),
+    ...(safeBackground(r.background) ? { background: safeBackground(r.background) } : {})
   }
 }
 

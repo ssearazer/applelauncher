@@ -38,7 +38,8 @@ const defaults = (): Settings => ({
   backdrop: 'auto',
   animations: true,
   season: 'summer',
-  scale: 1,
+  // a made launcher starts at the size its author chose; players can still change it
+  scale: brand ? { compact: 0.9, normal: 1, large: 1.1 }[brand.look.density] : 1,
   memory: 4096,
   javaPath: '',
   jvmArgs: '',

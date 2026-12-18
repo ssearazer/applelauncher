@@ -47,6 +47,7 @@
     "vite": "^8.3.8"
   },
   "dependencies": {
+    "@fontsource-variable/nunito": "^5.3.1",
     "@xmcl/core": "^2.15.1",
     "@xmcl/installer": "^6.1.2",
     "@xmcl/task": "^4.1.1",

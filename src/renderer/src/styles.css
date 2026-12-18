@@ -241,3 +241,18 @@ canvas.warp-fx { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index
 @keyframes soft-in { from { transform: translateY(6px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .side-toggle-ico, .side-toggle:active::after, .forum-row, .forum-post { animation: none !important; } }
 .boost-mark:focus-visible { border-radius: 50%; }
+
+/* ---------- the look of a launcher made in the builder (also previewed on AppleLauncher while choosing) ---------- */
+:root[data-font="rounded"] { --font-sans: ui-rounded, "SF Pro Rounded", "Nunito Variable", "Nunito", "Segoe UI Variable Display", "Segoe UI", sans-serif; }
+:root[data-font="serif"] { --font-sans: "New York", "Iowan Old Style", Georgia, "Times New Roman", serif; }
+:root[data-font="mono"] { --font-sans: "SF Mono", "Cascadia Mono", "JetBrains Mono", Consolas, monospace; }
+/* corners: every rounded shape except circles (avatars, switches, dots) */
+:root[data-corners="square"] [class*="rounded"]:not([class*="rounded-full"]), :root[data-corners="square"] .glass { border-radius: 0 !important; }
+:root[data-corners="sharp"] [class*="rounded"]:not([class*="rounded-full"]), :root[data-corners="sharp"] .glass { border-radius: 5px !important; }
+:root[data-corners="round"] [class*="rounded"]:not([class*="rounded-full"]), :root[data-corners="round"] .glass { border-radius: 22px !important; }
+/* the floating dock */
+.look-dock { box-shadow: var(--shadow-pop); }
+.look-dock-item[aria-current="page"] .look-dock-dot { opacity: 1; transform: scale(1); }
+.look-dock-dot { opacity: 0; transform: scale(0.4); transition: opacity 0.18s, transform 0.18s; }
+.look-top-nav { scrollbar-width: none; }
+.look-top-nav::-webkit-scrollbar { display: none; }

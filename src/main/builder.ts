@@ -34,6 +34,18 @@ export async function loadIcon(file: string): Promise<string> {
   return square.resize({ width: 256, height: 256, quality: 'best' }).toDataURL()
 }
 
+/** A picture for behind the window: at most 1920 px wide, as a JPEG small enough to keep in brand.json. */
+export async function loadBackground(file: string): Promise<string> {
+  let img = nativeImage.createFromPath(file)
+  if (img.isEmpty()) throw new Error('Не получилось открыть картинку. Подойдёт PNG или JPG')
+  if (img.getSize().width > 1920) img = img.resize({ width: 1920, quality: 'best' })
+  for (const q of [82, 70, 55]) {
+    const url = `data:image/jpeg;base64,${img.toJPEG(q).toString('base64')}`
+    if (url.length < 2_900_000) return url
+  }
+  throw new Error('Картинка слишком большая, выберите поменьше')
+}
+
 /** An .ico file with PNG pictures inside (Windows Vista and newer read those). */
 function icoFrom(dataUrl: string): Buffer {
   const img = nativeImage.createFromDataURL(dataUrl)

@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { pageOn, brand } from '../brand'
 import { Hammer, Blocks, Boxes, CircleUserRound, MessagesSquare, Users, Lock, Sparkles, Copy, ExternalLink, Home, Images, Layers, LogIn, PanelLeftClose, PanelLeftOpen, Plus, Server, ServerCog, Settings, Shirt, Trash2, UserRound, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, formatBytes, useApp, type Page } from '../state'
 import { Button, IconButton, Input, Modal, Progress, cx } from '../ui'
 import { Avatar } from './Avatar'
@@ -39,7 +39,7 @@ export function useSiteProfile() {
 
 const IS_MAC = (window as unknown as { platform?: string }).platform === 'darwin'
 
-const NAV: { id: Page; icon: typeof Home }[] = [
+export const NAV: { id: Page; icon: typeof Home }[] = [
   { id: 'home', icon: Home },
   { id: 'packs', icon: Layers },
   { id: 'mods', icon: Boxes },
@@ -52,11 +52,12 @@ const NAV: { id: Page; icon: typeof Home }[] = [
   { id: 'builder', icon: Hammer }
 ]
 /** pages that have no button of their own light up the section they belong to */
-const SECTION: Partial<Record<Page, Page>> = { versions: 'packs', screenshots: 'packs' }
+export const SECTION: Partial<Record<Page, Page>> = { versions: 'packs', screenshots: 'packs' }
 const PAGES: Page[] = (['home', 'versions', 'mods', 'packs', 'servers', 'hosting', 'friends', 'skins', 'screenshots', 'settings', 'cosmetics', 'profile', 'forum', 'builder'] as Page[]).filter(pageOn)
-export function Sidebar() {
+export function Sidebar({ rail = false }: { rail?: boolean }) {
   const { page, go, t, account, dialogs, supporter, settings, setSettings } = useApp()
-  const compact = settings.sidebarCompact
+  // the icon rail of a made launcher is always narrow
+  const compact = rail || settings.sidebarCompact
   const section = SECTION[page] ?? page
   const site = useSiteProfile()
   // friend requests waiting for an answer; a click on the system notice opens Friends
@@ -78,12 +79,13 @@ export function Sidebar() {
       <div className={cx('drag flex items-center gap-3', compact ? 'justify-center px-2' : 'px-5', IS_MAC ? 'h-[40px]' : 'h-[60px]')}>
         {!compact && (brand?.icon ? <img src={brand.icon} width={26} height={26} alt="" draggable={false} className="rounded-[6px]" /> : <AppIcon size={26} />)}
         {!compact && <span className="flex-1 truncate text-[15px] font-semibold tracking-[-0.01em]">{brand?.name ?? 'AppleLauncher'}</span>}
-        <button type="button" onClick={() => void setSettings({ sidebarCompact: !compact })} aria-label={t(compact ? 'nav.expand' : 'nav.collapse')} title={t(compact ? 'nav.expand' : 'nav.collapse')} className="side-toggle no-drag grid size-8 shrink-0 place-items-center rounded-[9px] text-muted transition-[background-color,color,transform] duration-150 hover:bg-hover hover:text-fg active:scale-[0.86]">
+        {!rail && <button type="button" onClick={() => void setSettings({ sidebarCompact: !compact })} aria-label={t(compact ? 'nav.expand' : 'nav.collapse')} title={t(compact ? 'nav.expand' : 'nav.collapse')} className="side-toggle no-drag grid size-8 shrink-0 place-items-center rounded-[9px] text-muted transition-[background-color,color,transform] duration-150 hover:bg-hover hover:text-fg active:scale-[0.86]">
           {/* keyed by state: each press replays the flip, and the panel stripe slides the way the sidebar goes */}
           <span key={compact ? 'open' : 'close'} className={cx('side-toggle-ico grid place-items-center', compact ? 'to-open' : 'to-close')}>
             {compact ? <PanelLeftOpen size={17} strokeWidth={1.6} aria-hidden /> : <PanelLeftClose size={17} strokeWidth={1.6} aria-hidden />}
           </span>
-        </button>
+        </button>}
+        {rail && (brand?.icon ? <img src={brand.icon} width={28} height={28} alt="" draggable={false} className="rounded-[7px]" /> : <AppIcon size={28} />)}
       </div>
       <div className="px-3 pt-3">
         <SearchButton compact={compact} />
@@ -146,7 +148,7 @@ export function Sidebar() {
 }
 
 /** Top strip: drag region plus a live indicator for background work. Native caption buttons sit on its right. */
-export function TitleBar() {
+export function TitleBar({ left, className }: { left?: ReactNode; className?: string } = {}) {
   const { launch, jobs, t, attempt } = useApp()
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
@@ -171,7 +173,8 @@ export function TitleBar() {
   }, [open])
 
   return (
-    <div className={cx('drag flex h-11 shrink-0 items-center justify-end', IS_MAC ? 'pr-4' : 'pr-[150px]')}>
+    <div className={cx('drag flex h-11 shrink-0 items-center justify-end', IS_MAC ? 'pr-4' : 'pr-[150px]', className)}>
+      {left && <div className="flex min-w-0 flex-1 items-center self-stretch">{left}</div>}
       <AnimatePresence>
         {label && (
           <motion.div ref={root} initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="no-drag relative z-50 w-64">

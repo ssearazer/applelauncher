@@ -6,8 +6,11 @@ import { AiProvider } from './ai-session'
 import { CrashScreen } from './components/CrashScreen'
 import { AppProvider, useApp } from './state'
 import './styles.css'
-import { applyLook, brand } from './brand'
+// the "rounded" font of the builder's looks (SIL OFL); Windows has no rounded system font
+import '@fontsource-variable/nunito/index.css'
+import { applyLook, applyLookAttrs, brand } from './brand'
 
+applyLookAttrs()
 if (brand) {
   document.title = brand.name
   applyLook()
