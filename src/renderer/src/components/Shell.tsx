@@ -322,7 +322,9 @@ export function LogDialog() {
     void api.launch.logs().then(setLines)
     return api.launch.onLog((l) => setLines((all) => [...all.slice(-4999), l]))
   }, [dialogs.logs])
-  useEffect(() => end.current?.scrollIntoView({ block: 'end' }), [lines])
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: 'end' })
+  }, [lines])
   return (
     <Modal
       open={dialogs.logs}
