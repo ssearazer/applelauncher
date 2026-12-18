@@ -6,6 +6,7 @@ import { cx } from './ui'
 import { useEffect, useLayoutEffect } from 'react'
 import { AiDock } from './components/AiDock'
 import { Intro } from './components/Intro'
+import { WhatsNew20 } from './components/WhatsNew20'
 import { JoinServerDialog } from './components/JoinServerDialog'
 import { PreflightDialog } from './components/PackTools'
 import { RemoteInviteDialog } from './components/RemotePlay'
@@ -86,6 +87,7 @@ export function App() {
       <LaunchSplash />
       <Toasts />
       {settings.animations && <Intro sound />}
+      <WhatsNew20 />
     </div>
   )
 }

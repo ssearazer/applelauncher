@@ -1,7 +1,7 @@
 import { AnimatePresence, motion, type TargetAndTransition, type Transition } from 'framer-motion'
 import { useEffect, useState } from 'react'
 import { playIntroSound } from '../intro-sound'
-import { playIntro20Sound } from '../intro20-sound'
+import { splashSound } from '../al20/al20.js'
 import { INTRO20_END, Intro20 } from './Intro20'
 import { themeDef } from '../../../shared/themes'
 import { useApp } from '../state'
@@ -35,7 +35,7 @@ export function Intro({ sound }: { sound: boolean }) {
     if (!show) return
     if (own?.kind === 'none') return void setShow(false)
     // AppleLauncher itself opens with the 2.0 splash; made launchers keep their own animation
-    const stopSound = !sound ? undefined : ownTimes ? playIntroSound(ownTimes) : playIntro20Sound()
+    const stopSound = !sound ? undefined : ownTimes ? playIntroSound(ownTimes) : splashSound()
     const end = setTimeout(() => setShow(false), (ownTimes ? ownTimes.end : INTRO20_END) * 1000)
     const skip = () => setShow(false)
     window.addEventListener('keydown', skip)
