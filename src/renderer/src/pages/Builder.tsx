@@ -1,16 +1,16 @@
-// The launcher builder: seven short steps, one decision each, and a "Build" button at the end.
+// The launcher builder: eight short steps, one decision each, and a "Build" button at the end.
 // Made for someone who has never programmed: every choice has a sensible default and plain words.
 import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Boxes, Check, Globe, CircleUserRound, Copy, ExternalLink, FolderOpen, Hammer, ImagePlus, Layers, MessagesSquare, Play, Save, Server, ServerCog, Sparkles, Trash2, Upload, Users, Wand2 } from 'lucide-react'
-import { BRAND_ACCENTS, BRAND_FEATURES, NATIVE_FEATURES, isNative, type BrandBase, LOOK_CORNERS, LOOK_FONTS, LOOK_HOMES, LOOK_INTROS, LOOK_NAV, LOOK_PRESETS, brandId, type Look, brandProblems, defaultBrand, designPrompt, modrinthId, normalizeBrand, safeCss, type Brand, type BrandFeature } from '../../../shared/brand'
+import { Boxes, Check, Globe, CircleUserRound, Copy, ExternalLink, FolderOpen, Hammer, ImagePlus, Layers, Link2, MessagesSquare, Play, Plus, Save, Server, ServerCog, Sparkles, Trash2, Upload, Users, Wand2, X } from 'lucide-react'
+import { BRAND_TEMPLATES, LINK_KINDS, MAX_LINKS, MAX_MODES, MAX_REQUIRED, modrinthProject, type BrandLink, type BrandMode, BRAND_ACCENTS, BRAND_FEATURES, NATIVE_FEATURES, isNative, type BrandBase, LOOK_CORNERS, LOOK_FONTS, LOOK_HOMES, LOOK_INTROS, LOOK_NAV, LOOK_PRESETS, brandId, type Look, brandProblems, defaultBrand, designPrompt, modrinthId, normalizeBrand, safeCss, type Brand, type BrandFeature } from '../../../shared/brand'
 import { applyLook, letterIcon, previewLook } from '../brand'
 import { BrandIntroArt, introTimes } from '../components/Intro'
 import { CatalogDialog, PublishCard } from '../components/LauncherHub'
 import { api, useApp } from '../state'
 import { Button, Input, PageHeader, Progress, Segmented, Toggle, cx } from '../ui'
 
-const STEPS = ['name', 'base', 'features', 'login', 'server', 'design', 'build'] as const
+const STEPS = ['name', 'base', 'features', 'login', 'server', 'extras', 'design', 'build'] as const
 type Step = (typeof STEPS)[number]
 const DRAFT = 'al-builder-draft'
 
@@ -95,6 +95,24 @@ export function Builder() {
       ...(native && pack ? { pack: { minecraft: pack.minecraft, loader: pack.loader === 'forge' || pack.loader === 'neoforge' ? 'vanilla' : pack.loader } } : {})
     })
   }
+  const [template, setTemplate] = useState<string>()
+  const applyTemplate = (id: (typeof BRAND_TEMPLATES)[number]['id']) => {
+    const t = BRAND_TEMPLATES.find((x) => x.id === id)!
+    const p = LOOK_PRESETS.find((x) => x.id === t.preset)!
+    const patch = JSON.parse(JSON.stringify(t.patch)) as Partial<Brand>
+    if (patch.server) patch.server = { name: brand.name || L('Сервер', 'Server'), address: brand.server?.address ?? '' }
+    set({ base: 'electron', ...patch, look: { ...p.look }, accent: p.accent, theme: p.theme as Brand['theme'] })
+    setTemplate(id)
+  }
+  /** a launcher opened from the site (own or co-authored): its settings become the draft */
+  const openSource = (p: { brand: Brand; icon?: string }) => {
+    setBrand(p.brand)
+    setIcon(p.icon)
+    setAnswer(p.brand.css)
+    setDesignMode(p.brand.css ? 'ai' : 'simple')
+    setResult(undefined)
+    setStep('name')
+  }
   const problems = useMemo(() => brandProblems(brand), [brand])
   // no picture chosen: the launcher still gets an icon of its own, never AppleLauncher's
   const shownIcon = useMemo(() => icon ?? letterIcon(brand.name || '?', brand.accent), [icon, brand.name, brand.accent])
@@ -123,7 +141,7 @@ export function Builder() {
 
   const titles: Record<Step, string> = {
     name: L('Название', 'Name'), base: L('Основа', 'Base'), features: L('Функции', 'Features'), login: L('Вход', 'Sign-in'),
-    server: L('Сервер и сборка', 'Server & pack'), design: L('Дизайн', 'Design'), build: L('Собрать', 'Build')
+    server: L('Сервер и сборка', 'Server & pack'), extras: L('Главная и режимы', 'Home & modes'), design: L('Дизайн', 'Design'), build: L('Собрать', 'Build')
   }
 
   return (
@@ -165,6 +183,14 @@ export function Builder() {
 
               {step === 'name' && (
                 <>
+                  <Field label={L('С чего начать?', 'Where to start?')} hint={L('Шаблон сразу выберет функции и дизайн. Всё можно поменять дальше.', 'A template picks features and a look. You can change everything later.')}>
+                    <div className="grid grid-cols-3 gap-2">
+                      {BRAND_TEMPLATES.map((t) => (
+                        <Choice key={t.id} active={template === t.id} onClick={() => applyTemplate(t.id)} title={L(...TEMPLATE_TEXT[t.id].slice(0, 2) as [string, string])}
+                          text={L(...TEMPLATE_TEXT[t.id].slice(2) as [string, string])} badge={template === t.id ? L('Выбрано', 'Selected') : L('Шаблон', 'Template')} />
+                      ))}
+                    </div>
+                  </Field>
                   <Field label={L('Как назовёшь лаунчер?', 'What is your launcher called?')} hint={L('Это имя будет на ярлыке, в заголовке окна и в боковой панели', 'Shown on the shortcut, the window title and the sidebar')}>
                     <Input value={brand.name} onChange={(e) => set({ name: e.target.value })} maxLength={40} placeholder={L('Например: SkyCraft', 'For example: SkyCraft')} autoFocus />
                   </Field>
@@ -253,6 +279,7 @@ export function Builder() {
               )}
 
               {step === 'server' && <ServerStep brand={brand} set={set} L={L} />}
+              {step === 'extras' && <ExtrasStep brand={brand} set={set} L={L} />}
 
               {step === 'design' && (
                 <>
@@ -436,7 +463,7 @@ export function Builder() {
                       )}
                     </motion.div>
                   )}
-                  <PublishCard brand={brand} icon={shownIcon} zip={result?.zip} />
+                  <PublishCard brand={brand} icon={shownIcon} zip={result?.zip} onOpen={openSource} />
                 </>
               )}
 
@@ -567,6 +594,107 @@ function ServerStep({ brand, set, L }: { brand: Brand; set: (p: Partial<Brand>) 
           </>
         )}
       </div>
+    </>
+  )
+}
+
+const TEMPLATE_TEXT: Record<(typeof BRAND_TEMPLATES)[number]['id'], [string, string, string, string]> = {
+  server: ['Для сервера', 'For a server', 'Одна кнопка — и игрок на сервере', 'One button and the player is on the server'],
+  modpack: ['Для сборки', 'For a modpack', 'Моды, версии и быстрый старт', 'Mods, versions and a quick start'],
+  friends: ['Для друзей', 'For friends', 'Всё сразу: друзья, хостинг, косметика', 'Everything: friends, hosting, cosmetics']
+}
+const LINK_TEXT: Record<BrandLink['kind'], string> = { discord: 'Discord', telegram: 'Telegram', site: 'Сайт', donate: 'Донат', youtube: 'YouTube', vk: 'VK' }
+const select = 'h-9 rounded-[10px] border border-line bg-surface px-2 text-[13px]'
+
+/** Buttons on Home, several game modes, and mods every player must have. */
+function ExtrasStep({ brand, set, L }: { brand: Brand; set: (p: Partial<Brand>) => void; L: (ru: string, en: string) => string }) {
+  const links = brand.links ?? []
+  const modes = brand.modes ?? []
+  const req = brand.required ?? { mods: [] }
+  const native = isNative(brand)
+  const [mod, setMod] = useState('')
+  const setLink = (i: number, p: Partial<BrandLink>) => set({ links: links.map((l, j) => (j === i ? { ...l, ...p } : l)) })
+  const setMode = (i: number, p: Partial<BrandMode>) => set({ modes: modes.map((m, j) => (j === i ? { ...m, ...p } : m)) })
+  const addMod = () => {
+    const id = modrinthProject(mod)
+    if (id && !req.mods.includes(id)) set({ required: { ...req, mods: [...req.mods, id].slice(0, MAX_REQUIRED) } })
+    setMod('')
+  }
+  return (
+    <>
+      <div className="flex flex-col gap-3 rounded-[14px] border border-line p-4">
+        <div className="flex items-center gap-2 text-[13px] font-medium"><Link2 size={14} /> {L('Кнопки на главной', 'Buttons on Home')}</div>
+        <p className="-mt-1 text-[12px] text-muted">{L('Discord, Telegram, сайт или донат — игроки откроют их одним нажатием. Видны и на странице лаунчера на сайте.', 'Discord, Telegram, a site or donations: one click for players. Also shown on the launcher page on the site.')}</p>
+        {links.map((l, i) => (
+          <div key={i} className="flex gap-2">
+            <select value={l.kind} onChange={(e) => setLink(i, { kind: e.target.value as BrandLink['kind'], label: l.label || LINK_TEXT[e.target.value as BrandLink['kind']] })} aria-label={L('Тип', 'Kind')} className={select}>
+              {LINK_KINDS.map((k) => <option key={k} value={k}>{LINK_TEXT[k]}</option>)}
+            </select>
+            <Input value={l.label} onChange={(e) => setLink(i, { label: e.target.value.slice(0, 30) })} placeholder={L('Подпись', 'Label')} aria-label={L('Подпись', 'Label')} className="w-[140px]" />
+            <Input value={l.url} onChange={(e) => setLink(i, { url: e.target.value.trim() })} placeholder="https://…" aria-label={L('Ссылка', 'Link')} className="flex-1" />
+            <Button size="sm" variant="ghost" aria-label={L('Убрать', 'Remove')} onClick={() => set({ links: links.filter((_, j) => j !== i) })}><X size={14} /></Button>
+          </div>
+        ))}
+        {links.some((l) => l.url && !/^https:\/\/\S+$/i.test(l.url)) && <p className="text-[12px] text-[#ff9f0a]">{L('Ссылка должна начинаться с https://', 'A link must start with https://')}</p>}
+        {links.length < MAX_LINKS && (
+          <Button size="sm" className="self-start" onClick={() => set({ links: [...links, { kind: 'discord', label: 'Discord', url: '' }] })}><Plus size={13} /> {L('Добавить кнопку', 'Add a button')}</Button>
+        )}
+      </div>
+
+      {native ? (
+        <p className="rounded-[12px] border border-line p-3 text-[12px] text-muted">{L('Режимы и обязательные моды есть только в лаунчере на Electron.', 'Modes and required mods are Electron-only.')}</p>
+      ) : (
+        <>
+          <div className="flex flex-col gap-3 rounded-[14px] border border-line p-4">
+            <div className="flex items-center gap-2 text-[13px] font-medium"><Layers size={14} /> {L('Режимы игры', 'Game modes')}</div>
+            <p className="-mt-1 text-[12px] text-muted">{L('Несколько серверов или сборок в одном лаунчере: «Выживание», «Мини-игры», «Креатив». Игрок выбирает плитку на главной — и играет.', 'Several servers or packs in one launcher: Survival, Minigames, Creative. The player picks a tile on Home and plays.')}</p>
+            {modes.map((m, i) => (
+              <div key={m.id} className="flex flex-col gap-2 rounded-[12px] bg-hover p-3">
+                <div className="flex gap-2">
+                  <Input value={m.name} onChange={(e) => setMode(i, { name: e.target.value.slice(0, 30) })} placeholder={L('Название, например «Выживание»', 'Name, e.g. Survival')} aria-label={L('Название режима', 'Mode name')} className="flex-1" />
+                  <Button size="sm" variant="ghost" aria-label={L('Убрать режим', 'Remove mode')} onClick={() => set({ modes: modes.filter((_, j) => j !== i) })}><Trash2 size={14} /></Button>
+                </div>
+                <Input value={m.about} onChange={(e) => setMode(i, { about: e.target.value.slice(0, 120) })} placeholder={L('Пара слов (необязательно)', 'A few words (optional)')} aria-label={L('Описание', 'About')} />
+                <Input value={m.server ?? ''} onChange={(e) => setMode(i, { server: e.target.value.trim().toLowerCase() || undefined })} placeholder={L('Адрес сервера: mini.myserver.net', 'Server address: mini.myserver.net')} aria-label={L('Адрес сервера', 'Server address')} />
+                <div className="flex flex-wrap items-center gap-2">
+                  <Toggle label={L('Своя сборка', 'Own pack')} checked={!!m.pack} onChange={(on) => setMode(i, { pack: on ? { minecraft: brand.pack?.minecraft ?? '1.21.1', loader: brand.pack?.loader ?? 'vanilla' } : undefined })} />
+                  <span className="text-[12px] text-muted">{m.pack ? '' : L('без своей сборки играет в основной', 'without its own pack it uses the main one')}</span>
+                  {m.pack && (
+                    <>
+                      <Input value={m.pack.minecraft} onChange={(e) => setMode(i, { pack: { ...m.pack!, minecraft: e.target.value.trim().slice(0, 20) } })} aria-label={L('Версия Minecraft', 'Minecraft version')} className="w-[90px]" />
+                      <Segmented label={L('Загрузчик', 'Loader')} value={m.pack.loader} onChange={(v) => setMode(i, { pack: { ...m.pack!, loader: v } })} options={(['vanilla', 'fabric', 'forge', 'neoforge'] as const).map((l) => ({ value: l, label: l === 'vanilla' ? L('Без модов', 'Vanilla') : l[0].toUpperCase() + l.slice(1) }))} />
+                      <Input value={m.pack.modrinth ?? ''} onChange={(e) => setMode(i, { pack: { ...m.pack!, modrinth: modrinthId(e.target.value) || undefined } })} placeholder={L('Модпак Modrinth (необязательно)', 'Modrinth modpack (optional)')} aria-label="Modrinth" className="flex-1" />
+                    </>
+                  )}
+                </div>
+              </div>
+            ))}
+            {modes.length < MAX_MODES && (
+              <Button size="sm" className="self-start" onClick={() => set({ modes: [...modes, { id: `m${Date.now().toString(36).slice(-6)}`, name: '', about: '' }] })}><Plus size={13} /> {L('Добавить режим', 'Add a mode')}</Button>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-3 rounded-[14px] border border-line p-4">
+            <div className="flex items-center gap-2 text-[13px] font-medium"><Boxes size={14} /> {L('Обязательные моды и ресурспак', 'Required mods & resource pack')}</div>
+            <p className="-mt-1 text-[12px] text-muted">{L('Лаунчер сам поставит их перед игрой и не даст удалить. Ссылки или названия с Modrinth.', 'The launcher installs them before playing and will not let players remove them. Modrinth links or slugs.')}</p>
+            <div className="flex gap-2">
+              <Input value={mod} onChange={(e) => setMod(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') addMod() }} placeholder="https://modrinth.com/mod/voicechat" aria-label={L('Мод с Modrinth', 'Modrinth mod')} className="flex-1" />
+              <Button disabled={!modrinthProject(mod) || req.mods.length >= MAX_REQUIRED} onClick={addMod}><Plus size={14} /> {L('Добавить', 'Add')}</Button>
+            </div>
+            {req.mods.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {req.mods.map((m) => (
+                  <span key={m} className="flex items-center gap-1 rounded-full border border-line py-0.5 pr-1 pl-2.5 text-[12px]">
+                    {m}
+                    <button type="button" aria-label={L(`Убрать ${m}`, `Remove ${m}`)} className="grid size-5 place-items-center rounded-full hover:bg-hover" onClick={() => set({ required: { ...req, mods: req.mods.filter((x) => x !== m) } })}><X size={11} /></button>
+                  </span>
+                ))}
+              </div>
+            )}
+            <Input value={req.resourcepack ?? ''} onChange={(e) => set({ required: { ...req, resourcepack: e.target.value.trim() || undefined } })} placeholder={L('Ресурспак сервера (необязательно): https://modrinth.com/resourcepack/…', 'Server resource pack (optional): https://modrinth.com/resourcepack/…')} aria-label={L('Ресурспак', 'Resource pack')} />
+          </div>
+        </>
+      )}
     </>
   )
 }

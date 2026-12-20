@@ -82,7 +82,28 @@ export interface Brand {
   look: Look
   /** picture behind the window */
   background?: string
+  /** 2.1: buttons on home (Discord, Telegram, a site, donations); https links only */
+  links?: BrandLink[]
+  /** 2.1: several modes in one launcher, each with its own pack and server; the player picks one on home */
+  modes?: BrandMode[]
+  /** 2.1: mods (Modrinth) and a resource pack the server needs: put in before each start, they can't be removed by accident */
+  required?: { mods: string[]; resourcepack?: string }
 }
+
+export const LINK_KINDS = ['discord', 'telegram', 'site', 'donate', 'youtube', 'vk'] as const
+export interface BrandLink { kind: (typeof LINK_KINDS)[number]; label: string; url: string }
+export type BrandPack = NonNullable<Brand['pack']>
+export interface BrandMode { id: string; name: string; about: string; server?: string; pack?: BrandPack }
+export const MAX_LINKS = 4
+export const MAX_MODES = 6
+export const MAX_REQUIRED = 30
+
+/** Ready starts: a set of sections, a look and what to fill in; the author only writes the name. */
+export const BRAND_TEMPLATES = [
+  { id: 'server', preset: 'arena', patch: { features: ['packs', 'servers', 'friends', 'profile'], server: { name: '', address: '' }, pack: { minecraft: '1.21.1', loader: 'fabric' } } },
+  { id: 'modpack', preset: 'studio', patch: { features: ['packs', 'mods', 'servers'], pack: { minecraft: '1.20.1', loader: 'fabric' } } },
+  { id: 'friends', preset: 'bubble', patch: { features: ['packs', 'mods', 'servers', 'friends', 'hosting', 'profile', 'cosmetics'] } }
+] as const satisfies readonly { id: string; preset: (typeof LOOK_PRESETS)[number]['id']; patch: Partial<Brand> }[]
 
 export const BRAND_ACCENTS = ['#0a84ff', '#30d158', '#ff9f0a', '#ff375f', '#bf5af2', '#64d2ff', '#ffd60a', '#ffffff'] as const
 
@@ -115,6 +136,13 @@ export function brandProblems(b: Brand): string[] {
   if (isNative(b) && b.pack && !NATIVE_LOADERS.includes(b.pack.loader))
     out.push('Forge и NeoForge есть только в лаунчере на Electron. Выберите Fabric, Quilt или игру без модов')
   if (isNative(b) && b.pack?.modrinth) out.push('Модпаки Modrinth есть только в лаунчере на Electron. Уберите модпак или выберите Electron')
+  for (const m of b.modes ?? []) {
+    if (!m.name.trim()) out.push('Дайте название каждому режиму')
+    else if (!m.server && !m.pack) out.push(`У режима «${m.name}» нет ни сервера, ни сборки`)
+  }
+  const packs = [b.pack, ...(b.modes ?? []).map((m) => m.pack)].filter(Boolean) as BrandPack[]
+  if (b.required?.mods.length && !packs.some((p) => p.loader !== 'vanilla' || p.modrinth))
+    out.push('Обязательным модам нужна сборка с Fabric, Forge, NeoForge или Quilt')
   return out
 }
 
@@ -168,8 +196,52 @@ export function normalizeBrand(raw: unknown): Brand {
     welcome: clean(r.welcome, 200),
     css: safeCss(typeof r.css === 'string' ? r.css : ''),
     look: normalizeLook(r.look),
-    ...(safeBackground(r.background) ? { background: safeBackground(r.background) } : {})
+    ...(safeBackground(r.background) ? { background: safeBackground(r.background) } : {}),
+    ...normalizeExtras(r, base)
   }
+}
+
+const normPack = (raw: unknown): BrandPack | undefined => {
+  const p = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : undefined
+  const mcv = clean(p?.minecraft, 20)
+  if (!p || !/^\d+\.\d+(\.\d+)?$/.test(mcv)) return undefined
+  const mr = modrinthId(clean(p.modrinth, 80))
+  return { minecraft: mcv, loader: BRAND_LOADERS.find((l) => l === p.loader) ?? 'vanilla', ...(mr ? { modrinth: mr } : {}) }
+}
+const ADDRESS = /^[a-z0-9.-]{3,80}(:\d{2,5})?$/
+/** A Modrinth project from its link or slug: "https://modrinth.com/mod/sodium" -> "sodium". */
+export function modrinthProject(input: string): string {
+  const m = /modrinth\.com\/(?:mod|resourcepack|plugin|datapack|shader)\/([\w.-]{2,64})/i.exec(input) ?? /^([\w.-]{2,64})$/.exec(input.trim())
+  return m ? m[1].toLowerCase() : ''
+}
+
+/** links, modes and required mods; the small launchers keep only the links (their page shows them) */
+function normalizeExtras(r: Record<string, unknown>, base: BrandBase): Pick<Brand, 'links' | 'modes' | 'required'> {
+  const out: Pick<Brand, 'links' | 'modes' | 'required'> = {}
+  const links = (Array.isArray(r.links) ? r.links : []).slice(0, MAX_LINKS).flatMap((x): BrandLink[] => {
+    const l = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>
+    const url = clean(l.url, 300)
+    const label = clean(l.label, 30)
+    return label && /^https:\/\/[^\s"'<>]+$/i.test(url) ? [{ kind: pick(LINK_KINDS, l.kind, 'site'), label, url }] : []
+  })
+  if (links.length) out.links = links
+  if (base !== 'electron') return out
+  const ids = new Set<string>()
+  const modes = (Array.isArray(r.modes) ? r.modes : []).slice(0, MAX_MODES).flatMap((x, i): BrandMode[] => {
+    const m = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>
+    let id = typeof m.id === 'string' && /^[a-z0-9-]{1,16}$/.test(m.id) ? m.id : `m${i + 1}`
+    while (ids.has(id)) id = `${id}-${i}`
+    ids.add(id)
+    const server = clean(m.server, 80).toLowerCase()
+    const pack = normPack(m.pack)
+    return [{ id, name: clean(m.name, 30), about: clean(m.about, 120), ...(ADDRESS.test(server) ? { server } : {}), ...(pack ? { pack } : {}) }]
+  })
+  if (modes.length) out.modes = modes
+  const req = (r.required && typeof r.required === 'object' ? r.required : {}) as Record<string, unknown>
+  const mods = [...new Set((Array.isArray(req.mods) ? req.mods : []).map((m) => modrinthProject(String(m ?? ''))).filter(Boolean))].slice(0, MAX_REQUIRED)
+  const rp = modrinthProject(String(req.resourcepack ?? ''))
+  if (mods.length || rp) out.required = { mods, ...(rp ? { resourcepack: rp } : {}) }
+  return out
 }
 
 /** A Modrinth modpack from its link or id: "https://modrinth.com/modpack/fabulously-optimized" -> "fabulously-optimized". */

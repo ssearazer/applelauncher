@@ -47,6 +47,7 @@ import { FRAMES, NICK_COLORS } from '../shared/look'
 import * as screenshots from './screenshots'
 import * as worlds from './worlds'
 import * as servers from './servers'
+import * as brandPlay from './brand-play'
 import { recommendMemory } from './perf'
 import * as packImage from './pack-image'
 import * as hosting from './hosting'
@@ -932,8 +933,8 @@ function registerIpc() {
   handle('market:publish', [id, z.object({ id: marketId.optional(), title: z.string().trim().min(3, 'Название — от 3 символов').max(60), about: z.string().max(2000), tags: z.array(z.string().max(30)).max(5), unlisted: z.boolean() }).strict()], (i, input) => market.publish(i, input))
 
   handle('mods:list', [id], (i) => mods.listMods(i))
-  handle('mods:toggle', [id, fileName], (i, f) => mods.toggleMod(i, f))
-  handle('mods:remove', [id, fileName], (i, f) => mods.removeMod(i, f))
+  handle('mods:toggle', [id, fileName], async (i, f) => (await brandPlay.guardRequired(i, f), mods.toggleMod(i, f)))
+  handle('mods:remove', [id, fileName], async (i, f) => (await brandPlay.guardRequired(i, f), mods.removeMod(i, f)))
   handle('mods:removeMany', [id, z.array(fileName).min(1).max(500)], async (i, files) => {
     // several at once: a snapshot first, so a crash afterwards can be undone in one click
     await snapshots.createSnapshot(i, 'update', `Перед удалением модов (${files.length})`)
@@ -1130,9 +1131,22 @@ function registerIpc() {
   handle('hub:remove', [slug], (s) => hub.remove(s))
   handle('hub:catalog', [z.object({ q: z.string().max(40).optional(), sort: z.enum(['popular', 'new']).optional(), page: z.number().int().min(1).max(200).optional() }).strict()], (q) => hub.catalog(q))
   handle('hub:open', [slug], (s) => shell.openExternal(hub.pageUrl(s)))
-  handle('hub:publish', [z.object({ brand: brandInput, icon: iconInput, about: z.string().max(1500), listed: z.boolean(), zip: z.string().max(1000).optional() }).strict()], (input) =>
+  handle('hub:publish', [z.object({ brand: brandInput, icon: iconInput, about: z.string().max(1500), listed: z.boolean(), zip: z.string().max(1000).optional(), beta: z.boolean().optional() }).strict()], (input) =>
     withJob('hub', 'Публикация лаунчера', (p) => hub.publish({ ...input, zip: input.zip ? inOutput(input.zip) : undefined }, p))
   )
+  // news, a notice, rollback, the beta channel, co-authors and the launcher's Telegram bot
+  handle('hub:news', [slug, z.string().min(2).max(1000), z.boolean()], (s, t, b) => hub.news(s, t, b))
+  handle('hub:newsRemove', [slug, z.number().int().positive()], (s, i) => hub.newsRemove(s, i))
+  handle('hub:notice', [slug, z.string().max(400), z.boolean()], (s, t, b) => hub.notice(s, t, b))
+  handle('hub:rollback', [slug, z.number().int().positive()], (s, r) => hub.rollback(s, r))
+  handle('hub:promote', [slug], (s) => hub.promote(s))
+  handle('hub:team', [slug, z.string().min(1).max(21), z.boolean()], (s, n, r) => hub.team(s, n, r))
+  // the token goes from this window to the server once and is never kept on this computer
+  handle('hub:bot', [slug, z.string().regex(/^\d{5,12}:[\w-]{30,60}$/)], (s, t) => hub.bot(s, t))
+  handle('hub:botRemove', [slug], (s) => hub.botRemove(s))
+  handle('hub:source', [slug], (s) => hub.source(s))
+  handle('hub:noticeSeen', [z.number().int().nonnegative()], (n) => (brand ? hub.noticeSeen(brand.id, n) : undefined))
+  handle('hub:setBeta', [z.string().regex(/^[a-z0-9]{0,12}$/)], (c) => (brand ? hub.setBeta(brand.id, c) : undefined))
   handle('builder:run', [z.string().max(1000)], (p) => {
     const exe = inOutput(p)
     if (!exe.toLowerCase().endsWith('.exe') || !existsSync(exe)) throw new Error('Лаунчер не найден, соберите его заново')
@@ -1196,14 +1210,13 @@ function registerIpc() {
     return builder.readProject(await readFile(r.filePaths[0], 'utf8'))
   })
   // the made launcher's big button: its profile straight onto its server
-  handle('brand:play', [], () => {
-    if (!brand) throw new Error('Это не лаунчер из конструктора')
-    const list = getInstances()
-    const inst = list.find((i) => i.name === brand!.name) ?? list[0]
-    if (!inst) throw new Error('Профиль ещё устанавливается, подождите немного')
-    const srv = brand.server && servers.listServers().find((s) => s.address === brand!.server!.address)
-    startGame(inst.id, srv ? servers.joinTarget(srv.id) : undefined, srv ? () => servers.markPlayed(srv.id, inst.id) : undefined)
+  // 2.1: with modes, the chosen mode's profile and server; the server's mods are put in first
+  const modeId = z.string().regex(/^[a-z0-9-]{1,24}$/).optional()
+  handle('brand:play', [modeId], async (m) => {
+    const { instanceId, serverId } = await brandPlay.prepare(m, withJob)
+    startGame(instanceId, serverId ? servers.joinTarget(serverId) : undefined, serverId ? () => servers.markPlayed(serverId, instanceId) : undefined)
   })
+  handle('brand:status', [modeId], (m) => brandPlay.status(m))
 
   // "What's new" after an update: release notes since the version the player had before; empty when nothing changed
   handle('app:changelog', [], async () => {

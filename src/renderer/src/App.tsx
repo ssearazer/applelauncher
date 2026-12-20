@@ -9,7 +9,7 @@ import { Intro } from './components/Intro'
 import { WhatsNew20 } from './components/WhatsNew20'
 import { JoinServerDialog } from './components/JoinServerDialog'
 import { InviteOpenDialog } from './components/Invites'
-import { useBrandUpdates } from './components/LauncherHub'
+import { BrandNotice, useBrandUpdates } from './components/LauncherHub'
 import { PreflightDialog } from './components/PackTools'
 import { RemoteInviteDialog } from './components/RemotePlay'
 import { QuickSearch } from './components/Library'
@@ -90,6 +90,7 @@ export function App() {
       <Seasons />
       <LaunchSplash />
       <Toasts />
+      {api.brand && <BrandNotice />}
       {settings.animations && <Intro sound />}
       <WhatsNew20 />
     </div>

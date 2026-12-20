@@ -18,6 +18,7 @@ import { InstanceDialog, LOADER_NAME } from '../components/InstanceDialog'
 import { PackTile } from '../components/PackIcon'
 import { RecapDialog } from '../components/Recap'
 import { api, formatBytes, useApp } from '../state'
+import { BrandLinks, BrandNews, ModeTiles, ServerPill, useBrandMode } from '../components/BrandHome'
 import { Button, Empty, IconButton, Progress, cx } from '../ui'
 
 function useDark() {
@@ -420,20 +421,31 @@ function RecapBanner() {
 /** A made launcher's welcome: its text and, with a server or a ready profile, one button straight into the game. */
 function BrandBanner() {
   const { t, attempt, launch } = useApp()
-  if (!brand || (!brand.welcome && !brand.server && !brand.pack)) return null
+  const [mode, setMode] = useBrandMode()
+  if (!brand) return null
+  const modes = brand.modes ?? []
+  const direct = !!(brand.server || brand.pack || modes.length)
+  const chosen = modes.find((m) => m.id === mode)
+  const address = chosen?.server ?? brand.server?.address
   const busy = launch.phase !== 'idle' && launch.phase !== 'error'
   return (
-    <div className="flex items-center gap-5 rounded-[20px] border border-line bg-card p-5">
-      {brand.icon && <img src={brand.icon} alt="" className="size-14 rounded-[14px]" />}
-      <div className="min-w-0 flex-1">
-        <div className="text-[18px] font-semibold tracking-[-0.01em]">{brand.name}</div>
-        {brand.welcome && <p className="mt-0.5 text-[13px] text-muted">{brand.welcome}</p>}
+    <div className="flex flex-col gap-3 rounded-[20px] border border-line bg-card p-5">
+      <div className="flex items-center gap-5">
+        {brand.icon && <img src={brand.icon} alt="" className="size-14 rounded-[14px]" />}
+        <div className="min-w-0 flex-1">
+          <div className="text-[18px] font-semibold tracking-[-0.01em]">{brand.name}</div>
+          {brand.welcome && <p className="mt-0.5 text-[13px] text-muted">{brand.welcome}</p>}
+          {address && <ServerPill mode={mode} className="mt-1.5" />}
+        </div>
+        {direct && (
+          <Button variant="primary" className="h-11 px-6 text-[14px]" disabled={busy} onClick={() => attempt(() => api.builder.play(mode))}>
+            <Play size={16} /> {chosen ? `${t('home.play')} · ${chosen.name}` : address ? `${t('home.play')} · ${address}` : t('home.play')}
+          </Button>
+        )}
       </div>
-      {(brand.server || brand.pack) && (
-        <Button variant="primary" className="h-11 px-6 text-[14px]" disabled={busy} onClick={() => attempt(() => api.builder.play())}>
-          <Play size={16} /> {brand.server ? `${t('home.play')} · ${brand.server.address}` : t('home.play')}
-        </Button>
-      )}
+      <ModeTiles value={mode} onChange={setMode} />
+      <BrandLinks />
+      <BrandNews />
     </div>
   )
 }
@@ -442,9 +454,11 @@ function BrandBanner() {
 function FocusHome() {
   const { t, instances, selected, setSettings, launch, attempt, preflight, go } = useApp()
   const busy = launch.phase !== 'idle' && launch.phase !== 'error'
-  const direct = !!brand && !!(brand.server || brand.pack)
+  const [mode, setMode] = useBrandMode()
+  const direct = !!brand && !!(brand.server || brand.pack || brand.modes?.length)
+  const address = brand?.modes?.find((m) => m.id === mode)?.server ?? brand?.server?.address
   const play = async () => {
-    if (direct) return void attempt(() => api.builder.play())
+    if (direct) return void attempt(() => api.builder.play(mode))
     if (!selected || !(await preflight(selected))) return
     await attempt(() => api.launch.start(selected.id))
   }
@@ -463,7 +477,7 @@ function FocusHome() {
           <Button variant="primary" className="h-14 min-w-[260px] px-10 text-[17px] font-semibold" disabled={busy} onClick={() => void play()}>
             <Play size={20} fill="currentColor" /> {busy ? t(`phase.${launch.phase}`) : t('home.play')}
           </Button>
-          {brand?.server && <span className="text-[13px] text-muted">{brand.server.address}</span>}
+          {address && <ServerPill mode={mode} />}
           {!direct && instances.length > 1 && (
             <select value={selected?.id} onChange={(e) => void setSettings({ selectedInstance: e.target.value })} aria-label={t('nav.packs')} className="h-9 rounded-[10px] border border-line bg-surface px-3 text-[13px]">
               {instances.map((i) => <option key={i.id} value={i.id}>{i.name} · {i.minecraft}</option>)}
@@ -473,6 +487,13 @@ function FocusHome() {
         </div>
       ) : (
         <Button variant="primary" className="relative h-12 px-8 text-[15px]" onClick={() => go('packs')}>{t('nav.packs')}</Button>
+      )}
+      {brand && (
+        <div className="relative flex w-full max-w-[560px] flex-col gap-4">
+          <ModeTiles value={mode} onChange={setMode} />
+          <BrandLinks center />
+          <BrandNews />
+        </div>
       )}
     </div>
   )

@@ -6,6 +6,18 @@
 - **Statistics for the author.** Players today, this week and this month, a two-week chart and which versions players have. Only starts are counted: no names, nicknames or addresses.
 - **Launcher catalog.** Show your launcher in the catalog on the site and in AppleLauncher («Лаунчеры игроков» in the builder), or keep it link-only.
 
+### 🛠 More for launcher authors
+- **Start from a template.** «Для сервера», «Для сборки» or «Для друзей» picks the sections and a look in one click.
+- **News and notices.** Post news to the home page of every copy of your launcher, or send a one-time message players see on their next start. No rebuild needed.
+- **Your Telegram bot.** Make a bot in @BotFather and paste its token under «Новости, бот, версии…». Players subscribe with /start and get your news. /status says whether the server is up, /download gives the link. The token is stored encrypted on the server, never on your PC.
+- **Buttons on home.** Up to 4 buttons to your Discord, Telegram, site, YouTube or donations. They also show on the launcher's page on the site.
+- **Live server status.** The Play button shows whether your server is online, with players and ping.
+- **Several modes in one launcher.** Survival, minigames, creative: each mode has its own server and pack, and the player picks a tile on home.
+- **Required mods.** List the Modrinth mods and the resource pack your server needs. The launcher installs them before the game and won't let players remove them.
+- **Beta channel.** Release an update to testers first. They enter your code on home. When all is well, release it to everyone in one click.
+- **Roll back.** A bad update? Pick an earlier one in the history and every launcher goes back to it.
+- **Co-authors.** Add up to 5 people by nickname. They can release updates, post news and see the stats.
+
 ### 🔗 Server in one click
 - On the «Серверы» page press the link button next to a server to make an invite. Attach your pack from the player market or just a game version.
 - A player who opens the link presses «Играть»: AppleLauncher adds the server, installs the right pack or version and joins right away.

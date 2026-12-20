@@ -22,7 +22,8 @@ import type { Server, ServerStatus } from '../shared/servers'
 import type { CoreBuild, CoreId, CreateInput, HostAddon, HostBackup, HostInfo, HostLog, HostStatus, HostSample, HostSchedule, HostedServer, PlayerLists, RuleId, RulesState, ServerWorld, WorldType } from '../shared/hosting'
 import type { SupporterState } from '../shared/supporter'
 import type { Brand } from '../shared/brand'
-import type { HubLauncher, HubPage, BrandCheck } from '../main/launcher-hub'
+import type { HubLauncher, HubPage, BrandCheck, HubManage } from '../main/launcher-hub'
+type Managed = HubLauncher & { manage: HubManage }
 import type { InviteInfo, MyInvite } from '../main/invites'
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string }
@@ -53,7 +54,9 @@ const api = {
     uninstall: () => call<boolean>('builder:uninstall'),
     save: (b: Brand, icon?: string) => call<boolean>('builder:save', b, icon),
     load: () => call<{ brand: Brand; icon?: string } | undefined>('builder:load'),
-    play: () => call<void>('brand:play'),
+    play: (mode?: string) => call<void>('brand:play', mode),
+    /** the made launcher's server (or the chosen mode's): online, players */
+    status: (mode?: string) => call<ServerStatus | undefined>('brand:status', mode),
     onReady: (cb: () => void) => on('brand:ready', cb)
   },
   // 2.1: made launchers on applelauncher.site
@@ -62,7 +65,18 @@ const api = {
     remove: (slug: string) => call<{ ok: true }>('hub:remove', slug),
     catalog: (q: { q?: string; sort?: 'popular' | 'new'; page?: number }) => call<HubPage>('hub:catalog', q),
     open: (slug: string) => call<void>('hub:open', slug),
-    publish: (input: { brand: Brand; icon?: string; about: string; listed: boolean; zip?: string }) => call<HubLauncher>('hub:publish', input),
+    publish: (input: { brand: Brand; icon?: string; about: string; listed: boolean; zip?: string; beta?: boolean }) => call<HubLauncher>('hub:publish', input),
+    news: (slug: string, text: string, bot: boolean) => call<Managed>('hub:news', slug, text, bot),
+    newsRemove: (slug: string, id: number) => call<Managed>('hub:newsRemove', slug, id),
+    notice: (slug: string, text: string, bot: boolean) => call<Managed>('hub:notice', slug, text, bot),
+    rollback: (slug: string, rev: number) => call<Managed>('hub:rollback', slug, rev),
+    promote: (slug: string) => call<Managed>('hub:promote', slug),
+    team: (slug: string, nick: string, remove: boolean) => call<Managed>('hub:team', slug, nick, remove),
+    bot: (slug: string, token: string) => call<Managed>('hub:bot', slug, token),
+    botRemove: (slug: string) => call<Managed>('hub:botRemove', slug),
+    source: (slug: string) => call<{ brand: Brand; icon?: string; about: string; listed: boolean }>('hub:source', slug),
+    noticeSeen: (id: number) => call<void>('hub:noticeSeen', id),
+    setBeta: (code: string) => call<void>('hub:setBeta', code),
     /** inside a made launcher: did the author publish something new */
     check: () => call<BrandCheck | undefined>('hub:check')
   },
