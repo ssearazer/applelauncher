@@ -2,6 +2,7 @@
 import { useSyncExternalStore } from 'react'
 import { APPLE_LOOK, BRAND_FEATURES, type BrandFeature, type Look } from '../../shared/brand'
 import { styleCss, type UiStyle } from '../../shared/style'
+import type { MyTheme } from '../../shared/mythemes'
 
 /** An icon for a launcher whose maker chose none: the first letter of its name on its main colour (PNG data URL). */
 export function letterIcon(name: string, accent: string, size = 256): string {
@@ -43,7 +44,7 @@ const OWNER: Record<string, string> = { versions: 'packs', screenshots: 'packs' 
 
 /** Whether a page is part of this launcher (AppleLauncher has them all; the builder itself is only in AppleLauncher). */
 export function pageOn(page: string): boolean {
-  if (page === 'builder') return !brand
+  if (page === 'builder' || page === 'themes') return !brand
   if (!brand) return true
   const p = OWNER[page] ?? page
   return !(BRAND_FEATURES as readonly string[]).includes(p) || brand.features.includes(p as BrandFeature)
@@ -63,7 +64,7 @@ export function textOn(hex: string): string {
  */
 export function applyLook(look?: { accent?: string; css?: string; background?: string; theme?: 'dark' | 'light'; style?: UiStyle }): void {
   let el = document.getElementById('brand-look') as HTMLStyleElement | null
-  const l = look ?? (brand ? { accent: brand.accent, css: brand.css, background: brand.background, theme: brand.theme, style: brand.style } : undefined)
+  const l = look ?? (brand ? { accent: brand.accent, css: brand.css, background: brand.background, theme: brand.theme, style: brand.style } : own)
   if (!l) return void el?.remove()
   if (!el) {
     el = document.createElement('style')
@@ -76,8 +77,8 @@ export function applyLook(look?: { accent?: string; css?: string; background?: s
   el.textContent = accent + bg + styleCss(l.style, !!l.background) + '\n' + (l.css ?? '')
   // last in <head>, so it wins over the launcher's own styles; the player's own fine-tuning goes after it
   document.head.appendChild(el)
-  const own = document.getElementById('ui-style')
-  if (own) document.head.appendChild(own)
+  const mine = document.getElementById('ui-style')
+  if (mine) document.head.appendChild(mine)
 }
 
 /** The player's own fine-tuning of the window (Settings → Interface), on top of everything else. */
@@ -97,8 +98,18 @@ export function applyUserStyle(style: UiStyle | undefined): void {
 let preview: Look | undefined
 const subs = new Set<() => void>()
 
-/** The look in force: the builder's preview, else this launcher's own (AppleLauncher's for AppleLauncher). */
-export const currentLook = (): Look => preview ?? brand?.look ?? APPLE_LOOK
+/** The look in force: the builder's preview, else this launcher's own (AppleLauncher's for AppleLauncher, or the supporter's own theme). */
+export const currentLook = (): Look => preview ?? brand?.look ?? own?.look ?? APPLE_LOOK
+
+/** A supporter's own theme of AppleLauncher (Мои темы); never in a made launcher. */
+let own: (MyTheme & { css?: string }) | undefined
+export function setOwnTheme(t: MyTheme | undefined): void {
+  if (brand || JSON.stringify(t) === JSON.stringify(own)) return
+  own = t
+  applyLookAttrs()
+  subs.forEach((f) => f())
+  if (!preview) applyLook()
+}
 
 /** Corners, font and size are plain attributes on <html> that styles.css reads. */
 export function applyLookAttrs(): void {
@@ -118,4 +129,15 @@ export function previewLook(l: Look | undefined): void {
 
 export function useLook(): Look {
   return useSyncExternalStore((cb) => (subs.add(cb), () => void subs.delete(cb)), currentLook)
+}
+
+/** Dark or light while «Мои темы» shows a theme that is not saved yet; App picks it over the settings. */
+let studioMode: 'dark' | 'light' | undefined
+const modeSubs = new Set<() => void>()
+export function setStudioMode(m: 'dark' | 'light' | undefined): void {
+  studioMode = m
+  modeSubs.forEach((f) => f())
+}
+export function useStudioMode(): 'dark' | 'light' | undefined {
+  return useSyncExternalStore((cb) => (modeSubs.add(cb), () => void modeSubs.delete(cb)), () => studioMode)
 }

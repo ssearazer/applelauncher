@@ -273,6 +273,8 @@ const settingsPatch = z
     theme: z.enum(THEME_IDS as unknown as [string, ...string[]]),
     customTheme: z.object({ dark: z.boolean(), bg: z.string().regex(/^#[0-9a-fA-F]{6}$/), accent: z.string().regex(/^#[0-9a-fA-F]{6}$/), glow: z.boolean() }),
     uiStyle: z.record(z.string().max(20), z.union([z.string().max(20), z.number()])),
+    myThemes: z.array(z.unknown()).max(10),
+    myTheme: z.string().max(16),
     transparency: z.number().min(0).max(1),
     backdrop: z.enum(BACKDROPS),
     animations: z.boolean(),

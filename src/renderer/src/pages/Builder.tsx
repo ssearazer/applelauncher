@@ -554,7 +554,7 @@ const FEATURE_TEXT: Record<BrandFeature, [string, string, string, string]> = {
   cosmetics: ['Косметика', 'Cosmetics', 'Плащи, рамки, цвет ника', 'Capes, frames, nickname colour']
 }
 
-function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+export function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-1.5">
       <div className="text-[13px] font-medium">{label}</div>
@@ -739,23 +739,23 @@ function ExtrasStep({ brand, set, L }: { brand: Brand; set: (p: Partial<Brand>) 
   )
 }
 
-const sameLook = (a: Look, b: Look) => a.nav === b.nav && a.corners === b.corners && a.font === b.font && a.home === b.home && a.density === b.density
+export const sameLook = (a: Look, b: Look) => a.nav === b.nav && a.corners === b.corners && a.font === b.font && a.home === b.home && a.density === b.density
 
-const PRESET_TEXT: Record<(typeof LOOK_PRESETS)[number]['id'], [string, string, string, string]> = {
+export const PRESET_TEXT: Record<(typeof LOOK_PRESETS)[number]['id'], [string, string, string, string]> = {
   arena: ['Арена', 'Arena', 'Меню сверху, острые углы, одна кнопка «Играть»', 'Top menu, square corners, one Play button'],
   bubble: ['Пузырь', 'Bubble', 'Док снизу, круглые кнопки, крупно', 'Bottom dock, round buttons, large'],
   studio: ['Студия', 'Studio', 'Узкая панель иконок, светлый, компактный', 'Icon rail, light, compact'],
   classic: ['Классика', 'Classic', 'Как AppleLauncher', 'Like AppleLauncher']
 }
-const NAV_TEXT: Record<Look['nav'], [string, string]> = { sidebar: ['Слева', 'Left'], rail: ['Иконки слева', 'Icon rail'], top: ['Сверху', 'Top'], dock: ['Док снизу', 'Bottom dock'] }
-const CORNER_TEXT: Record<Look['corners'], [string, string]> = { square: ['Прямые', 'Square'], sharp: ['Чуть-чуть', 'Slight'], soft: ['Мягкие', 'Soft'], round: ['Круглые', 'Round'] }
-const FONT_TEXT: Record<Look['font'], [string, string]> = { system: ['Обычный', 'Regular'], rounded: ['Округлый', 'Rounded'], serif: ['С засечками', 'Serif'], mono: ['Моноширинный', 'Mono'] }
-const FONT_STACK: Record<Look['font'], string> = {
+export const NAV_TEXT: Record<Look['nav'], [string, string]> = { sidebar: ['Слева', 'Left'], rail: ['Иконки слева', 'Icon rail'], top: ['Сверху', 'Top'], dock: ['Док снизу', 'Bottom dock'] }
+export const CORNER_TEXT: Record<Look['corners'], [string, string]> = { square: ['Прямые', 'Square'], sharp: ['Чуть-чуть', 'Slight'], soft: ['Мягкие', 'Soft'], round: ['Круглые', 'Round'] }
+export const FONT_TEXT: Record<Look['font'], [string, string]> = { system: ['Обычный', 'Regular'], rounded: ['Округлый', 'Rounded'], serif: ['С засечками', 'Serif'], mono: ['Моноширинный', 'Mono'] }
+export const FONT_STACK: Record<Look['font'], string> = {
   system: 'system-ui, "Segoe UI", sans-serif', rounded: 'ui-rounded, "Nunito Variable", "Segoe UI", sans-serif', serif: 'Georgia, "Times New Roman", serif', mono: '"Cascadia Mono", Consolas, monospace'
 }
 
 /** One choice drawn as a small picture with its name under it. */
-function Variant({ on, onClick, label, children }: { on: boolean; onClick: () => void; label: string; children: React.ReactNode }) {
+export function Variant({ on, onClick, label, children }: { on: boolean; onClick: () => void; label: string; children: React.ReactNode }) {
   return (
     <button type="button" aria-pressed={on} onClick={onClick} className={cx('flex flex-col gap-1.5 rounded-[12px] border p-2 text-left transition-colors', on ? 'border-accent bg-hover' : 'border-line hover:bg-hover')}>
       {children}
@@ -765,7 +765,7 @@ function Variant({ on, onClick, label, children }: { on: boolean; onClick: () =>
 }
 
 /** A tiny drawing of a launcher window with a given look: where the menu is and what the home screen holds. */
-function Mock({ look, accent, light }: { look: Look; accent: string; light?: boolean }) {
+export function Mock({ look, accent, light }: { look: Look; accent: string; light?: boolean }) {
   const r = { square: 0, sharp: 2, soft: 4, round: 8 }[look.corners]
   const c = light ? { bg: '#f5f5f7', panel: '#e8e8ed', card: '#ffffff', line: '#d2d2d7' } : { bg: '#0b0b0b', panel: '#161616', card: '#1e1e1e', line: '#2a2a2a' }
   const bar = (w: string) => <span style={{ display: 'block', height: 3, width: w, borderRadius: 2, background: c.line }} />

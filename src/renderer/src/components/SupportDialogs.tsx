@@ -1,4 +1,4 @@
-import { BadgeCheck, Check, Crown, FlaskConical, History, Image, ImagePlus, LifeBuoy, Move, Palette, Pipette, Share2, Sparkles, Star, Wand2 } from 'lucide-react'
+import { BadgeCheck, Check, Crown, Pencil, Plus, Trash2, FlaskConical, History, Image, ImagePlus, LifeBuoy, Move, Palette, Pipette, Share2, Sparkles, Star, Wand2 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { HERO_STYLES, type HeroStyle } from '../../../shared/types'
 import { THEMES, accentTooFaint, cleanCustom, customSpec, parseThemeCode, themeCode, type CustomTheme } from '../../../shared/themes'
@@ -9,6 +9,9 @@ import { BOT_BUY_URL, ThemePreview } from '../pages/Settings'
 import { api, useApp } from '../state'
 import { SavedPromoCard } from './PromoCards'
 import { Button, Input, Modal, PageHeader, Segmented, Toggle, cx } from '../ui'
+import { MAX_MY_THEMES, myThemeCode, parseMyThemeCode } from '../../../shared/mythemes'
+import { Mock } from '../pages/Builder'
+import { openThemeStudio } from '../pages/ThemeStudio'
 
 const PERKS = [
   { key: 'themes', icon: Palette },
@@ -191,6 +194,55 @@ function CustomThemeEditor() {
   )
 }
 
+/** «Мои темы»: whole designs of AppleLauncher (menu, corners, font, colours, picture, fine-tuning), made in the theme studio. */
+function MyThemes() {
+  const { settings: s, setSettings, go, toast } = useApp()
+  const en = s.language === 'en'
+  const L = (ru: string, eng: string) => (en ? eng : ru)
+  const [paste, setPaste] = useState('')
+  const pasted = parseMyThemeCode(paste)
+  const full = s.myThemes.length >= MAX_MY_THEMES
+  const share = async (code: string) => {
+    await navigator.clipboard.writeText(code).catch(() => undefined)
+    toast(L('Код темы скопирован: отправьте его другу', 'Theme code copied: send it to a friend'))
+  }
+  const remove = (id: string) => void setSettings({ myThemes: s.myThemes.filter((x) => x.id !== id), ...(s.myTheme === id ? { myTheme: '' } : {}) })
+  return (
+    <Section
+      title={L('Мои темы', 'My themes')}
+      hint={L('Свой дизайн AppleLauncher, как в конструкторе: где меню, главный экран, скругления, шрифт, цвета, фон и каждая деталь', 'Your own AppleLauncher design, like in the builder: menu, home screen, corners, font, colours, background and every detail')}
+      aside={<Button size="sm" variant="primary" disabled={full} title={full ? L(`Не больше ${MAX_MY_THEMES} тем`, `Up to ${MAX_MY_THEMES} themes`) : undefined} onClick={() => openThemeStudio(go)}><Plus size={13} aria-hidden /> {L('Создать тему', 'New theme')}</Button>}
+    >
+      {s.myThemes.length > 0 && (
+        <div role="radiogroup" aria-label={L('Мои темы', 'My themes')} className="mb-3 grid grid-cols-3 gap-2.5 min-[1500px]:grid-cols-5">
+          {s.myThemes.map((m) => {
+            const on = s.myTheme === m.id
+            return (
+              <div key={m.id} className={cx('flex flex-col gap-2 rounded-[12px] border p-2', on ? 'border-accent bg-hover' : 'border-line')}>
+                <button type="button" role="radio" aria-checked={on} onClick={() => void setSettings({ myTheme: on ? '' : m.id })} title={on ? L('Выключить', 'Turn off') : L('Включить', 'Turn on')} className="text-left">
+                  <Mock look={m.look} accent={m.accent} light={m.theme === 'light'} />
+                </button>
+                <div className="flex items-center gap-1 px-0.5">
+                  <span className="min-w-0 flex-1 truncate text-[12px] font-medium">{m.name}</span>
+                  {on && <Check size={13} aria-label={L('Включена', 'On')} className="shrink-0 text-accent" />}
+                  <button type="button" aria-label={L('Изменить', 'Edit')} title={L('Изменить', 'Edit')} onClick={() => openThemeStudio(go, m.id)} className="grid size-6 place-items-center rounded-[7px] text-muted hover:bg-hover hover:text-fg"><Pencil size={12} /></button>
+                  <button type="button" aria-label={L('Поделиться кодом', 'Share code')} title={L('Поделиться кодом', 'Share code')} onClick={() => void share(myThemeCode(m))} className="grid size-6 place-items-center rounded-[7px] text-muted hover:bg-hover hover:text-fg"><Share2 size={12} /></button>
+                  <button type="button" aria-label={L('Удалить', 'Delete')} title={L('Удалить', 'Delete')} onClick={() => remove(m.id)} className="grid size-6 place-items-center rounded-[7px] text-muted hover:bg-hover hover:text-[#ff453a]"><Trash2 size={12} /></button>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+      {s.myTheme && <p className="mb-3 text-[12px] text-muted">{L('Пока включена своя тема, обычные темы ниже не действуют. Нажмите на неё ещё раз, чтобы выключить.', 'While your own theme is on, the themes below do not apply. Click it again to turn it off.')}</p>}
+      <div className="flex items-center gap-1.5">
+        <Input className="h-8 min-w-0 flex-1 font-mono text-[11.5px]" value={paste} placeholder={L('Вставьте код темы от друга (ALT1-…)', 'Paste a theme code from a friend (ALT1-…)')} aria-label={L('Код темы', 'Theme code')} aria-invalid={!!paste && !pasted} onChange={(e) => setPaste(e.target.value)} />
+        <Button size="sm" disabled={!pasted || full} onClick={() => { if (pasted) { setPaste(''); openThemeStudio(go, pasted) } }}>{L('Открыть', 'Open')}</Button>
+      </div>
+    </Section>
+  )
+}
+
 function CosmeticsBody() {
   const { t, settings: s, setSettings, supporter, attempt } = useApp()
   const themes = THEMES.filter((d) => d.group === 'supporter' && d.id !== 'custom')
@@ -229,6 +281,7 @@ function CosmeticsBody() {
         ) : null}
       </section>
 
+      <MyThemes />
       <CustomThemeEditor />
 
       <Section title={t('cos.themes')} hint={t('cos.themesHint')}>

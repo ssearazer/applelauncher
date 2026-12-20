@@ -1,4 +1,5 @@
 import { Builder } from './pages/Builder'
+import { ThemeStudio } from './pages/ThemeStudio'
 import { pageOn, useLook } from './brand'
 import { Dock, DockTitle, TopNav } from './components/Layouts'
 import { Cosmetics, SupportDialog } from './components/SupportDialogs'
@@ -26,7 +27,7 @@ import { Skins } from './pages/Skins'
 import { Friends } from './pages/Friends'
 import { api, useApp } from './state'
 import { applyThemeVars } from './theme'
-import { applyUserStyle } from './brand'
+import { applyUserStyle, setOwnTheme, useStudioMode } from './brand'
 import { SUPPORTER_THEMES, setCustomTheme, themeDef, themeOpen } from '../../shared/themes'
 import { calendarTheme } from '../../shared/season-auto'
 import { LaunchSplash } from './components/LaunchSplash'
@@ -37,7 +38,7 @@ import { setSoundTheme } from './sounds'
 // game versions and screenshots live on the packs page as tabs; their old page names open those tabs
 const PackVersions = () => <Packs initial="versions" />
 const PackShots = () => <Packs initial="shots" />
-const PAGES = { builder: Builder, home: Home, versions: PackVersions, mods: Mods, packs: Packs, servers: Servers, hosting: Hosting, friends: Friends, skins: Skins, screenshots: PackShots, settings: Settings, cosmetics: Cosmetics, profile: Profile, forum: Forum }
+const PAGES = { builder: Builder, home: Home, versions: PackVersions, mods: Mods, packs: Packs, servers: Servers, hosting: Hosting, friends: Friends, skins: Skins, screenshots: PackShots, settings: Settings, cosmetics: Cosmetics, profile: Profile, forum: Forum, themes: ThemeStudio }
 
 export function App() {
   const { page, settings, supporter, setSettings } = useApp()
@@ -52,7 +53,11 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [supporter.active, settings.autoSeason])
   // a supporter theme falls back to dark once the code is gone or expired
-  const theme = (SUPPORTER_THEMES.has(settings.theme) && !supporter.active) || !themeOpen(settings.theme) ? 'dark' : settings.theme
+  // a supporter's own theme (Мои темы) wears its own dark or light base; the studio shows an unsaved one
+  const mine = supporter.active && !api.brand ? settings.myThemes.find((x) => x.id === settings.myTheme) : undefined
+  useLayoutEffect(() => setOwnTheme(mine), [mine])
+  const studio = useStudioMode()
+  const theme = studio ?? mine?.theme ?? ((SUPPORTER_THEMES.has(settings.theme) && !supporter.active) || !themeOpen(settings.theme) ? 'dark' : settings.theme)
   // a section switched off in a made launcher is never shown, whatever asked for it
   const look = useLook()
   useBrandUpdates()

@@ -50,7 +50,7 @@ const GROUPS: { key: GroupKey; icon: typeof Home; pages: Page[] }[] = [
 ]
 export const TAB_ICONS: Partial<Record<Page, typeof Home>> = { packs: Layers, mods: Boxes, servers: Server, hosting: ServerCog, friends: Users, forum: MessagesSquare, profile: CircleUserRound, cosmetics: Sparkles }
 /** pages without a tab of their own (opened from inside a page) light up the tab they belong to */
-const PARENT: Partial<Record<Page, Page>> = { versions: 'packs', screenshots: 'packs' }
+const PARENT: Partial<Record<Page, Page>> = { versions: 'packs', screenshots: 'packs', themes: 'cosmetics' }
 const groupOf = (page: Page) => GROUPS.find((g) => g.pages.includes(PARENT[page] ?? page))
 /** the last tab opened in each section: the menu button brings the player back to it */
 const lastTab: Partial<Record<GroupKey, Page>> = {}
@@ -72,7 +72,7 @@ export function sectionTabs(page: Page): Page[] {
   if (g && on.includes(PARENT[page] ?? page)) lastTab[g.key] = PARENT[page] ?? page
   return on.length > 1 ? on : []
 }
-const PAGES: Page[] = (['home', 'versions', 'mods', 'packs', 'servers', 'hosting', 'friends', 'skins', 'screenshots', 'settings', 'cosmetics', 'profile', 'forum', 'builder'] as Page[]).filter(pageOn)
+const PAGES: Page[] = (['home', 'versions', 'mods', 'packs', 'servers', 'hosting', 'friends', 'skins', 'screenshots', 'settings', 'cosmetics', 'profile', 'forum', 'builder', 'themes'] as Page[]).filter(pageOn)
 export function Sidebar({ rail = false }: { rail?: boolean }) {
   const { page, go, t, account, dialogs, supporter, settings, setSettings } = useApp()
   // the icon rail of a made launcher is always narrow
@@ -389,7 +389,7 @@ export function SectionTabs() {
   const { page, go, t, supporter } = useApp()
   const tabs = sectionTabs(page)
   if (!tabs.length) return null
-  const cur = tabs.find((p) => p === page) ?? (page === 'versions' || page === 'screenshots' ? 'packs' : page)
+  const cur = tabs.find((p) => p === page) ?? PARENT[page] ?? page
   return (
     <div role="tablist" aria-label={t('nav')} data-ui="section-tabs" className="mx-auto mb-5 flex max-w-[1800px] pt-1">
       <div className="flex gap-1 rounded-[12px] border border-line bg-surface p-1">

@@ -2,6 +2,7 @@ import type { UiStyle } from './style.ts'
 import type { PackSort } from './pack-order'
 import type { HomeLayout } from './home-layout'
 import type { RecentEntry } from './library'
+import type { MyTheme } from './mythemes'
 import type { Backdrop, CustomTheme, Theme } from './themes'
 
 /** Icons a profile can wear (see renderer/pack-icons.ts for the pictures). 'block' is the launcher's own pixel block. */
@@ -66,6 +67,9 @@ export interface Settings {
   customTheme: CustomTheme
   /** 2.1: the player's own fine-tuning of the window (shared/style.ts) */
   uiStyle: UiStyle
+  /** 2.1.1: a supporter's own designs of the window and the one in use ('' = none) */
+  myThemes: MyTheme[]
+  myTheme: string
   /** 2.1: where the builder puts launchers and their zip; '' = Documents\Мои лаунчеры. Set only through the folder dialog */
   builderOut: string
   /** How see-through the glass themes are, 0..1 */
