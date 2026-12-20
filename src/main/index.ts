@@ -1070,6 +1070,10 @@ function registerIpc() {
   handle('mods:changeVersion', [id, fileName, modSource, projectId, projectId], (i, f, s, p, v) => withJob(`mod:${p}`, 'Смена версии мода', () => mods.changeVersion(i, f, s, p, v)))
 
 
+  handle('ai:design', [z.string().trim().max(500), z.string().max(40), z.string().regex(/^#[0-9a-fA-F]{6}$/), z.enum(['dark', 'light'])], (wish, name, accent, theme) => {
+    if (!supporter.isSupporter()) throw new Error('Создание темы с ИИ доступно поддержавшим')
+    return ai.designTheme(wish, name, accent, theme)
+  })
   handle('ai:plan', [z.string().trim().min(3, 'Опишите сборку подробнее').max(4000, 'Слишком длинный запрос'), id.optional()], (request, instanceId) => ai.planPack(request, (s) => send('ai:step', s), instanceId))
   handle('ai:fix', [id, z.enum(['ru', 'en'])], (instanceId, lang) => {
     if (mc.isRunning()) throw new Error('Закройте игру, прежде чем исправлять сборку')

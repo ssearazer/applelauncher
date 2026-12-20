@@ -255,7 +255,7 @@ export function modrinthId(input: string): string {
 }
 
 /** The prompt a player gives any AI (ChatGPT, Gemini, Claude, DeepSeek...) to get a design for their launcher. */
-export function designPrompt(b: Brand, wish: string): string {
+export function designPrompt(b: Pick<Brand, 'name' | 'accent' | 'theme'>, wish: string): string {
   return `Ты дизайнер. Сделай оформление (только CSS) для лаунчера Minecraft «${b.name || 'Мой лаунчер'}».
 Что я хочу: ${wish.trim() || 'красиво, современно, удобно'}.
 

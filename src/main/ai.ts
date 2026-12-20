@@ -12,6 +12,7 @@ import { cancelPrefetch, listLoaderVersions, listMinecraft, prefetch } from './m
 import { MODRINTH, bestVersion, installMod, listMods, loaderFacets, modsDir, splitLibs, toggleMod, type MrProject, type MrVersion } from './mods'
 import { getJson } from './net'
 import { AI_API_KEY, AI_MODELS, AI_PROXY_URL } from './ai-config'
+import { designPrompt } from '../shared/brand'
 
 /*
  * AI modpack agent.
@@ -659,4 +660,17 @@ export async function fixCrash(instanceId: string, language: string, emit: (s: A
   } finally {
     running = undefined
   }
+}
+
+/* ---------- 2.1.1: a theme's CSS for «Мои темы» (supporters) ---------- */
+
+/** One request: the model writes the CSS for a supporter's own theme from their words. Checked again by safeCss in the window. */
+export async function designTheme(wish: string, name: string, accent: string, theme: 'dark' | 'light'): Promise<string> {
+  running?.abort()
+  const ctl = (running = new AbortController())
+  const system = 'You are a UI designer. Reply with a JSON object {"css": "..."} only. The css value is plain CSS text, no ``` fences, no comments.'
+  const text = await chat(system, [{ role: 'user', content: designPrompt({ name, accent, theme }, wish) }], ctl.signal)
+  const css = (extractJson(text) as { css?: unknown } | undefined)?.css
+  if (typeof css !== 'string' || !css.trim()) throw new Error('ИИ не прислал оформление. Попробуйте описать иначе')
+  return css.slice(0, 60_000)
 }

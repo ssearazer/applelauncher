@@ -404,6 +404,7 @@ const api = {
     onOpen: (cb: (chat: number) => void) => on('chat:openChat', cb)
   },
   ai: {
+    design: (wish: string, name: string, accent: string, theme: 'dark' | 'light') => call<string>('ai:design', wish, name, accent, theme),
     plan: (request: string, instanceId?: string) => call<AiPlan>('ai:plan', request, ...(instanceId ? [instanceId] : [])),
     fix: (instanceId: string, language: 'ru' | 'en') => call<AiFixResult>('ai:fix', instanceId, language),
     cancel: () => call<void>('ai:cancel'),

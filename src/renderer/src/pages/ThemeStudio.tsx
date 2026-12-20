@@ -1,7 +1,7 @@
 // «Мои темы»: a supporter designs AppleLauncher itself with the builder's Design tools. The window shows the theme while it is made.
 import { useEffect, useState } from 'react'
-import { ArrowLeft, ChevronDown, ImagePlus, Save } from 'lucide-react'
-import { LOOK_CORNERS, LOOK_FONTS, LOOK_HOMES, LOOK_NAV, LOOK_PRESETS, BRAND_ACCENTS } from '../../../shared/brand'
+import { ArrowLeft, ChevronDown, Copy, ImagePlus, Loader2, Save, Sparkles, Wand2 } from 'lucide-react'
+import { LOOK_CORNERS, LOOK_FONTS, LOOK_HOMES, LOOK_NAV, LOOK_PRESETS, BRAND_ACCENTS, designPrompt, safeCss } from '../../../shared/brand'
 import { MAX_MY_THEMES, cleanMyTheme, newMyTheme, type MyTheme } from '../../../shared/mythemes'
 import { applyLook, previewLook, setStudioMode } from '../brand'
 import { StyleEditor } from '../components/StyleEditor'
@@ -17,7 +17,7 @@ export function openThemeStudio(go: (p: 'themes') => void, what?: string | MyThe
 }
 
 export function ThemeStudio() {
-  const { settings, setSettings, go, supporter, toast } = useApp()
+  const { settings, setSettings, go, supporter, toast, attempt } = useApp()
   const en = settings.language === 'en'
   const L = (ru: string, eng: string) => (en ? eng : ru)
   const [t, setT] = useState<MyTheme>(() => {
@@ -28,6 +28,10 @@ export function ThemeStudio() {
     return saved ? { ...saved } : newMyTheme(L(`Тема ${settings.myThemes.length + 1}`, `Theme ${settings.myThemes.length + 1}`))
   })
   const [fine, setFine] = useState(!!t.style)
+  const [wish, setWish] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [manual, setManual] = useState(false)
+  const [answer, setAnswer] = useState('')
   const set = (p: Partial<MyTheme>) => setT((x) => ({ ...x, ...p }))
   const isNew = !settings.myThemes.some((x) => x.id === t.id)
   const full = isNew && settings.myThemes.length >= MAX_MY_THEMES
@@ -35,7 +39,7 @@ export function ThemeStudio() {
   // the window wears the theme while it is being made; leaving the page puts the theme in use back
   useEffect(() => {
     previewLook(t.look)
-    applyLook({ accent: t.accent, background: t.background, theme: t.theme, style: t.style })
+    applyLook({ accent: t.accent, background: t.background, theme: t.theme, style: t.style, css: t.css })
     setStudioMode(t.theme)
   }, [t])
   useEffect(() => () => {
@@ -52,6 +56,27 @@ export function ThemeStudio() {
         <Button variant="primary" onClick={() => go('cosmetics')}>{L('Что даёт поддержка', 'What support gives')}</Button>
       </div>
     )
+  }
+
+  /** the launcher's own AI writes the design from the words; the window wears it at once */
+  const aiDesign = async () => {
+    setBusy(true)
+    const raw = await attempt(() => api.ai.design(wish, t.name, t.accent, t.theme))
+    setBusy(false)
+    const css = raw ? safeCss(raw) : ''
+    if (!raw) return
+    if (!css) return toast(L('ИИ прислал то, что нельзя загрузить. Попробуйте ещё раз', 'The AI sent something that cannot load. Try again'))
+    set({ css })
+    toast(L('Готово: дизайн уже на окне. Не понравилось — нажмите ещё раз или «Снять»', 'Done: the design is on the window. Not right? Try again or take it off'))
+  }
+  const copyPrompt = async () => {
+    if (await attempt(async () => (await navigator.clipboard.writeText(designPrompt(t, wish)), true))) toast(L('Промпт скопирован. Вставьте его в любой ИИ', 'Prompt copied. Paste it into any AI'))
+  }
+  const tryAnswer = () => {
+    const css = safeCss(answer)
+    if (!css) return toast(L('Вставьте сюда ответ ИИ: блок с CSS', 'Paste the AI answer here: the CSS block'))
+    set({ css })
+    toast(L('Дизайн надет на окно', 'The design is on the window'))
   }
 
   const save = async () => {
@@ -157,6 +182,36 @@ export function ThemeStudio() {
             <ChevronDown size={16} className={cx('shrink-0 text-muted transition-transform', fine && 'rotate-180')} />
           </button>
           {fine && <div className="border-t border-line p-3"><StyleEditor value={t.style ?? {}} en={en} onChange={(st) => set({ style: Object.keys(st).length ? st : undefined })} /></div>}
+        </div>
+        <div className="flex flex-col gap-3 rounded-[14px] border border-line bg-card p-4">
+          <div className="flex items-start gap-3">
+            <span className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-accent text-accent-fg"><Sparkles size={17} aria-hidden /></span>
+            <div className="min-w-0">
+              <div className="text-[13.5px] font-semibold">{L('Создать с ИИ', 'Create with AI')}{t.css && <span className="ml-2 rounded-full bg-hover px-2 py-px text-[11px] font-medium text-muted">{L('надет', 'on')}</span>}</div>
+              <p className="text-[12px] text-muted">{L('Опишите словами, какой хотите AppleLauncher. ИИ нарисует оформление поверх настроек выше, окно сразу его покажет', 'Describe the AppleLauncher you want. The AI draws a design on top of the settings above and the window shows it right away')}</p>
+            </div>
+          </div>
+          <textarea value={wish} onChange={(e) => setWish(e.target.value)} maxLength={500} rows={3} aria-label={L('Какой дизайн хотите', 'The design you want')}
+            placeholder={L('Например: как Энд, тёмно-фиолетовый с звёздами, светящаяся кнопка «Играть», стеклянные карточки', 'For example: End style, dark purple with stars, a glowing Play button, glass cards')}
+            className="w-full resize-none rounded-[10px] border border-line bg-surface px-3 py-2 text-[13px] outline-none focus:border-accent" />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="primary" disabled={busy || wish.trim().length < 3} onClick={() => void aiDesign()}>
+              {busy ? <Loader2 size={14} className="animate-spin" /> : <Wand2 size={14} />} {busy ? L('ИИ рисует…', 'The AI is drawing…') : t.css ? L('Сделать заново', 'Make another') : L('Сделать с ИИ', 'Make with AI')}
+            </Button>
+            {t.css && !busy && <Button variant="ghost" onClick={() => set({ css: undefined })}>{L('Снять', 'Take off')}</Button>}
+            <button type="button" onClick={() => setManual((o) => !o)} aria-expanded={manual} className="ml-auto text-[12px] text-muted hover:text-fg">{L('Через свой ИИ (ChatGPT и др.)', 'With your own AI (ChatGPT etc.)')}</button>
+          </div>
+          {manual && (
+            <div className="flex flex-col gap-2 border-t border-line pt-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <Button size="sm" onClick={() => void copyPrompt()}><Copy size={13} /> {L('Скопировать промпт', 'Copy prompt')}</Button>
+                <span className="text-[12px] text-muted">{L('Вставьте его в ChatGPT, Gemini, Claude, DeepSeek…, а ответ сюда:', 'Paste it into ChatGPT, Gemini, Claude, DeepSeek…, and the answer here:')}</span>
+              </div>
+              <textarea value={answer} onChange={(e) => setAnswer(e.target.value)} rows={5} spellCheck={false} placeholder="```css ... ```" aria-label={L('Ответ ИИ', 'AI answer')}
+                className="selectable w-full resize-y rounded-[10px] border border-line bg-surface px-3 py-2 font-mono text-[12px] outline-none focus:border-accent" />
+              <Button size="sm" className="self-start" onClick={tryAnswer}><Wand2 size={13} /> {L('Примерить', 'Try it on')}</Button>
+            </div>
+          )}
         </div>
       </div>
     </div>

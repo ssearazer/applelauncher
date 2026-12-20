@@ -9,6 +9,7 @@
 ### 🎨 My themes (for supporters)
 - **Design AppleLauncher itself** with the builder's Design tools: menu position (left, icon rail, top tabs or a dock), home screen, corners, font, interface size, main colour, dark or light, a background picture and the full fine-tuning of every element.
 - **The window shows the theme while you make it.** «Сохранить и включить» puts it on; click it again on Cosmetics to turn it off.
+- **Create with AI.** Describe the look in your own words («как Энд, фиолетовый, со звёздами») and the launcher's AI draws the design right on the window. Not right? Press «Сделать заново». You can also copy the prompt into ChatGPT, Gemini or any other AI and paste its answer.
 - **Up to 10 themes**, each can be edited, deleted or shared as a code (ALT1-…). Paste a friend's code to open their theme and save it as yours.
 
 ✅ Settings, packs, worlds and servers are kept.

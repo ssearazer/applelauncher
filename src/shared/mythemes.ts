@@ -1,6 +1,6 @@
 // 2.1.1: a supporter's own designs for AppleLauncher itself, made with the builder's Design tools:
 // menu position, home screen, corners, font, size, colours, a background picture and the fine-tuning.
-import { APPLE_LOOK, normalizeLook, safeBackground, type Look } from './brand'
+import { APPLE_LOOK, normalizeLook, safeBackground, safeCss, type Look } from './brand'
 import { normalizeStyle, type UiStyle } from './style'
 
 export interface MyTheme {
@@ -11,6 +11,8 @@ export interface MyTheme {
   theme: 'dark' | 'light'
   background?: string
   style?: UiStyle
+  /** an AI-written design on top (checked by safeCss) */
+  css?: string
 }
 
 export const MAX_MY_THEMES = 10
@@ -31,7 +33,8 @@ export function cleanMyTheme(raw: unknown): MyTheme | undefined {
     accent: typeof r.accent === 'string' && HEX.test(r.accent) ? r.accent : '#0a84ff',
     theme: r.theme === 'light' ? 'light' : 'dark',
     background: safeBackground(r.background),
-    style: Object.keys(style).length ? style : undefined
+    style: Object.keys(style).length ? style : undefined,
+    css: typeof r.css === 'string' && r.css ? safeCss(r.css) || undefined : undefined
   }
 }
 
@@ -46,12 +49,12 @@ export function cleanMyThemes(raw: unknown): MyTheme[] {
 
 /** A theme as a code to share: everything but the background picture, which is too big for a message. */
 export function myThemeCode(t: MyTheme): string {
-  const { name, look, accent, theme, style } = t
-  return 'ALT1-' + btoa(unescape(encodeURIComponent(JSON.stringify({ name, look, accent, theme, style }))))
+  const { name, look, accent, theme, style, css } = t
+  return 'ALT1-' + btoa(unescape(encodeURIComponent(JSON.stringify({ name, look, accent, theme, style, css }))))
 }
 
 export function parseMyThemeCode(code: string): MyTheme | undefined {
-  const m = code.trim().match(/^ALT1-([A-Za-z0-9+/=]{10,8000})$/)
+  const m = code.trim().match(/^ALT1-([A-Za-z0-9+/=]{10,90000})$/)
   if (!m) return undefined
   try {
     const data = JSON.parse(decodeURIComponent(escape(atob(m[1])))) as Record<string, unknown>
