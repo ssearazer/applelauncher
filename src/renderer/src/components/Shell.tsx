@@ -190,7 +190,7 @@ export function TitleBar({ left, className }: { left?: ReactNode; className?: st
   }, [open])
 
   return (
-    <div className={cx('drag flex h-11 shrink-0 items-center justify-end', IS_MAC ? 'pr-4' : 'pr-[150px]', className)}>
+    <div className={cx('drag relative z-10 flex h-11 shrink-0 items-center justify-end', IS_MAC ? 'pr-4' : 'pr-[150px]', className)}>
       {left && <div className="flex min-w-0 flex-1 items-center self-stretch">{left}</div>}
       <AnimatePresence>
         {label && (

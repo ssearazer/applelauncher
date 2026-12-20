@@ -87,7 +87,8 @@ export function App() {
       {look.nav === 'top' && <TopNav />}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {look.nav === 'dock' ? <DockTitle /> : look.nav !== 'top' && <TitleBar />}
-        <main className={cx('min-h-0 flex-1 overflow-y-auto px-10', look.nav === 'dock' ? 'pb-4' : 'pb-8', look.nav === 'top' && 'pt-6')}>
+        {/* the page runs on under the title strip and fades out there: no band with a hard edge across the window */}
+        <main className={cx('min-h-0 flex-1 overflow-y-auto px-10', look.nav === 'dock' ? 'pb-4' : 'pb-8', look.nav === 'top' ? 'pt-6' : 'under-title -mt-11 pt-11')}>
           {/* a CSS fade-in, keyed by page: with AnimatePresence mode="wait" a quick run of clicks could leave the old page's exit
               unfinished and the new page never mounted (a blank screen until it caught up) */}
           <div key={page} className={cx('mx-auto h-full max-w-[1800px]', settings.animations && 'page-in')}>

@@ -256,3 +256,9 @@ canvas.warp-fx { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index
 .look-dock-dot { opacity: 0; transform: scale(0.4); transition: opacity 0.18s, transform 0.18s; }
 .look-top-nav { scrollbar-width: none; }
 .look-top-nav::-webkit-scrollbar { display: none; }
+
+/* 2.1.1: the page goes on under the title strip and fades into it, so the strip is not a separate band */
+.under-title {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 44px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 44px);
+}
