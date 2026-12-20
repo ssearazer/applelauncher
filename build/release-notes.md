@@ -14,5 +14,7 @@
 
 ### 🪟 Cleaner window
 - **No thin line round the window on Windows 11.** The system border now takes the colour of the window itself, in every design.
+- **No dark band under the title.** The page runs on under the window's title and fades into it.
+- **Launchers made in the builder get it too:** build yours again in 2.1.1 and release the update with the program, and players get the cleaner window.
 
 ✅ Settings, packs, worlds and servers are kept.
