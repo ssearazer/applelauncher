@@ -1082,6 +1082,10 @@ function registerIpc() {
   handle('ai:cancel', [], () => ai.cancelAll())
   handle('ai:build', [z.string().uuid(), z.array(projectId).max(100)], (planId, selected) => withJob('ai-build', 'Создание сборки', (p) => ai.buildPack(planId, selected, p)))
 
+  // Windows 11 draws a 1px line round the window; painted the page's own background it disappears
+  handle('app:windowEdge', [z.string().regex(/^rgba?\([0-9., ]{5,40}\)$|^#[0-9a-fA-F]{6}$/)], (color) => {
+    if (process.platform === 'win32') win?.setAccentColor?.(color.replace(/^rgba\(([^,]+,[^,]+,[^,]+),[^)]*\)$/, 'rgb($1)'))
+  })
   handle('app:info', [], () => ({ version: app.getVersion(), electron: process.versions.electron, chrome: process.versions.chrome, node: process.versions.node, gameDir: gameRoot(), packaged: app.isPackaged }))
   handle('app:pickDir', [], async () => {
     const r = await dialog.showOpenDialog(win!, { properties: ['openDirectory', 'createDirectory'] })

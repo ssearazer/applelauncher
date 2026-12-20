@@ -67,6 +67,19 @@ export function App() {
     applyThemeVars(theme, settings.transparency)
   }, [theme, settings.transparency, settings.customTheme])
   useEffect(() => applyUserStyle(settings.uiStyle), [settings.uiStyle])
+  // the thin line Windows 11 draws round the window takes the colour of the window's top edge, so it is not seen
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      const probe = document.createElement('div')
+      probe.style.background = look.nav === 'top' ? 'var(--surface)' : 'var(--bg)'
+      document.body.appendChild(probe)
+      const c = getComputedStyle(probe).backgroundColor
+      probe.remove()
+      const alpha = /^rgba\([^)]*,\s*([0-9.]+)\)$/.exec(c)?.[1]
+      if (alpha === undefined || Number(alpha) > 0.15) void api.app.windowEdge(c).catch(() => undefined)
+    })
+    return () => cancelAnimationFrame(id)
+  }, [theme, settings.transparency, settings.customTheme, look.nav])
   return (
     <div className={cx('app-shell flex h-screen bg-bg text-fg', (look.nav === 'top' || look.nav === 'dock') && 'flex-col')} style={{ backgroundImage: 'var(--bg-image)' }}>
       {/* the frame: a sidebar (AppleLauncher), a narrow icon rail, tabs along the top or a dock at the bottom */}

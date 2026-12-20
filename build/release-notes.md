@@ -12,4 +12,7 @@
 - **Create with AI.** Describe the look in your own words («как Энд, фиолетовый, со звёздами») and the launcher's AI draws the design right on the window. Not right? Press «Сделать заново». You can also copy the prompt into ChatGPT, Gemini or any other AI and paste its answer.
 - **Up to 10 themes**, each can be edited, deleted or shared as a code (ALT1-…). Paste a friend's code to open their theme and save it as yours.
 
+### 🪟 Cleaner window
+- **No thin line round the window on Windows 11.** The system border now takes the colour of the window itself, in every design.
+
 ✅ Settings, packs, worlds and servers are kept.

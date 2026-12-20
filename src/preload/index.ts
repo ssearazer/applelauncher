@@ -415,6 +415,7 @@ const api = {
     saveImage: (dataUrl: string, name: string) => call<boolean>('app:saveImage', dataUrl, name),
     copyImage: (dataUrl: string) => call<void>('app:copyImage', dataUrl),
     discordAvailable: () => call<boolean>('discord:available'),
+    windowEdge: (color: string) => call<void>('app:windowEdge', color),
     info: () => call<{ version: string; electron: string; chrome: string; node: string; gameDir: string; packaged: boolean }>('app:info'),
     pickDir: () => call<string | undefined>('app:pickDir'),
     /** the page to open first ('builder' after the installer's "Make my own launcher"), asked once */
