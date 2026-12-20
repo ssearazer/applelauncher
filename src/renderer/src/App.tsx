@@ -15,7 +15,7 @@ import { RemoteInviteDialog } from './components/RemotePlay'
 import { QuickSearch } from './components/Library'
 import { Seasons } from './components/Seasons'
 import { ChangelogDialog, UpdateDialog } from './components/UpdateDialogs'
-import { AccountsDialog, LogDialog, Sidebar, TitleBar, Toasts } from './components/Shell'
+import { AccountsDialog, LogDialog, SectionTabs, Sidebar, TitleBar, Toasts } from './components/Shell'
 import { Home } from './pages/Home'
 import { Mods } from './pages/Mods'
 import { Packs } from './pages/Packs'
@@ -73,6 +73,7 @@ export function App() {
           {/* a CSS fade-in, keyed by page: with AnimatePresence mode="wait" a quick run of clicks could leave the old page's exit
               unfinished and the new page never mounted (a blank screen until it caught up) */}
           <div key={page} className={cx('mx-auto h-full max-w-[1800px]', settings.animations && 'page-in')}>
+            <SectionTabs />
             <Page />
           </div>
         </main>

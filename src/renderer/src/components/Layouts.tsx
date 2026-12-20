@@ -3,12 +3,12 @@ import { useEffect, useRef, useState } from 'react'
 // The sidebar and its narrow icon rail live in Shell.tsx.
 import { motion } from 'framer-motion'
 import { Search, Settings, UserRound } from 'lucide-react'
-import { brand, pageOn } from '../brand'
+import { brand } from '../brand'
 import { useApp } from '../state'
 import { cx } from '../ui'
 import { Avatar } from './Avatar'
 import { openQuickSearch } from './Library'
-import { AppIcon, NAV, SECTION, TitleBar } from './Shell'
+import { AppIcon, navItems, sectionOf, TitleBar } from './Shell'
 
 function Logo({ size = 24, name = true }: { size?: number; name?: boolean }) {
   return (
@@ -30,12 +30,12 @@ function AccountButton({ size = 30 }: { size?: number }) {
   )
 }
 
-const items = () => NAV.filter((n) => pageOn(n.id))
+const items = navItems
 
 /** Tabs along the top of the window, next to the logo; the window buttons stay on the right. */
 export function TopNav() {
   const { page, go, t } = useApp()
-  const section = SECTION[page] ?? page
+  const section = sectionOf(page)
   const list = items()
   const width = useWidth()
   // with many sections only the open one keeps its name, the rest are icons (with a tooltip); in a narrow window all are icons
@@ -54,12 +54,12 @@ export function TopNav() {
         <div className="flex min-w-0 flex-1 items-center gap-5 pl-5">
           <span className="shrink-0" title={brand?.name ?? 'AppleLauncher'}><Logo name={width >= 1000} /></span>
           <nav ref={nav} aria-label={t('nav')} data-ui="nav" className="look-top-nav no-drag flex min-w-0 items-center gap-1 overflow-x-auto">
-            {list.map(({ id, icon: Icon }) => (
-              <button key={id} type="button" onClick={() => go(id)} aria-current={section === id ? 'page' : undefined} title={t(`nav.${id}`)} aria-label={t(`nav.${id}`)}
-                className={cx('relative flex h-9 shrink-0 items-center gap-2 rounded-[10px] px-3 text-[13px] transition-colors', section === id ? 'text-fg' : 'text-muted hover:text-fg')}>
-                {section === id && <motion.span layoutId="topnav" transition={{ type: 'spring', stiffness: 550, damping: 45 }} className="absolute inset-0 rounded-[10px] bg-press" />}
+            {list.map(({ id, key, label, icon: Icon }) => (
+              <button key={key} type="button" onClick={() => go(id)} aria-current={section === key ? 'page' : undefined} title={t(label)} aria-label={t(label)}
+                className={cx('relative flex h-9 shrink-0 items-center gap-2 rounded-[10px] px-3 text-[13px] transition-colors', section === key ? 'text-fg' : 'text-muted hover:text-fg')}>
+                {section === key && <motion.span layoutId="topnav" transition={{ type: 'spring', stiffness: 550, damping: 45 }} className="absolute inset-0 rounded-[10px] bg-press" />}
                 <Icon size={16} strokeWidth={1.7} className="relative" aria-hidden />
-                {named(id) && <span className="relative">{t(`nav.${id}`)}</span>}
+                {named(key) && <span className="relative">{t(label)}</span>}
               </button>
             ))}
           </nav>
@@ -94,7 +94,7 @@ function useWidth() {
  *  so it never covers a page's buttons; in a narrow window only the icons stay (names show on hover). */
 export function Dock() {
   const { page, go, t } = useApp()
-  const section = SECTION[page] ?? page
+  const section = sectionOf(page)
   const list = items()
   const width = useWidth()
   const labels = (list.length + 2) * 72 + 90 < width
@@ -102,10 +102,10 @@ export function Dock() {
   return (
     <div className="flex shrink-0 justify-center px-4 pt-1 pb-3">
       <nav aria-label={t('nav')} className="look-dock glass flex max-w-full items-end gap-1 overflow-x-auto rounded-[22px] border border-line px-2 py-1.5">
-        {list.map(({ id, icon: Icon }) => (
-          <button key={id} type="button" onClick={() => go(id)} aria-current={section === id ? 'page' : undefined} title={t(`nav.${id}`)} aria-label={t(`nav.${id}`)} className={cx(cell, section === id ? 'text-fg' : 'text-muted')}>
+        {list.map(({ id, key, label, icon: Icon }) => (
+          <button key={key} type="button" onClick={() => go(id)} aria-current={section === key ? 'page' : undefined} title={t(label)} aria-label={t(label)} className={cx(cell, section === key ? 'text-fg' : 'text-muted')}>
             <Icon size={21} strokeWidth={1.6} aria-hidden />
-            {labels && <span className="max-w-full truncate">{t(`nav.${id}`)}</span>}
+            {labels && <span className="max-w-full truncate">{t(label)}</span>}
             <span className="look-dock-dot absolute -bottom-0.5 size-1 rounded-full bg-accent" />
           </button>
         ))}

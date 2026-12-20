@@ -39,26 +39,45 @@ export function useSiteProfile() {
 
 const IS_MAC = (window as unknown as { platform?: string }).platform === 'darwin'
 
-export const NAV: { id: Page; icon: typeof Home }[] = [
-  { id: 'home', icon: Home },
-  { id: 'packs', icon: Layers },
-  { id: 'mods', icon: Boxes },
-  { id: 'servers', icon: Server },
-  { id: 'hosting', icon: ServerCog },
-  { id: 'friends', icon: Users },
-  { id: 'profile', icon: CircleUserRound },
-  { id: 'forum', icon: MessagesSquare },
-  { id: 'cosmetics', icon: Sparkles },
-  { id: 'builder', icon: Hammer }
+type GroupKey = 'home' | 'packs' | 'servers' | 'community' | 'builder'
+/** Five buttons in the menu; the rest of the pages are tabs inside their section. */
+const GROUPS: { key: GroupKey; icon: typeof Home; pages: Page[] }[] = [
+  { key: 'home', icon: Home, pages: ['home'] },
+  { key: 'packs', icon: Layers, pages: ['packs', 'mods'] },
+  { key: 'servers', icon: Server, pages: ['servers', 'hosting'] },
+  { key: 'community', icon: Users, pages: ['friends', 'forum', 'profile', 'cosmetics'] },
+  { key: 'builder', icon: Hammer, pages: ['builder'] }
 ]
-/** pages that have no button of their own light up the section they belong to */
-export const SECTION: Partial<Record<Page, Page>> = { versions: 'packs', screenshots: 'packs' }
+export const TAB_ICONS: Partial<Record<Page, typeof Home>> = { packs: Layers, mods: Boxes, servers: Server, hosting: ServerCog, friends: Users, forum: MessagesSquare, profile: CircleUserRound, cosmetics: Sparkles }
+/** pages without a tab of their own (opened from inside a page) light up the tab they belong to */
+const PARENT: Partial<Record<Page, Page>> = { versions: 'packs', screenshots: 'packs' }
+const groupOf = (page: Page) => GROUPS.find((g) => g.pages.includes(PARENT[page] ?? page))
+/** the last tab opened in each section: the menu button brings the player back to it */
+const lastTab: Partial<Record<GroupKey, Page>> = {}
+/** The menu buttons a launcher shows: a section is hidden when none of its pages is on. `id` is the page the button opens. */
+export function navItems(): { id: Page; key: GroupKey; icon: typeof Home; label: `nav.${GroupKey}` }[] {
+  return GROUPS.flatMap((g) => {
+    const on = g.pages.filter(pageOn)
+    if (!on.length) return []
+    const last = lastTab[g.key]
+    return [{ id: last && on.includes(last) ? last : on[0], key: g.key, icon: g.icon, label: `nav.${g.key}` as const }]
+  })
+}
+/** the section a page belongs to (its menu button lights up) */
+export const sectionOf = (page: Page): GroupKey | Page => groupOf(page)?.key ?? page
+/** The tabs of the open section, when it has more than one page switched on. */
+export function sectionTabs(page: Page): Page[] {
+  const g = groupOf(page)
+  const on = g ? g.pages.filter(pageOn) : []
+  if (g && on.includes(PARENT[page] ?? page)) lastTab[g.key] = PARENT[page] ?? page
+  return on.length > 1 ? on : []
+}
 const PAGES: Page[] = (['home', 'versions', 'mods', 'packs', 'servers', 'hosting', 'friends', 'skins', 'screenshots', 'settings', 'cosmetics', 'profile', 'forum', 'builder'] as Page[]).filter(pageOn)
 export function Sidebar({ rail = false }: { rail?: boolean }) {
   const { page, go, t, account, dialogs, supporter, settings, setSettings } = useApp()
   // the icon rail of a made launcher is always narrow
   const compact = rail || settings.sidebarCompact
-  const section = SECTION[page] ?? page
+  const section = sectionOf(page)
   const site = useSiteProfile()
   // friend requests waiting for an answer; a click on the system notice opens Friends
   const [requests, setRequests] = useState(0)
@@ -92,21 +111,19 @@ export function Sidebar({ rail = false }: { rail?: boolean }) {
         <div className="mx-4 mt-2 border-t border-line" />
       </div>
       <nav aria-label={t('nav')} data-ui="nav" className="flex flex-1 flex-col gap-1 px-3 pt-2">
-        {NAV.filter((n) => pageOn(n.id)).map(({ id, icon: Icon }) => (
+        {navItems().map(({ id, key, label, icon: Icon }) => (
           <button
-            key={id}
+            key={key}
             onClick={() => go(id)}
-            aria-current={section === id ? 'page' : undefined}
-            aria-label={compact ? t(`nav.${id}`) : undefined}
-            title={compact ? t(`nav.${id}`) : undefined}
-            className={cx('relative flex h-11 items-center gap-3.5 rounded-[12px] text-[14px] transition-colors duration-150', compact ? 'justify-center' : 'px-4', section === id ? 'text-fg' : 'text-muted hover:bg-hover hover:text-fg')}
+            aria-current={section === key ? 'page' : undefined}
+            aria-label={compact ? t(label) : undefined}
+            title={compact ? t(label) : undefined}
+            className={cx('relative flex h-11 items-center gap-3.5 rounded-[12px] text-[14px] transition-colors duration-150', compact ? 'justify-center' : 'px-4', section === key ? 'text-fg' : 'text-muted hover:bg-hover hover:text-fg')}
           >
-            {section === id && <motion.span layoutId="nav" transition={{ type: 'spring', stiffness: 550, damping: 45 }} className="absolute inset-0 rounded-[12px] bg-press" />}
+            {section === key && <motion.span layoutId="nav" transition={{ type: 'spring', stiffness: 550, damping: 45 }} className="absolute inset-0 rounded-[12px] bg-press" />}
             <Icon size={18} strokeWidth={1.6} className="relative" aria-hidden />
-            {!compact && <span className="relative">{t(`nav.${id}`)}</span>}
-            {/* closed until a subscription: the page then shows what it gives */}
-            {id === 'cosmetics' && !supporter.active && !compact && <Lock size={14} strokeWidth={1.8} className="relative ml-auto" aria-label={t('cos.lockedHint')} />}
-            {id === 'friends' && requests > 0 && (
+            {!compact && <span className="relative">{t(label)}</span>}
+            {key === 'community' && requests > 0 && (
               <span className={cx(compact ? 'absolute top-1 right-3' : 'relative ml-auto', 'grid h-[18px] min-w-[18px] place-items-center rounded-full bg-[#ff453a] px-1 text-[11px] font-semibold text-white')} aria-label={t('friends.requestsN', { n: requests })}>
                 {requests}
               </span>
@@ -366,3 +383,30 @@ export function Toasts() {
 }
 
 export const AddIcon = Plus
+
+/** The tabs of a section (Сборки · Дополнения, Друзья · Форум · Профиль · Косметика), over the page. */
+export function SectionTabs() {
+  const { page, go, t, supporter } = useApp()
+  const tabs = sectionTabs(page)
+  if (!tabs.length) return null
+  const cur = tabs.find((p) => p === page) ?? (page === 'versions' || page === 'screenshots' ? 'packs' : page)
+  return (
+    <div role="tablist" aria-label={t('nav')} data-ui="section-tabs" className="mx-auto mb-5 flex max-w-[1800px] pt-1">
+      <div className="flex gap-1 rounded-[12px] border border-line bg-surface p-1">
+        {tabs.map((p) => {
+          const Icon = TAB_ICONS[p] ?? Home
+          return (
+            <button key={p} type="button" role="tab" aria-selected={cur === p} onClick={() => go(p)}
+              className={cx('relative flex h-8 items-center gap-2 rounded-[9px] px-3 text-[13px] transition-colors', cur === p ? 'text-fg' : 'text-muted hover:text-fg')}>
+              {cur === p && <motion.span layoutId="section-tab" transition={{ type: 'spring', stiffness: 550, damping: 45 }} className="absolute inset-0 rounded-[9px] bg-press" />}
+              <Icon size={15} strokeWidth={1.7} className="relative" aria-hidden />
+              <span className="relative">{t(`nav.${p}` as 'nav.packs')}</span>
+              {/* closed until a subscription: the page then shows what it gives */}
+              {p === 'cosmetics' && !supporter.active && <Lock size={12} strokeWidth={1.8} className="relative" aria-label={t('cos.lockedHint')} />}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
