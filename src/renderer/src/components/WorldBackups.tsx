@@ -2,7 +2,7 @@ import { Archive, CloudDownload, CloudUpload, Globe, Lock, RotateCcw, Trash2 } f
 import { useEffect, useState } from 'react'
 import type { CloudWorld, Instance, WorldInfo } from '../../../shared/types'
 import { api, formatBytes, useApp } from '../state'
-import { Button, IconButton, Modal, Skeleton, Toggle } from '../ui'
+import { Button, IconButton, Modal, Segmented, Skeleton, Toggle } from '../ui'
 import { useSnapshotDate } from './ModTools'
 
 /** Copies of the profile's worlds: made before each launch (supporters), restored in one click. */
@@ -49,6 +49,20 @@ export function WorldBackupsDialog({ inst, open, onClose }: { inst: Instance; op
             <div className="text-[12px] text-muted">{t('worlds.autoHint')}</div>
           </div>
           <Toggle label={t('worlds.auto')} checked={s.worldBackups} onChange={(v) => void setSettings({ worldBackups: v })} />
+        </div>
+      )}
+      {supporter.active && s.worldBackups && (
+        <div className="mb-3 flex items-center justify-between gap-4 rounded-[12px] border border-line p-3">
+          <div>
+            <div className="text-[13px] font-medium">{t('worlds.every')}</div>
+            <div className="text-[12px] text-muted">{t('worlds.everyHint')}</div>
+          </div>
+          <Segmented
+            label={t('worlds.every')}
+            value={String(s.worldBackupEvery ?? 0)}
+            onChange={(v) => void setSettings({ worldBackupEvery: Number(v) as 0 | 10 | 20 | 30 | 60 })}
+            options={[{ value: '0', label: t('worlds.everyOff') }, ...['10', '20', '30', '60'].map((m) => ({ value: m, label: `${m} ${s.language === 'en' ? 'min' : 'мин'}` }))]}
+          />
         </div>
       )}
       {!list && <div className="space-y-2">{[0, 1].map((i) => <Skeleton key={i} className="h-[72px] rounded-[12px]" />)}</div>}

@@ -22,6 +22,8 @@ import type { Server, ServerStatus } from '../shared/servers'
 import type { CoreBuild, CoreId, CreateInput, HostAddon, HostBackup, HostInfo, HostLog, HostStatus, HostSample, HostSchedule, HostedServer, PlayerLists, RuleId, RulesState, ServerWorld, WorldType } from '../shared/hosting'
 import type { SupporterState } from '../shared/supporter'
 import type { Brand } from '../shared/brand'
+import type { HubLauncher, HubPage, BrandCheck } from '../main/launcher-hub'
+import type { InviteInfo, MyInvite } from '../main/invites'
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string }
 async function call<T>(channel: string, ...args: unknown[]): Promise<T> {
@@ -53,6 +55,26 @@ const api = {
     load: () => call<{ brand: Brand; icon?: string } | undefined>('builder:load'),
     play: () => call<void>('brand:play'),
     onReady: (cb: () => void) => on('brand:ready', cb)
+  },
+  // 2.1: made launchers on applelauncher.site
+  hub: {
+    mine: () => call<{ items: HubLauncher[] }>('hub:mine'),
+    remove: (slug: string) => call<{ ok: true }>('hub:remove', slug),
+    catalog: (q: { q?: string; sort?: 'popular' | 'new'; page?: number }) => call<HubPage>('hub:catalog', q),
+    open: (slug: string) => call<void>('hub:open', slug),
+    publish: (input: { brand: Brand; icon?: string; about: string; listed: boolean; zip?: string }) => call<HubLauncher>('hub:publish', input),
+    /** inside a made launcher: did the author publish something new */
+    check: () => call<BrandCheck | undefined>('hub:check')
+  },
+  // 2.1: server invite links
+  invites: {
+    info: (code: string) => call<InviteInfo>('invites:info', code),
+    mine: () => call<{ items: MyInvite[] }>('invites:mine'),
+    remove: (code: string) => call<{ ok: true }>('invites:remove', code),
+    create: (input: { name: string; address: string; pack?: number; minecraft?: string; about?: string }) => call<{ code: string; link: string }>('invites:create', input),
+    join: (code: string) => call<{ instanceId: string }>('invites:join', code),
+    startCode: () => call<string | undefined>('app:startInvite'),
+    onOpen: (cb: (code: string) => void) => on('invite:open', cb)
   },
   settings: {
     get: () => call<Settings>('settings:get'),
@@ -378,6 +400,7 @@ const api = {
     pickDir: () => call<string | undefined>('app:pickDir'),
     /** the page to open first ('builder' after the installer's "Make my own launcher"), asked once */
     startPage: () => call<'builder' | undefined>('app:startPage'),
+    relaunch: () => call<void>('app:relaunch'),
     onOpenPage: (cb: (page: 'builder') => void) => on('app:openPage', cb),
     pickJava: () => call<string | undefined>('app:pickJava'),
     openLogs: () => call<string>('app:openLogs'),

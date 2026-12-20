@@ -2,10 +2,11 @@
 // Made for someone who has never programmed: every choice has a sensible default and plain words.
 import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Boxes, Check, CircleUserRound, Copy, ExternalLink, FolderOpen, Hammer, ImagePlus, Layers, MessagesSquare, Play, Save, Server, ServerCog, Sparkles, Trash2, Upload, Users, Wand2 } from 'lucide-react'
+import { Boxes, Check, Globe, CircleUserRound, Copy, ExternalLink, FolderOpen, Hammer, ImagePlus, Layers, MessagesSquare, Play, Save, Server, ServerCog, Sparkles, Trash2, Upload, Users, Wand2 } from 'lucide-react'
 import { BRAND_ACCENTS, BRAND_FEATURES, NATIVE_FEATURES, isNative, type BrandBase, LOOK_CORNERS, LOOK_FONTS, LOOK_HOMES, LOOK_INTROS, LOOK_NAV, LOOK_PRESETS, brandId, type Look, brandProblems, defaultBrand, designPrompt, modrinthId, normalizeBrand, safeCss, type Brand, type BrandFeature } from '../../../shared/brand'
 import { applyLook, letterIcon, previewLook } from '../brand'
 import { BrandIntroArt, introTimes } from '../components/Intro'
+import { CatalogDialog, PublishCard } from '../components/LauncherHub'
 import { api, useApp } from '../state'
 import { Button, Input, PageHeader, Progress, Segmented, Toggle, cx } from '../ui'
 
@@ -43,6 +44,7 @@ export function Builder() {
   const [canUninstall, setCanUninstall] = useState(false)
   useEffect(() => void api.builder.canUninstall().then(setCanUninstall, () => undefined), [])
   const [building, setBuilding] = useState(false)
+  const [catalog, setCatalog] = useState(false)
   // design through an AI
   const [designMode, setDesignMode] = useState<'simple' | 'ai'>(brand.css ? 'ai' : 'simple')
   const [wish, setWish] = useState('')
@@ -127,6 +129,7 @@ export function Builder() {
   return (
     <div>
       <PageHeader title={L('Конструктор лаунчера', 'Launcher builder')} subtitle={L('Свой лаунчер за 5 минут. Без программирования', 'Your own launcher in 5 minutes. No coding')}>
+        <Button size="sm" variant="ghost" onClick={() => setCatalog(true)}><Globe size={14} /> {L('Лаунчеры игроков', 'Player launchers')}</Button>
         <Button size="sm" variant="ghost" onClick={async () => { const p = await attempt(() => api.builder.load()); if (p) { setBrand(p.brand); setIcon(p.icon); setAnswer(p.brand.css); setDesignMode(p.brand.css ? 'ai' : 'simple'); toast(L('Проект открыт', 'Project opened')) } }}>
           <Upload size={14} /> {L('Открыть проект', 'Open project')}
         </Button>
@@ -433,6 +436,7 @@ export function Builder() {
                       )}
                     </motion.div>
                   )}
+                  <PublishCard brand={brand} icon={shownIcon} zip={result?.zip} />
                 </>
               )}
 
@@ -447,6 +451,7 @@ export function Builder() {
           </AnimatePresence>
         </section>
       </div>
+      <CatalogDialog open={catalog} onClose={() => setCatalog(false)} />
       {watching > 0 && brand.look.intro !== 'none' && (
         <IntroPreview key={watching} kind={brand.look.intro} name={brand.name || L('Мой лаунчер', 'My launcher')} icon={shownIcon} onDone={() => setWatching(0)} />
       )}

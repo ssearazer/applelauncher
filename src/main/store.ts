@@ -79,6 +79,7 @@ const defaults = (): Settings => ({
   customTheme: DEFAULT_CUSTOM,
   cape: '',
   worldBackups: true,
+  worldBackupEvery: 0,
   fpsOverlay: false,
   friendNotify: true,
   phoneNotify: false,

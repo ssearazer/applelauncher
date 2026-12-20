@@ -38,6 +38,8 @@ import * as content from './content'
 import * as wardrobe from './wardrobe'
 import * as discord from './discord'
 import * as market from './market'
+import * as hub from './launcher-hub'
+import * as invites from './invites'
 import * as sessions from './sessions'
 import * as remote from './remote'
 import { CAPES } from '../shared/capes'
@@ -314,6 +316,7 @@ const settingsPatch = z
     splash: z.boolean(),
     autoSeason: z.boolean(),
     worldBackups: z.boolean(),
+    worldBackupEvery: z.union([z.literal(0), z.literal(10), z.literal(20), z.literal(30), z.literal(60)]),
     fpsOverlay: z.boolean(),
     friendNotify: z.boolean(),
     phoneNotify: z.boolean(),
@@ -624,6 +627,44 @@ function registerIpc() {
         setSettings({ joinPacks: { ...Object.fromEntries(Object.entries(getSettings().joinPacks).filter(([, v]) => ids.has(v))), [key]: instId } })
       }
       startGame(instId, { ...(t.explicit ? { ip: t.host, port: t.port } : { ip: t.host }), name: nick ? `Сервер ${nick}` : 'Сервер друга', address: info.server })
+      return { instanceId: instId }
+    })
+  )
+  // 2.1: a server invite link: the server, its pack (or game version) and the game, in one click
+  const inviteCode = z.string().regex(/^[a-z0-9]{6,10}$/)
+  handle('invites:info', [inviteCode], (c) => invites.info(c))
+  handle('invites:mine', [], () => invites.mine())
+  handle('invites:remove', [inviteCode], (c) => invites.remove(c))
+  handle('invites:create', [z.object({ name: z.string().trim().min(2).max(40), address: z.string().trim().min(3).max(90), pack: z.number().int().positive().max(1e9).optional(), minecraft: z.string().max(20).optional(), about: z.string().max(300).optional() }).strict()], async (input) => {
+    if (!isPublicServer(input.address)) throw new Error('Пригласить можно только на сервер с адресом в интернете')
+    const r = await invites.create(input)
+    return { code: r.code, link: invites.link(r.code) }
+  })
+  handle('invites:join', [inviteCode], (c) =>
+    withJob('join', 'Подключение к серверу', async (p) => {
+      if (launchState.phase !== 'idle' && launchState.phase !== 'error') throw new Error('Игра уже запущена или запускается')
+      const info = await invites.info(c, false)
+      const t = parseAddress(info.address)
+      if (!t || !isPublicServer(info.address)) throw new Error('Неверный адрес сервера в приглашении')
+      let instId = ''
+      if (info.pack) {
+        // the pack from the marketplace: the one installed before, or a fresh install
+        instId = getInstances().find((x) => x.market?.id === info.pack!.id)?.id ?? (await market.install(info.pack.id, p)).instance.id
+      } else if (info.minecraft) {
+        instId = getInstances().find((x) => x.loader === 'vanilla' && x.minecraft === info.minecraft)?.id ??
+          instances.createInstance({ name: `${info.name}`.slice(0, 64), minecraft: info.minecraft, loader: 'vanilla', icon: 'block' }).id
+      } else {
+        instId = getSettings().selectedInstance || getInstances()[0]?.id || ''
+        if (!instId) throw new Error('Создайте сборку, чтобы зайти на сервер')
+      }
+      if (!servers.listServers().some((x) => x.address.toLowerCase() === info.address.toLowerCase())) {
+        try {
+          servers.addServer({ name: info.name, address: info.address })
+        } catch {
+          /* the list is full: playing still works */
+        }
+      }
+      startGame(instId, { ...(t.explicit ? { ip: t.host, port: t.port } : { ip: t.host }), name: info.name, address: info.address })
       return { instanceId: instId }
     })
   )
@@ -1083,6 +1124,15 @@ function registerIpc() {
   })
   handle('builder:build', [brandInput, iconInput], (b, icon) => withJob('builder', 'Сборка лаунчера', (p) => builder.build(b, icon, p)))
   handle('builder:show', [z.string().max(1000)], (p) => shell.showItemInFolder(inOutput(p)))
+  // 2.1: publishing a made launcher on the site, its updates, numbers and the catalog
+  const slug = z.string().regex(/^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/)
+  handle('hub:mine', [], () => hub.mine())
+  handle('hub:remove', [slug], (s) => hub.remove(s))
+  handle('hub:catalog', [z.object({ q: z.string().max(40).optional(), sort: z.enum(['popular', 'new']).optional(), page: z.number().int().min(1).max(200).optional() }).strict()], (q) => hub.catalog(q))
+  handle('hub:open', [slug], (s) => shell.openExternal(hub.pageUrl(s)))
+  handle('hub:publish', [z.object({ brand: brandInput, icon: iconInput, about: z.string().max(1500), listed: z.boolean(), zip: z.string().max(1000).optional() }).strict()], (input) =>
+    withJob('hub', 'Публикация лаунчера', (p) => hub.publish({ ...input, zip: input.zip ? inOutput(input.zip) : undefined }, p))
+  )
   handle('builder:run', [z.string().max(1000)], (p) => {
     const exe = inOutput(p)
     if (!exe.toLowerCase().endsWith('.exe') || !existsSync(exe)) throw new Error('Лаунчер не найден, соберите его заново')
@@ -1115,6 +1165,17 @@ function registerIpc() {
     spawn(u, [], { detached: true, stdio: 'ignore' }).unref()
     setTimeout(() => app.quit(), 400)
     return true
+  })
+  handle('app:startInvite', [], () => {
+    const c = startInvite
+    startInvite = undefined
+    return c
+  })
+  // a made launcher: what its author published since the build (applies on the next start)
+  handle('hub:check', [], () => (brand ? hub.checkBrand(brand) : undefined))
+  handle('app:relaunch', [], () => {
+    app.relaunch()
+    app.exit(0)
   })
   handle('app:startPage', [], () => {
     const page = startOnBuilder ? 'builder' : undefined
@@ -1194,6 +1255,8 @@ let rendererReady = false
 let pendingPack: string | undefined = packArg(process.argv)
 // the installer's "Make my own launcher" choice starts AppleLauncher with --builder: it opens on the launcher builder
 let startOnBuilder = !brand && process.argv.includes('--builder')
+// started from a server invite on the site (applelauncher://join/<code>): the page asks for it once it is ready
+let startInvite = brand ? undefined : invites.codeFromArgv(process.argv)
 
 async function openPackFile(file: string) {
   try {
@@ -1240,7 +1303,18 @@ async function brandSetup(): Promise<void> {
   send('brand:ready', true)
 }
 
+// macOS hands the site's applelauncher://join/<code> links over as an event, not on the command line
+app.on('open-url', (e, url) => {
+  e.preventDefault()
+  const code = brand ? undefined : invites.codeFromArgv([url])
+  if (!code) return
+  if (rendererReady) send('invite:open', code)
+  else startInvite = code
+})
+
 app.whenReady().then(() => {
+  // the site's "Play" buttons open AppleLauncher through applelauncher:// (made launchers never take it over)
+  if (!brand && app.isPackaged && !app.isDefaultProtocolClient('applelauncher')) app.setAsDefaultProtocolClient('applelauncher')
   // only the launcher's own window may use the microphone and camera (voice and round video messages); nothing else is allowed
   // ...and writing to the clipboard ("Copy" buttons); reading it stays closed
   const allowed = (p: string) => p === 'media' || p === 'clipboard-sanitized-write'
@@ -1351,6 +1425,8 @@ app.on('second-instance', (_e, argv) => {
     flushPack()
   }
   if (!brand && argv.includes('--builder')) send('app:openPage', 'builder')
+  const invite = invites.codeFromArgv(argv)
+  if (invite && !brand) send('invite:open', invite)
 })
 // macOS hands a double-clicked .applepack over by event, not in argv
 app.on('open-file', (e, file) => {

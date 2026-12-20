@@ -8,6 +8,8 @@ import { AiDock } from './components/AiDock'
 import { Intro } from './components/Intro'
 import { WhatsNew20 } from './components/WhatsNew20'
 import { JoinServerDialog } from './components/JoinServerDialog'
+import { InviteOpenDialog } from './components/Invites'
+import { useBrandUpdates } from './components/LauncherHub'
 import { PreflightDialog } from './components/PackTools'
 import { RemoteInviteDialog } from './components/RemotePlay'
 import { QuickSearch } from './components/Library'
@@ -22,7 +24,7 @@ import { Hosting } from './pages/Hosting'
 import { Settings } from './pages/Settings'
 import { Skins } from './pages/Skins'
 import { Friends } from './pages/Friends'
-import { useApp } from './state'
+import { api, useApp } from './state'
 import { applyThemeVars } from './theme'
 import { SUPPORTER_THEMES, setCustomTheme, themeDef, themeOpen } from '../../shared/themes'
 import { calendarTheme } from '../../shared/season-auto'
@@ -52,6 +54,7 @@ export function App() {
   const theme = (SUPPORTER_THEMES.has(settings.theme) && !supporter.active) || !themeOpen(settings.theme) ? 'dark' : settings.theme
   // a section switched off in a made launcher is never shown, whatever asked for it
   const look = useLook()
+  useBrandUpdates()
   const Page = PAGES[pageOn(page) ? page : 'home']
   useLayoutEffect(() => {
     setCustomTheme(settings.customTheme)
@@ -77,6 +80,7 @@ export function App() {
       <SupportDialog />
       <LogDialog />
       <JoinServerDialog />
+      {!api.brand && <InviteOpenDialog />}
       <PreflightDialog />
       <RemoteInviteDialog />
       <QuickSearch />

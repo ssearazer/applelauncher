@@ -127,6 +127,8 @@ export interface Settings {
   cape: string
   /** supporters: zip changed worlds before each launch */
   worldBackups: boolean
+  /** 2.1: also every N minutes while the game runs (0 = only before launch) */
+  worldBackupEvery: number
   /** supporters: interface sounds, the launch splash with their picture, theme that follows the calendar */
   sounds: SoundTheme
   splash: boolean
@@ -193,7 +195,7 @@ export interface Poll {
   total: number | null
 }
 
-export interface WorldBackup { id: string; time: number; reason: 'auto' | 'manual' | 'restore'; size: number }
+export interface WorldBackup { id: string; time: number; reason: 'auto' | 'manual' | 'restore' | 'timer'; size: number }
 export interface WorldInfo { name: string; exists: boolean; played: number; backups: WorldBackup[] }
 
 export interface Account {

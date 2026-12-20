@@ -10,9 +10,23 @@ function load(): Brand | undefined {
   if (!file) return undefined
   try {
     const b = normalizeBrand(JSON.parse(readFileSync(file, 'utf8')))
-    return b.name ? b : undefined
+    return b.name ? published(b) : undefined
   } catch {
     return undefined
+  }
+}
+
+/**
+ * 2.1: settings the author published after the build (launcher-hub saves them on a start, they apply on the next).
+ * Never another launcher's settings and never another program: the id and base stay what was built.
+ */
+function published(built: Brand): Brand {
+  try {
+    const saved = JSON.parse(readFileSync(join(app.getPath('appData'), built.id, 'brand-update.json'), 'utf8')) as { brand?: unknown }
+    const b = saved.brand ? normalizeBrand(saved.brand) : undefined
+    return b && b.id === built.id && b.base === built.base && b.name ? b : built
+  } catch {
+    return built
   }
 }
 

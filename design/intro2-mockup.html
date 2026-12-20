@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><title>Intro 2.0</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:"SF Pro Display","Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;color:#f5f5f7}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+#flash{position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 50%,#fff 0,#cfd8ff66 18%,transparent 60%);opacity:0}
+#stage{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+#row{display:flex;align-items:center}
+#name{font-size:46px;line-height:1;letter-spacing:-.02em;white-space:nowrap;padding-left:20px}
+#name b{font-weight:600}#name i{font-style:normal;font-weight:300;opacity:.78}
+#name span{display:inline-block}
+#ver{margin-top:18px;position:relative;font-size:104px;font-weight:700;letter-spacing:-.04em;line-height:1;
+  background:linear-gradient(100deg,#8e9bff 0%,#e9ecff 30%,#ffffff 45%,#c7b8ff 60%,#8fd3ff 100%);-webkit-background-clip:text;background-clip:text;color:transparent;background-size:220% 100%}
+#ver .gloss{position:absolute;inset:0;background:linear-gradient(100deg,transparent 35%,rgba(255,255,255,.95) 50%,transparent 65%);-webkit-background-clip:text;background-clip:text;color:transparent;background-size:300% 100%}
+#tag{margin-top:6px;font-size:12px;font-weight:600;letter-spacing:.32em;text-transform:uppercase;color:#a1a1a6}
+</style></head><body>
+<canvas id="c"></canvas><div id="flash"></div>
+<div id="stage">
+  <div id="row">
+    <svg id="logo" viewBox="0 0 64 64" width="150" height="150" fill="none" stroke="#f5f5f7" stroke-linecap="round" overflow="visible">
+      <defs><linearGradient id="fr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f5f5f7"/><stop offset="1" stop-color="#f5f5f7" stop-opacity=".62"/></linearGradient></defs>
+      <g transform="rotate(-16 32 37)" stroke-width="1.7"><path id="rb" d="M10 37A22 6 0 0 1 54 37" pathLength="1"/></g>
+      <path id="apple" d="M32 23C27 19.6 18.5 20.2 17 28.5 15.6 37 20.5 46.6 25.8 49.2 28.2 50.3 30 49.4 32 49.4S35.8 50.3 38.2 49.2C43.5 46.6 48.4 37 47 28.5 45.5 20.2 37 19.6 32 23Z" fill="url(#fr)" stroke="none" style="transform-origin:32px 38px"/>
+      <path id="stem" d="M32 23C32 19.6 32.8 17.2 34.6 15.2" stroke-width="2" stroke-opacity=".85" pathLength="1"/>
+      <g transform="rotate(-16 32 37)" stroke-width="1.7"><path id="rf" d="M54 37A22 6 0 0 1 10 37" pathLength="1"/></g>
+      <path id="leaf" d="M34 18.4C35.6 14.4 39.6 12.9 43.6 13.8 42.3 17.6 38.2 19.4 34 18.4Z" fill="#f5f5f7" stroke="none" fill-opacity=".92" style="transform-origin:34px 18.4px"/>
+    </svg>
+    <div id="name"><b>Apple</b><i>Launcher</i></div>
+  </div>
+  <div id="ver">2.0<span class="gloss">2.0</span></div>
+  <div id="tag">NEW ERA</div>
+</div>
+<button id="go" style="position:fixed;left:50%;bottom:48px;transform:translateX(-50%);padding:10px 22px;border-radius:999px;border:1px solid #333;background:#f5f5f7;color:#000;font:600 14px system-ui;cursor:pointer">▶ Запустить со звуком</button>
+<script>
+const P = new URLSearchParams(location.search), FIX = P.has('t') ? Number(P.get('t')) : null
+// seeded random: every frame of a recording shows the same stars
+let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+const c = document.getElementById('c'), g = c.getContext('2d')
+const W = innerWidth, H = innerHeight; c.width = W * 2; c.height = H * 2; g.scale(2, 2)
+const warp0 = Array.from({ length: 420 }, () => ({ x: rnd() * 2 - 1, y: rnd() * 2 - 1, z: rnd() * 0.9 + 0.1 }))
+const stars = Array.from({ length: 300 }, () => ({ x: rnd() * W, y: rnd() * H, r: rnd() * 1.2 + 0.25, p: rnd() * 6.28, s: rnd() * 0.02 + 0.004 }))
+const clamp = (v) => Math.max(0, Math.min(1, v)), ease = (k) => 1 - Math.pow(1 - clamp(k), 3)
+const span = (t, a, d) => ease((t - a) / d)
+const spring = (k) => { k = clamp(k); return 1 - Math.exp(-6 * k) * Math.cos(9 * k) }
+
+// the warp is simulated frame by frame (as on the forum) up to time t, so any t can be drawn
+function warpAt(t) {
+  const s = warp0.map((p) => ({ ...p })), frames = Math.floor(t * 60)
+  let prev = s.map((p) => ({ ...p })), r2 = 99
+  const rr = () => ((r2 = (r2 * 16807) % 2147483647) / 2147483647)
+  for (let f = 0; f < frames; f++) {
+    const age = (f / 60) * 1000, out = age > 1100 ? 1 - (age - 1100) / 600 : 1
+    const speed = age < 1100 ? 0.012 + (age / 1100) * 0.034 : 0.046 * out
+    prev = s.map((p) => ({ ...p }))
+    for (const p of s) { p.z -= speed; if (p.z <= 0.02) { p.x = rr() * 2 - 1; p.y = rr() * 2 - 1; p.z = 1; p.reset = f } }
+  }
+  return { s, prev, frames }
+}
+
+const letters = [...document.querySelectorAll('#name b, #name i')].flatMap((el) => { const t = el.textContent; el.textContent = ''; return [...t].map((ch) => { const s = document.createElement('span'); s.textContent = ch; el.appendChild(s); return s }) })
+const $ = (id) => document.getElementById(id)
+const NAME_AT = 2.5, STEP = 0.075, VER_AT = 4.75, END = 7.6
+const LETTER_TIMES = letters.map((_, i) => NAME_AT + i * STEP)
+// the logo is born exactly where the flash is (the screen centre), then glides to its place beside the name
+const lr = document.getElementById('logo').getBoundingClientRect()
+const HOME = { x: innerWidth / 2 - (lr.left + lr.width / 2), y: innerHeight / 2 - (lr.top + lr.height / 2) }
+
+function render(t) {
+  // 1. jump to light speed, 0–1.7 s
+  g.clearRect(0, 0, W, H)
+  const age = t * 1000
+  if (age < 1700) {
+    const { s, prev, frames } = warpAt(t), out = age > 1100 ? 1 - (age - 1100) / 600 : 1
+    const cx = W / 2, cy = H / 2, f = Math.max(W, H) * 0.5
+    g.lineCap = 'round'
+    s.forEach((p, i) => {
+      const q = prev[i]; if (p.reset === frames - 1) return
+      g.globalAlpha = Math.min(1, (1 - p.z) * 1.4) * out
+      g.strokeStyle = p.z < 0.3 ? '#fff' : '#b9c6ff'; g.lineWidth = (1 - p.z) * 2.2
+      g.beginPath(); g.moveTo(cx + (q.x / q.z) * f, cy + (q.y / q.z) * f); g.lineTo(cx + (p.x / p.z) * f, cy + (p.y / p.z) * f); g.stroke()
+    })
+  }
+  // quiet twinkling sky after the jump
+  const sky = clamp((age - 1000) / 700)
+  for (const st of stars) {
+    g.globalAlpha = Math.max(0.08, 0.45 + 0.55 * Math.sin(st.p + age * st.s * 0.06)) * sky * 0.8
+    g.fillStyle = st.r > 1.1 ? '#fff6dc' : '#dfe6ff'; g.beginPath(); g.arc(st.x, st.y, st.r, 0, 6.29); g.fill()
+  }
+  g.globalAlpha = 1
+  // 2. flash in the centre, 0.85–1.95 s, peak .55
+  const fk = (t - 0.85) / 1.1
+  $('flash').style.opacity = fk < 0 || fk > 1 ? 0 : fk < 0.25 ? (fk / 0.25) * 0.55 : 0.55 * (1 - (fk - 0.25) / 0.75)
+  // 3. the logo is born out of the flash
+  const a = span(t, 1.05, 0.8)
+  $('apple').style.opacity = a; $('apple').style.transform = `scale(${0.6 + 0.4 * a})`
+  const m = span(t, NAME_AT - 0.35, 1.5); $('logo').style.transform = `translate(${HOME.x * (1 - m)}px, ${HOME.y * (1 - m)}px)`
+  $('logo').style.filter = `blur(${(1 - span(t, 1.05, 0.9)) * 10}px) drop-shadow(0 0 ${18 * (1 - span(t, 1.6, 1.2))}px #cfd8ff)`
+  $('rb').style.strokeDasharray = `${span(t, 1.35, 0.55)} 1`; $('rb').style.opacity = t > 1.35 ? 0.35 : 0
+  $('rf').style.strokeDasharray = `${span(t, 1.75, 0.6)} 1`; $('rf').style.opacity = t > 1.75 ? 1 : 0
+  $('stem').style.strokeDasharray = `${span(t, 2.05, 0.3)} 1`; $('stem').style.opacity = t > 2.05 ? 1 : 0
+  const l = spring((t - 2.2) / 0.9); $('leaf').style.opacity = clamp((t - 2.2) / 0.15); $('leaf').style.transform = `scale(${t > 2.2 ? l : 0}) rotate(${-40 * (1 - l)}deg)`
+  // 4. the name gathers slowly: each letter drifts in from far out to its place, out of blur, one after another
+  letters.forEach((el, i) => {
+    const k = span(t, NAME_AT + i * STEP, 1.25), off = (i - (letters.length - 1) / 2) * 34
+    el.style.transform = `translate(${off * (1 - k)}px, ${(1 - k) * 10}px) scale(${1.25 - 0.25 * k})`
+    el.style.opacity = clamp((t - NAME_AT - i * STEP) / 0.6)
+    el.style.filter = `blur(${(1 - k) * 10}px)`
+  })
+  // 5. "2.0" rises out of blur, scales down into place and a light sweep runs across it
+  const v = span(t, VER_AT, 1.1)
+  $('ver').style.opacity = v; $('ver').style.transform = `translateY(${(1 - v) * 26}px) scale(${1.35 - 0.35 * v})`
+  $('ver').style.filter = `blur(${(1 - v) * 14}px) drop-shadow(0 0 ${24 * v * (1 - span(t, VER_AT + 1, 1.2)) + 6}px rgba(160,170,255,.45))`
+  $('ver').style.backgroundPosition = `${100 - ((t - VER_AT) * 40) % 200}% 0`
+  const sweep = clamp((t - VER_AT - 0.7) / 0.9); $('ver').querySelector('.gloss').style.backgroundPosition = `${100 - sweep * 100}% 0`
+  $('ver').querySelector('.gloss').style.opacity = t > VER_AT + 0.7 && t < VER_AT + 1.6 ? 1 : 0
+  const tg = span(t, VER_AT + 1, 0.9); $('tag').style.opacity = tg * 0.9; $('tag').style.letterSpacing = `${0.6 - 0.28 * tg}em`
+  // 6. everything fades out at the end, the launcher appears underneath
+  document.body.style.opacity = 1 - span(t, END - 0.5, 0.45)
+}
+if (FIX !== null) render(FIX)
+else {
+  // browsers play sound only after a click, so the mockup starts on a click (the launcher starts by itself)
+  render(0)
+  const go = $('go'); let raf
+  go.onclick = () => {
+    go.style.display = 'none'; cancelAnimationFrame(raf); playSound(LETTER_TIMES)
+    const t0 = performance.now()
+    const loop = (n) => { const t = (n - t0) / 1000; render(Math.min(t, END)); if (t < END) raf = requestAnimationFrame(loop); else { go.textContent = 'Ещё раз'; go.style.display = ''; document.body.style.opacity = 1; render(END - 0.6) } }
+    raf = requestAnimationFrame(loop)
+  }
+}
+
+/* ---------- sound: synthesized, quiet, follows the picture ---------- */
+function playSound(letterTimes) {
+  const ctx = new AudioContext(), t0 = ctx.currentTime + 0.05
+  const master = ctx.createGain(); master.gain.value = 0.55
+  // a little room: a short feedback echo gives the space a sense of depth
+  const dl = ctx.createDelay(); dl.delayTime.value = 0.23; const fb = ctx.createGain(); fb.gain.value = 0.28; const wet = ctx.createGain(); wet.gain.value = 0.35
+  master.connect(ctx.destination); master.connect(dl); dl.connect(fb).connect(dl); dl.connect(wet).connect(ctx.destination)
+  const noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), nd = noise.getChannelData(0)
+  for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1
+  const env = (g, at, peak, attack, decay) => { g.gain.setValueAtTime(0.0001, t0 + at); g.gain.exponentialRampToValueAtTime(peak, t0 + at + attack); g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + attack + decay) }
+  const tone = (f, at, peak, decay, type = 'sine', attack = 0.01, f2) => {
+    const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f, t0 + at)
+    if (f2) o.frequency.exponentialRampToValueAtTime(f2, t0 + at + attack + decay)
+    env(g, at, peak, attack, decay); o.connect(g).connect(master); o.start(t0 + at); o.stop(t0 + at + attack + decay + 0.05)
+  }
+  const whoosh = (at, dur, from, to, peak, type = 'bandpass', q = 1.2, attack = 0.5) => {
+    const src = ctx.createBufferSource(); src.buffer = noise; src.loop = true
+    const f = ctx.createBiquadFilter(); f.type = type; f.Q.value = q
+    f.frequency.setValueAtTime(from, t0 + at); f.frequency.exponentialRampToValueAtTime(to, t0 + at + dur)
+    const g = ctx.createGain(); env(g, at, peak, dur * attack, dur * (1 - attack))
+    src.connect(f).connect(g).connect(master); src.start(t0 + at); src.stop(t0 + at + dur + 0.1)
+  }
+  // 1. jump to light speed: a rising rush of air and a low engine tone climbing with it
+  whoosh(0, 1.75, 180, 5200, 0.09, 'bandpass', 0.8, 0.62)
+  tone(55, 0, 0.06, 1.5, 'sawtooth', 1.0, 220)
+  tone(110, 0.2, 0.025, 1.2, 'triangle', 0.8, 330)
+  // 2. the flash: a deep soft boom and an airy glassy shimmer
+  tone(90, 1.02, 0.16, 1.4, 'sine', 0.01, 38)
+  whoosh(1.0, 1.6, 9000, 2500, 0.03, 'highpass', 0.7, 0.05)
+  ;[1318.5, 1975.5, 2637].forEach((f, i) => tone(f, 1.05 + i * 0.04, 0.022 - i * 0.005, 2.2, 'sine', 0.02))
+  // 3. the logo: the ring sweeps around, the stem ticks, the leaf chimes
+  whoosh(1.35, 0.6, 500, 2600, 0.02, 'bandpass', 3)
+  whoosh(1.75, 0.65, 900, 3400, 0.014, 'bandpass', 5)
+  tone(880, 2.05, 0.025, 0.14, 'triangle', 0.005)
+  tone(1318.5, 2.22, 0.03, 1.1); tone(1760, 2.29, 0.018, 1.0)
+  // 4. each letter lands with a soft plucked note, climbing G major pentatonic
+  const SCALE = [392, 440, 493.88, 587.33, 659.25, 783.99, 880, 987.77, 1174.66, 1318.51, 1567.98, 1760, 1975.53]
+  letterTimes.forEach((at, i) => { const when = at + 0.55, n = SCALE[Math.min(i, SCALE.length - 1)], pk = 0.026 - i * 0.0008; tone(n, when, pk, 0.38, 'triangle', 0.006); tone(n * 2, when, pk * 0.3, 0.22, 'sine', 0.006) })
+  // 5. "2.0": a cinematic hit (sub drop and a wide warm chord) rising out of a reverse swell, then the sparkle of the light sweep
+  whoosh(VER_AT - 0.9, 0.95, 300, 6000, 0.05, 'bandpass', 0.9, 0.95)
+  tone(70, VER_AT, 0.22, 1.8, 'sine', 0.01, 32)
+  ;[196, 293.66, 392, 493.88, 587.33].forEach((f, i) => { tone(f, VER_AT + 0.02, 0.03, 3.2, 'sawtooth', 0.08); tone(f * 1.003, VER_AT + 0.02, 0.02, 3.2, 'triangle', 0.08) })
+  ;[2349.3, 2637, 3136, 3520, 3951].forEach((f, i) => tone(f, VER_AT + 0.75 + i * 0.12, 0.012, 0.9, 'sine', 0.005))
+  // 6. fade out with the picture
+  master.gain.setValueAtTime(0.55, t0 + END - 0.6); master.gain.linearRampToValueAtTime(0.0001, t0 + END + 0.6)
+  setTimeout(() => ctx.close(), (END + 2) * 1000)
+}
+</script>
+</body></html>

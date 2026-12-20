@@ -22,6 +22,10 @@ fileAssociations:
     icon: build/icon.ico
     role: Viewer
     mimeType: application/x-applepack
+# the site's server invites (applelauncher.site/join/<code>) open AppleLauncher with applelauncher://join/<code>
+protocols:
+  - name: AppleLauncher
+    schemes: [applelauncher]
 asarUnpack:
   - "**/*.node"
 win:

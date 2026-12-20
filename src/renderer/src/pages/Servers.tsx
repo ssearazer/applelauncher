@@ -1,7 +1,8 @@
-import { Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { Link2, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { parseAddress, type Server } from '../../../shared/servers'
 import { ServerIcon, StatusLine } from '../components/ServerParts'
+import { InviteCreateDialog } from '../components/Invites'
 import { useServerStatus } from '../server-status'
 import { api, useApp } from '../state'
 import { Button, Empty, IconButton, Input, Modal, PageHeader } from '../ui'
@@ -11,6 +12,7 @@ export function Servers() {
   const { t, servers, join } = useApp()
   const [edit, setEdit] = useState<Server | 'new'>()
   const [removing, setRemoving] = useState<Server>()
+  const [inviting, setInviting] = useState<Server>()
   const [tick, setTick] = useState(0)
 
   return (
@@ -38,18 +40,19 @@ export function Servers() {
       ) : (
         <ul className="flex flex-col gap-3">
           {servers.map((s) => (
-            <ServerRow key={s.id} server={s} tick={tick} onJoin={() => join.open(s.id)} onEdit={() => setEdit(s)} onRemove={() => setRemoving(s)} />
+            <ServerRow key={s.id} server={s} tick={tick} onJoin={() => join.open(s.id)} onEdit={() => setEdit(s)} onRemove={() => setRemoving(s)} onInvite={() => setInviting(s)} />
           ))}
         </ul>
       )}
 
       <ServerDialog edit={edit} onClose={() => setEdit(undefined)} />
       <RemoveDialog server={removing} onClose={() => setRemoving(undefined)} />
+      <InviteCreateDialog server={inviting} onClose={() => setInviting(undefined)} />
     </div>
   )
 }
 
-function ServerRow({ server, tick, onJoin, onEdit, onRemove }: { server: Server; tick: number; onJoin: () => void; onEdit: () => void; onRemove: () => void }) {
+function ServerRow({ server, tick, onJoin, onEdit, onRemove, onInvite }: { server: Server; tick: number; onJoin: () => void; onEdit: () => void; onRemove: () => void; onInvite: () => void }) {
   const { t } = useApp()
   const { status, loading } = useServerStatus(server, tick)
   return (
@@ -65,6 +68,7 @@ function ServerRow({ server, tick, onJoin, onEdit, onRemove }: { server: Server;
       </div>
       <StatusLine status={status} loading={loading} className="w-[130px] shrink-0 justify-end" />
       <Button variant="primary" className="h-9 px-5" onClick={onJoin}>{t('servers.join')}</Button>
+      <IconButton label={t('servers.invite')} onClick={onInvite}><Link2 size={16} /></IconButton>
       <IconButton label={t('servers.edit')} onClick={onEdit}><Pencil size={16} /></IconButton>
       <IconButton label={t('servers.remove')} onClick={onRemove}><Trash2 size={16} /></IconButton>
     </li>

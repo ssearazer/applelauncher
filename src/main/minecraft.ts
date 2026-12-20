@@ -1,6 +1,6 @@
 import { MinecraftFolder, Version, launch, createMinecraftProcessWatcher, type ResolvedVersion } from '@xmcl/core'
 import { begin as beginSession } from './sessions'
-import { autoBackup } from './worlds'
+import { autoBackup, startTimer, stopTimer } from './worlds'
 import { perfPlan } from './perf'
 import { prepareOverlay } from './overlay'
 import {
@@ -424,12 +424,14 @@ export async function start(id: string, emit: Emit, log: Log, hooks: { started()
     watcher.on('minecraft-window-ready', () => e({ phase: 'running' }))
     watcher.on('error', (err) => {
       proc = undefined
+      stopTimer()
       countPlaytime()
       e({ phase: 'error', error: String(err?.message ?? err) })
       hooks.exited(true)
     })
     watcher.on('minecraft-exit', ({ code, crashReport }: { code: number; crashReport?: string }) => {
       proc = undefined
+      stopTimer()
       countPlaytime()
       logFile?.end()
       if (code !== 0) e({ phase: 'error', error: crashReport ? `Игра завершилась с ошибкой (код ${code}). Подробности в журнале.` : `Игра завершилась с кодом ${code}` })
@@ -437,6 +439,7 @@ export async function start(id: string, emit: Emit, log: Log, hooks: { started()
       hooks.exited(code !== 0)
     })
     hooks.started()
+    startTimer(inst.id, log)
     e({ phase: 'running', detail: 'Загрузка игры' })
   } catch (err) {
     proc = undefined

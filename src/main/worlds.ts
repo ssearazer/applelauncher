@@ -16,8 +16,10 @@ import { isSupporter } from './supporter'
  */
 
 const KEEP_AUTO = 5
+// copies made on a timer while playing: their own, shorter list, so they never push out the ones made before launch
+const KEEP_TIMER = 6
 const KEEP_MANUAL = 10
-const NAME = /^(\d{13})-(auto|manual|restore)\.zip$/
+const NAME = /^(\d{13})-(auto|manual|restore|timer)\.zip$/
 
 const savesDir = (instanceId: string) => join(instanceDir(instanceId), 'saves')
 const backupsDir = (instanceId: string, world?: string) => join(gameRoot(), 'world-backups', instanceId, ...(world ? [world] : []))
@@ -82,7 +84,11 @@ async function zipWorld(instanceId: string, world: string, reason: WorldBackup['
 
 async function prune(instanceId: string, world: string) {
   const list = await backupsOf(instanceId, world)
-  const extra = [...list.filter((b) => b.reason !== 'manual').slice(KEEP_AUTO), ...list.filter((b) => b.reason === 'manual').slice(KEEP_MANUAL)]
+  const extra = [
+    ...list.filter((b) => b.reason === 'auto' || b.reason === 'restore').slice(KEEP_AUTO),
+    ...list.filter((b) => b.reason === 'timer').slice(KEEP_TIMER),
+    ...list.filter((b) => b.reason === 'manual').slice(KEEP_MANUAL)
+  ]
   for (const b of extra) await rm(join(backupsDir(instanceId, world), b.id), { force: true })
 }
 
@@ -97,6 +103,33 @@ export async function autoBackup(instanceId: string, log: (s: string) => void): 
       log(`Не удалось сохранить копию мира «${w.name}»: ${e instanceof Error ? e.message : String(e)}`)
     }
   }
+}
+
+/*
+ * 2.1: copies on a timer while the game runs. Only worlds changed since their last copy are zipped; a world that is
+ * being saved at that moment is simply copied again next time. Never touches the game.
+ */
+let timer: NodeJS.Timeout | undefined
+let running = false
+export function startTimer(instanceId: string, log: (s: string) => void): void {
+  stopTimer()
+  const every = getSettings().worldBackupEvery
+  if (!every || !isSupporter() || !getSettings().worldBackups) return
+  timer = setInterval(() => {
+    if (running) return
+    running = true
+    void (async () => {
+      for (const w of await listWorlds(instanceId).catch(() => [])) {
+        if (!w.exists || (w.backups[0] && w.backups[0].time >= w.played)) continue
+        await zipWorld(instanceId, w.name, 'timer').catch((e: unknown) => log(`Не удалось сохранить копию мира «${w.name}»: ${e instanceof Error ? e.message : String(e)}`))
+      }
+    })().finally(() => (running = false))
+  }, every * 60_000)
+  timer.unref?.()
+}
+export function stopTimer(): void {
+  if (timer) clearInterval(timer)
+  timer = undefined
 }
 
 export async function backupNow(instanceId: string, world: string): Promise<WorldBackup> {

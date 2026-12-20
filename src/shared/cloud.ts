@@ -14,7 +14,7 @@ export const CLOUD_MAX_BYTES = 250_000
  */
 export const CLOUD_SETTINGS = [
   'theme', 'transparency', 'backdrop', 'animations', 'season', 'scale', 'memory', 'perf', 'width', 'height', 'fullscreen',
-  'closeOnLaunch', 'checkUpdates', 'language', 'home', 'recentEnabled', 'betaUpdates', 'heroStyle', 'cape', 'worldBackups', 'sounds',
+  'closeOnLaunch', 'checkUpdates', 'language', 'home', 'recentEnabled', 'betaUpdates', 'heroStyle', 'cape', 'worldBackups', 'worldBackupEvery', 'sounds',
   'splash', 'autoSeason', 'fpsOverlay'
 ] as const
 export type CloudSettingKey = (typeof CLOUD_SETTINGS)[number]
