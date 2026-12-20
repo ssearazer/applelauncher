@@ -73,7 +73,7 @@ export function Sidebar({ rail = false }: { rail?: boolean }) {
     }
   }, [go])
   return (
-    <aside className={cx('flex shrink-0 flex-col border-r border-line bg-surface transition-[width] duration-200', compact ? 'w-[76px]' : 'w-[228px]')}>
+    <aside data-ui="sidebar" data-compact={compact ? 'true' : 'false'} className={cx('flex shrink-0 flex-col border-r border-line bg-surface transition-[width] duration-200', compact ? 'w-[76px]' : 'w-[228px]')}>
       {/* macOS: the window buttons sit here, so the logo moves under them */}
       {IS_MAC && <div className="drag h-[38px] shrink-0" />}
       <div className={cx('drag flex items-center gap-3', compact ? 'justify-center px-2' : 'px-5', IS_MAC ? 'h-[40px]' : 'h-[60px]')}>
@@ -91,7 +91,7 @@ export function Sidebar({ rail = false }: { rail?: boolean }) {
         <SearchButton compact={compact} />
         <div className="mx-4 mt-2 border-t border-line" />
       </div>
-      <nav aria-label={t('nav')} className="flex flex-1 flex-col gap-1 px-3 pt-2">
+      <nav aria-label={t('nav')} data-ui="nav" className="flex flex-1 flex-col gap-1 px-3 pt-2">
         {NAV.filter((n) => pageOn(n.id)).map(({ id, icon: Icon }) => (
           <button
             key={id}

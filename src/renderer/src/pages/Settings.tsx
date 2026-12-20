@@ -1,7 +1,9 @@
-import { brand } from '../brand'
+import { applyUserStyle, brand } from '../brand'
+import { StyleEditor } from '../components/StyleEditor'
+import type { UiStyle } from '../../../shared/style'
 import { Check, Cpu, Lock, Gamepad2, Paintbrush, UserRound, Wrench } from 'lucide-react'
 import { docsUrl } from '../components/home-meta'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { defaultHome, sameHome } from '../../../shared/home-layout'
 import { HERO_STYLES, PERF_PROFILES, SEASONS, SOUND_THEMES, type Settings as S } from '../../../shared/types'
 import { BACKDROPS, SUPPORTER_THEMES, THEMES, THEME_GROUPS, THEME_SEASON, themeDef, themeMonth, themeOpen, type Theme } from '../../../shared/themes'
@@ -259,6 +261,30 @@ function Appearance() {
           <Select className="w-28" label={t('settings.scale')} value={String(s.scale)} onChange={(v) => set('scale')(Number(v))} options={[0.8, 0.9, 1, 1.1, 1.25, 1.5].map((n) => ({ value: String(n), label: `${Math.round(n * 100)}%` }))} />
         </Row>
       </Group>
+      <FineTuning />
+    </>
+  )
+}
+
+/** 2.1: the player's own fine-tuning of nearly every element; shown at once, saved a moment after the last change. */
+function FineTuning() {
+  const { settings: s, setSettings } = useApp()
+  const en = s.language === 'en'
+  const [v, setV] = useState(s.uiStyle)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => setV(s.uiStyle), [s.uiStyle])
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const change = (next: UiStyle) => {
+    setV(next)
+    applyUserStyle(next)
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => void setSettings({ uiStyle: next }), 400)
+  }
+  return (
+    <>
+      <h2 className="mt-8 mb-1 px-1 text-[15px] font-semibold">{en ? 'Fine-tuning' : 'Детальная настройка'}</h2>
+      <p className="mb-3 px-1 text-[12.5px] text-muted">{en ? 'Colours, background, text, buttons, the Play button, cards, fields, menu, switches, dialogs, scrollbars and motion. Works on top of the theme.' : 'Цвета, фон, текст, кнопки, «Играть», карточки, поля, меню, переключатели, окна, прокрутка и анимации. Поверх выбранной темы.'}</p>
+      <StyleEditor value={v} onChange={change} en={en} />
     </>
   )
 }

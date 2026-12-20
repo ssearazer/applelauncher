@@ -1,6 +1,7 @@
 // A launcher made in the builder: which sections it has and how it looks. null in AppleLauncher itself.
 import { useSyncExternalStore } from 'react'
 import { APPLE_LOOK, BRAND_FEATURES, type BrandFeature, type Look } from '../../shared/brand'
+import { styleCss, type UiStyle } from '../../shared/style'
 
 /** An icon for a launcher whose maker chose none: the first letter of its name on its main colour (PNG data URL). */
 export function letterIcon(name: string, accent: string, size = 256): string {
@@ -60,9 +61,9 @@ export function textOn(hex: string): string {
  * Puts a brand's colour and design on the window. Called at start for a made launcher, and by the builder to try a
  * design on AppleLauncher itself (calling it with nothing puts the window back as it was).
  */
-export function applyLook(look?: { accent?: string; css?: string; background?: string; theme?: 'dark' | 'light' }): void {
+export function applyLook(look?: { accent?: string; css?: string; background?: string; theme?: 'dark' | 'light'; style?: UiStyle }): void {
   let el = document.getElementById('brand-look') as HTMLStyleElement | null
-  const l = look ?? (brand ? { accent: brand.accent, css: brand.css, background: brand.background, theme: brand.theme } : undefined)
+  const l = look ?? (brand ? { accent: brand.accent, css: brand.css, background: brand.background, theme: brand.theme, style: brand.style } : undefined)
   if (!l) return void el?.remove()
   if (!el) {
     el = document.createElement('style')
@@ -72,8 +73,23 @@ export function applyLook(look?: { accent?: string; css?: string; background?: s
   // a picture behind the window, dimmed so text on it stays readable
   const shade = l.theme === 'light' ? 'rgba(255,255,255,.72)' : 'rgba(0,0,0,.62)'
   const bg = l.background ? `.app-shell{background-image:linear-gradient(${shade},${shade}),url("${l.background}") !important;background-size:cover !important;background-position:center !important}\n.app-shell aside{background:color-mix(in srgb,var(--surface) 78%,transparent) !important}\n` : ''
-  el.textContent = accent + bg + (l.css ?? '')
-  // last in <head>, so it wins over the launcher's own styles
+  el.textContent = accent + bg + styleCss(l.style, !!l.background) + '\n' + (l.css ?? '')
+  // last in <head>, so it wins over the launcher's own styles; the player's own fine-tuning goes after it
+  document.head.appendChild(el)
+  const own = document.getElementById('ui-style')
+  if (own) document.head.appendChild(own)
+}
+
+/** The player's own fine-tuning of the window (Settings → Interface), on top of everything else. */
+export function applyUserStyle(style: UiStyle | undefined): void {
+  let el = document.getElementById('ui-style') as HTMLStyleElement | null
+  const css = styleCss(style, !!brand?.background)
+  if (!css) return void el?.remove()
+  if (!el) {
+    el = document.createElement('style')
+    el.id = 'ui-style'
+  }
+  el.textContent = css
   document.head.appendChild(el)
 }
 

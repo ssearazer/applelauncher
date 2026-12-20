@@ -1,3 +1,4 @@
+import { normalizeStyle, type UiStyle } from './style.ts'
 // "Your own launcher": a launcher made in the builder is AppleLauncher's own program with a brand.json next to it.
 // Everything about the brand is checked here, in one place, both when the builder saves it and when a launcher starts.
 
@@ -88,6 +89,8 @@ export interface Brand {
   modes?: BrandMode[]
   /** 2.1: mods (Modrinth) and a resource pack the server needs: put in before each start, they can't be removed by accident */
   required?: { mods: string[]; resourcepack?: string }
+  /** 2.1: fine-tuning of nearly every element (see shared/style.ts); Electron only */
+  style?: UiStyle
 }
 
 export const LINK_KINDS = ['discord', 'telegram', 'site', 'donate', 'youtube', 'vk'] as const
@@ -197,7 +200,8 @@ export function normalizeBrand(raw: unknown): Brand {
     css: safeCss(typeof r.css === 'string' ? r.css : ''),
     look: normalizeLook(r.look),
     ...(safeBackground(r.background) ? { background: safeBackground(r.background) } : {}),
-    ...normalizeExtras(r, base)
+    ...normalizeExtras(r, base),
+    ...(base === 'electron' && Object.keys(normalizeStyle(r.style)).length ? { style: normalizeStyle(r.style) } : {})
   }
 }
 

@@ -272,6 +272,7 @@ const settingsPatch = z
   .object({
     theme: z.enum(THEME_IDS as unknown as [string, ...string[]]),
     customTheme: z.object({ dark: z.boolean(), bg: z.string().regex(/^#[0-9a-fA-F]{6}$/), accent: z.string().regex(/^#[0-9a-fA-F]{6}$/), glow: z.boolean() }),
+    uiStyle: z.record(z.string().max(20), z.union([z.string().max(20), z.number()])),
     transparency: z.number().min(0).max(1),
     backdrop: z.enum(BACKDROPS),
     animations: z.boolean(),
@@ -1107,11 +1108,27 @@ function registerIpc() {
     return updater.check()
   })
   /* ---------- the launcher builder ---------- */
+  // launchers built in this run stay openable even after the build folder is changed
+  const builtRoots = new Set<string>()
   const inOutput = (p: string) => {
-    const root = builder.outputRoot()
-    if (!isAbsolute(p) || !p.startsWith(root + '\\') || p.includes('..')) throw new Error('Можно открыть только собранный лаунчер')
+    const roots = [builder.outputRoot(), ...builtRoots]
+    if (!isAbsolute(p) || p.includes('..') || !roots.some((root) => p.startsWith(root.replace(/\\+$/, '') + '\\'))) throw new Error('Можно открыть только собранный лаунчер')
     return p
   }
+  const outInfo = () => ({ path: builder.outputRoot(), custom: builder.outputRoot() !== builder.defaultOutputRoot() })
+  handle('builder:outDir', [], outInfo)
+  handle('builder:pickOut', [], async () => {
+    const r = await dialog.showOpenDialog(win!, { title: 'Куда собирать лаунчеры', defaultPath: builder.outputRoot(), properties: ['openDirectory', 'createDirectory'] })
+    if (!r.canceled && r.filePaths[0]) setSettings({ builderOut: r.filePaths[0] })
+    return outInfo()
+  })
+  handle('builder:resetOut', [], () => (setSettings({ builderOut: '' }), outInfo()))
+  handle('builder:openFolder', [z.string().max(1000)], async (p) => {
+    const dir = inOutput(p)
+    if (!existsSync(dir)) throw new Error('Папка не найдена, соберите лаунчер заново')
+    const err = await shell.openPath(dir)
+    if (err) throw new Error(err)
+  })
   const brandInput = z.object({}).passthrough()
   const iconInput = z.string().max(400_000).regex(/^data:image\/png;base64,[A-Za-z0-9+/=]+$/).optional()
   handle('builder:can', [], () => builder.canBuild())
@@ -1123,7 +1140,12 @@ function registerIpc() {
     const r = await dialog.showOpenDialog(win!, { filters: [{ name: 'Картинка', extensions: ['png', 'jpg', 'jpeg', 'webp'] }], properties: ['openFile'] })
     return r.canceled || !r.filePaths[0] ? undefined : builder.loadBackground(r.filePaths[0])
   })
-  handle('builder:build', [brandInput, iconInput], (b, icon) => withJob('builder', 'Сборка лаунчера', (p) => builder.build(b, icon, p)))
+  handle('builder:build', [brandInput, iconInput], (b, icon) => withJob('builder', 'Сборка лаунчера', async (p) => {
+    const root = builder.outputRoot()
+    const r = await builder.build(b, icon, p)
+    builtRoots.add(root)
+    return r
+  }))
   handle('builder:show', [z.string().max(1000)], (p) => shell.showItemInFolder(inOutput(p)))
   // 2.1: publishing a made launcher on the site, its updates, numbers and the catalog
   const slug = z.string().regex(/^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/)

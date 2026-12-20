@@ -53,7 +53,7 @@ export function TopNav() {
       left={
         <div className="flex min-w-0 flex-1 items-center gap-5 pl-5">
           <span className="shrink-0" title={brand?.name ?? 'AppleLauncher'}><Logo name={width >= 1000} /></span>
-          <nav ref={nav} aria-label={t('nav')} className="look-top-nav no-drag flex min-w-0 items-center gap-1 overflow-x-auto">
+          <nav ref={nav} aria-label={t('nav')} data-ui="nav" className="look-top-nav no-drag flex min-w-0 items-center gap-1 overflow-x-auto">
             {list.map(({ id, icon: Icon }) => (
               <button key={id} type="button" onClick={() => go(id)} aria-current={section === id ? 'page' : undefined} title={t(`nav.${id}`)} aria-label={t(`nav.${id}`)}
                 className={cx('relative flex h-9 shrink-0 items-center gap-2 rounded-[10px] px-3 text-[13px] transition-colors', section === id ? 'text-fg' : 'text-muted hover:text-fg')}>

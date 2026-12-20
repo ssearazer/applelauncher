@@ -1,3 +1,4 @@
+import { normalizeStyle } from '../shared/style'
 import { PACK_SORTS, cleanFolder, normalizeFolders } from '../shared/pack-order'
 import { app } from 'electron'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
@@ -77,6 +78,8 @@ const defaults = (): Settings => ({
   heroStyle: 'classic',
   heroImage: '',
   customTheme: DEFAULT_CUSTOM,
+  uiStyle: {},
+  builderOut: '',
   cape: '',
   worldBackups: true,
   worldBackupEvery: 0,
@@ -93,6 +96,8 @@ export function getSettings(): Settings {
     const s = { ...defaults(), ...readJson<Partial<Settings>>('settings.json', {}) }
     if (!isThemeId(s.theme)) s.theme = 'dark' // a theme from a newer/older build that no longer exists
     s.customTheme = cleanCustom(s.customTheme)
+    s.uiStyle = normalizeStyle(s.uiStyle)
+    s.builderOut = typeof s.builderOut === 'string' && s.builderOut.length < 400 ? s.builderOut : ''
     setCustomTheme(s.customTheme)
     s.home = normalizeHome(s.home) // a file from an older version has no layout yet; a damaged one is repaired
     s.recent = normalizeRecent(s.recent)
@@ -111,6 +116,7 @@ export function getSettings(): Settings {
 }
 export function setSettings(patch: Partial<Settings>): Settings {
   settings = { ...getSettings(), ...patch }
+  if ('uiStyle' in patch) settings.uiStyle = normalizeStyle(settings.uiStyle)
   if ('customTheme' in patch) setCustomTheme((settings.customTheme = cleanCustom(settings.customTheme)))
   writeJson('settings.json', settings)
   return settings

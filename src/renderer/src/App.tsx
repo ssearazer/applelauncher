@@ -26,6 +26,7 @@ import { Skins } from './pages/Skins'
 import { Friends } from './pages/Friends'
 import { api, useApp } from './state'
 import { applyThemeVars } from './theme'
+import { applyUserStyle } from './brand'
 import { SUPPORTER_THEMES, setCustomTheme, themeDef, themeOpen } from '../../shared/themes'
 import { calendarTheme } from '../../shared/season-auto'
 import { LaunchSplash } from './components/LaunchSplash'
@@ -60,6 +61,7 @@ export function App() {
     setCustomTheme(settings.customTheme)
     applyThemeVars(theme, settings.transparency)
   }, [theme, settings.transparency, settings.customTheme])
+  useEffect(() => applyUserStyle(settings.uiStyle), [settings.uiStyle])
   return (
     <div className={cx('app-shell flex h-screen bg-bg text-fg', (look.nav === 'top' || look.nav === 'dock') && 'flex-col')} style={{ backgroundImage: 'var(--bg-image)' }}>
       {/* the frame: a sidebar (AppleLauncher), a narrow icon rail, tabs along the top or a dock at the bottom */}

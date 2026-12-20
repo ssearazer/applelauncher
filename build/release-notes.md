@@ -18,6 +18,15 @@
 - **Roll back.** A bad update? Pick an earlier one in the history and every launcher goes back to it.
 - **Co-authors.** Add up to 5 people by nickname. They can release updates, post news and see the stats.
 
+### 🎨 Fine-tune every element
+- **Settings → Appearance → Fine-tuning** changes nearly everything in the window on top of your theme: colours, a gradient or pattern background, font and text size, headings, buttons, the **Play** button (gradient, outline, glass, pixel, glow and pulse), cards, fields, the menu width and selected item, switches, dialogs, scrollbars and animation speed.
+- Five ready styles to start from (Neon, Pixel, Paper, Glass, Bold), a reset button on every setting, and **save / load a style as a file** to share it.
+- The same editor is in the builder's **Design** step, so a launcher author can shape every element of their launcher.
+
+### 📁 Choose where launchers are built
+- The builder's last step shows **where the launcher folder and its zip go**: Documents\Мои лаунчеры by default, or any folder you pick.
+- After a build, **Open source code** opens the source of the Rust, Python or C++ launcher; for an Electron launcher it opens the open-source AppleLauncher code, and brand.json with its settings is one click away.
+
 ### 🔗 Server in one click
 - On the «Серверы» page press the link button next to a server to make an invite. Attach your pack from the player market or just a game version.
 - A player who opens the link presses «Играть»: AppleLauncher adds the server, installs the right pack or version and joins right away.

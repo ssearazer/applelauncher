@@ -438,7 +438,7 @@ function BrandBanner() {
           {address && <ServerPill mode={mode} className="mt-1.5" />}
         </div>
         {direct && (
-          <Button variant="primary" className="h-11 px-6 text-[14px]" disabled={busy} onClick={() => attempt(() => api.builder.play(mode))}>
+          <Button variant="primary" className="play-btn h-11 px-6 text-[14px]" disabled={busy} onClick={() => attempt(() => api.builder.play(mode))}>
             <Play size={16} /> {chosen ? `${t('home.play')} · ${chosen.name}` : address ? `${t('home.play')} · ${address}` : t('home.play')}
           </Button>
         )}
@@ -474,7 +474,7 @@ function FocusHome() {
       </div>
       {instances.length > 0 || direct ? (
         <div className="relative flex flex-col items-center gap-3">
-          <Button variant="primary" className="h-14 min-w-[260px] px-10 text-[17px] font-semibold" disabled={busy} onClick={() => void play()}>
+          <Button variant="primary" className="play-btn h-14 min-w-[260px] px-10 text-[17px] font-semibold" disabled={busy} onClick={() => void play()}>
             <Play size={20} fill="currentColor" /> {busy ? t(`phase.${launch.phase}`) : t('home.play')}
           </Button>
           {address && <ServerPill mode={mode} />}

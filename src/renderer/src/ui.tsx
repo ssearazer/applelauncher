@@ -13,6 +13,9 @@ type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' 
 export function Button({ variant = 'secondary', size = 'md', className, ...p }: BtnProps) {
   return (
     <button
+      data-ui="btn"
+      data-variant={variant}
+      data-size={size}
       {...p}
       className={cx(
         'inline-flex items-center justify-center gap-1.5 rounded-[10px] font-medium whitespace-nowrap transition-[background-color,opacity,transform] duration-150 active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100',
@@ -63,7 +66,7 @@ export function Toggle({ checked, onChange, label, disabled }: { checked: boolea
 export function Segmented<V extends string>({ value, onChange, options, label }: { value: V; onChange: (v: V) => void; options: { value: V; label: string }[]; label: string }) {
   const id = useId()
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-[10px] bg-hover p-[3px]">
+    <div role="radiogroup" aria-label={label} data-ui="seg" className="inline-flex rounded-[10px] bg-hover p-[3px]">
       {options.map((o) => (
         <button
           key={o.value}
@@ -116,6 +119,7 @@ export function TabBar<V extends string>({ value, onChange, groups, end, label }
 export function Input({ className, ...p }: React.InputHTMLAttributes<HTMLInputElement>) {
   return (
     <input
+      data-ui="input"
       {...p}
       className={cx('h-8 rounded-[10px] border border-line bg-card px-3 text-[13px] text-fg outline-none transition-colors placeholder:text-muted focus:border-accent/60', className)}
     />
@@ -204,7 +208,7 @@ export function Select({ value, options, onChange, label, searchable, placeholde
   }
 
   return (
-    <div ref={ref} className={cx('relative', className)} onKeyDown={onKey}>
+    <div ref={ref} data-ui="select" className={cx('relative', className)} onKeyDown={onKey}>
       <button
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -294,6 +298,7 @@ export function Modal({ open, onClose, title, children, footer, width = 460 }: {
     <AnimatePresence>
       {open && (
         <motion.div
+          data-ui="overlay"
           className="fixed inset-0 z-40 grid place-items-center bg-black/40 p-6"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -304,6 +309,7 @@ export function Modal({ open, onClose, title, children, footer, width = 460 }: {
           <motion.div
             ref={ref}
             role="dialog"
+            data-ui="modal"
             aria-modal="true"
             aria-label={title}
             style={{ width }}
@@ -376,9 +382,9 @@ export const Row = ({ label, hint, children }: { label: string; hint?: string; c
 
 export function PageHeader({ title, subtitle, children }: { title: string; subtitle?: string; children?: ReactNode }) {
   return (
-    <header className="mb-6 flex items-end justify-between gap-4">
+    <header data-ui="header" className="mb-6 flex items-end justify-between gap-4">
       <div>
-        <h1 className="text-[28px] leading-tight font-semibold tracking-[-0.02em]">{title}</h1>
+        <h1 data-ui="title" className="text-[28px] leading-tight font-semibold tracking-[-0.02em]">{title}</h1>
         {subtitle && <p className="mt-1 text-[13px] text-muted">{subtitle}</p>}
       </div>
       <div className="flex items-center gap-2">{children}</div>

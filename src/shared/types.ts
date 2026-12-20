@@ -1,3 +1,4 @@
+import type { UiStyle } from './style.ts'
 import type { PackSort } from './pack-order'
 import type { HomeLayout } from './home-layout'
 import type { RecentEntry } from './library'
@@ -63,6 +64,10 @@ export interface Settings {
   theme: Theme
   /** Colours of the supporters' own theme ('custom') */
   customTheme: CustomTheme
+  /** 2.1: the player's own fine-tuning of the window (shared/style.ts) */
+  uiStyle: UiStyle
+  /** 2.1: where the builder puts launchers and their zip; '' = Documents\Мои лаунчеры. Set only through the folder dialog */
+  builderOut: string
   /** How see-through the glass themes are, 0..1 */
   transparency: number
   /** Windows 11 effect behind the glass themes; 'auto' = the theme's own */

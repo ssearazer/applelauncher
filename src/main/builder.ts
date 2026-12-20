@@ -3,7 +3,8 @@
 import { app, nativeImage } from 'electron'
 import { createWriteStream, existsSync } from 'node:fs'
 import { cp, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
-import { basename, dirname, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { getSettings } from './store'
 import * as ResEdit from 'resedit'
 import yauzl from 'yauzl'
 import yazl from 'yazl'
@@ -25,7 +26,13 @@ export function canBuild(): { ok: boolean; reason?: string } {
   return { ok: true }
 }
 
-export const outputRoot = () => (!app.isPackaged && process.env.APPLELAUNCHER_BUILDER_OUT) || join(app.getPath('documents'), 'Мои лаунчеры')
+/** Where launchers go unless the player picked a folder: Documents\Мои лаунчеры. */
+export const defaultOutputRoot = () => (!app.isPackaged && process.env.APPLELAUNCHER_BUILDER_OUT) || join(app.getPath('documents'), 'Мои лаунчеры')
+/** 2.1: the folder the player picked for the builder (folder and zip), when it is still there; else the default one. */
+export function outputRoot(): string {
+  const own = getSettings().builderOut
+  return own && isAbsolute(own) && existsSync(own) ? own : defaultOutputRoot()
+}
 
 /** A picture the player chose, as a square 256px PNG data URL (cropped to the centre). */
 export async function loadIcon(file: string): Promise<string> {
@@ -206,7 +213,8 @@ async function buildNative(b: Brand, icon: string, dir: string, onProgress: (p: 
   return exe
 }
 
-export interface BuildResult { dir: string; exe: string; zip: string }
+/** source: the folder with the launcher's source code (the small launchers carry theirs; Electron ones are AppleLauncher's own, on GitHub). */
+export interface BuildResult { dir: string; exe: string; zip: string; source?: string }
 
 export async function build(raw: unknown, icon: string | undefined, onProgress: (p: number, detail?: string) => void): Promise<BuildResult> {
   const b = normalizeBrand(raw)
@@ -225,7 +233,8 @@ export async function build(raw: unknown, icon: string | undefined, onProgress: 
   if (isNative(b)) {
     if (!icon) throw new Error('Нет иконки лаунчера')
     const exe = await buildNative(b, icon, dir, onProgress)
-    return { dir, exe, zip: await zipWithProgress(dir, 0.7, onProgress) }
+    const src = join(dir, 'source')
+    return { dir, exe, zip: await zipWithProgress(dir, 0.7, onProgress), ...(existsSync(src) ? { source: src } : {}) }
   }
   const src = source()!
   onProgress(0.05, 'Копирую программу')

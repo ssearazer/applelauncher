@@ -2,13 +2,14 @@
 // Made for someone who has never programmed: every choice has a sensible default and plain words.
 import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Boxes, Check, Globe, CircleUserRound, Copy, ExternalLink, FolderOpen, Hammer, ImagePlus, Layers, Link2, MessagesSquare, Play, Plus, Save, Server, ServerCog, Sparkles, Trash2, Upload, Users, Wand2, X } from 'lucide-react'
+import { Boxes, Check, ChevronDown, Code, Globe, CircleUserRound, Copy, ExternalLink, FolderOpen, Hammer, ImagePlus, Layers, Link2, MessagesSquare, Play, Plus, Save, Server, ServerCog, Sparkles, Trash2, Upload, Users, Wand2, X } from 'lucide-react'
 import { BRAND_TEMPLATES, LINK_KINDS, MAX_LINKS, MAX_MODES, MAX_REQUIRED, modrinthProject, type BrandLink, type BrandMode, BRAND_ACCENTS, BRAND_FEATURES, NATIVE_FEATURES, isNative, type BrandBase, LOOK_CORNERS, LOOK_FONTS, LOOK_HOMES, LOOK_INTROS, LOOK_NAV, LOOK_PRESETS, brandId, type Look, brandProblems, defaultBrand, designPrompt, modrinthId, normalizeBrand, safeCss, type Brand, type BrandFeature } from '../../../shared/brand'
 import { applyLook, letterIcon, previewLook } from '../brand'
 import { BrandIntroArt, introTimes } from '../components/Intro'
 import { CatalogDialog, PublishCard } from '../components/LauncherHub'
 import { api, useApp } from '../state'
 import { Button, Input, PageHeader, Progress, Segmented, Toggle, cx } from '../ui'
+import { StyleEditor } from '../components/StyleEditor'
 
 const STEPS = ['name', 'base', 'features', 'login', 'server', 'extras', 'design', 'build'] as const
 type Step = (typeof STEPS)[number]
@@ -40,12 +41,15 @@ export function Builder() {
   })
   const [step, setStep] = useState<Step>('name')
   const [can, setCan] = useState<{ ok: boolean; reason?: string }>()
-  const [result, setResult] = useState<{ dir: string; exe: string; zip: string }>()
+  const [result, setResult] = useState<{ dir: string; exe: string; zip: string; source?: string }>()
+  const [out, setOut] = useState<{ path: string; custom: boolean }>()
+  useEffect(() => void api.builder.outDir().then(setOut, () => undefined), [])
   const [canUninstall, setCanUninstall] = useState(false)
   useEffect(() => void api.builder.canUninstall().then(setCanUninstall, () => undefined), [])
   const [building, setBuilding] = useState(false)
   const [catalog, setCatalog] = useState(false)
   // design through an AI
+  const [fine, setFine] = useState(false)
   const [designMode, setDesignMode] = useState<'simple' | 'ai'>(brand.css ? 'ai' : 'simple')
   const [wish, setWish] = useState('')
   const [answer, setAnswer] = useState(brand.css)
@@ -72,8 +76,8 @@ export function Builder() {
       return
     }
     previewLook(brand.look)
-    applyLook({ accent: brand.accent, css: designMode === 'ai' ? brand.css : '', background: brand.background, theme: brand.theme })
-  }, [showing, brand.look, brand.accent, brand.css, brand.background, brand.theme, designMode])
+    applyLook({ accent: brand.accent, css: designMode === 'ai' ? brand.css : '', background: brand.background, theme: brand.theme, style: isNative(brand) ? undefined : brand.style })
+  }, [showing, brand.look, brand.accent, brand.css, brand.background, brand.theme, brand.style, brand.base, designMode])
   // AppleLauncher gets its own look back when the builder closes
   useEffect(() => () => {
     previewLook(undefined)
@@ -377,6 +381,17 @@ export function Builder() {
                       {brand.background && <Button variant="ghost" onClick={() => set({ background: undefined })}>{L('Убрать', 'Remove')}</Button>}
                     </div>
                   </Field>
+                  {!isNative(brand) && (
+                    <div className="rounded-[14px] border border-line">
+                      <button type="button" onClick={() => setFine((o) => !o)} aria-expanded={fine} className="flex w-full items-center justify-between gap-4 px-4 py-3 text-left">
+                        <span className="text-[13px] font-medium">{L('Детальная настройка', 'Fine-tuning')}{brand.style && <span className="ml-2 rounded-full bg-accent px-1.5 py-px text-[10.5px] text-accent-fg">{Object.keys(brand.style).length}</span>}
+                          <span className="block text-[12px] font-normal text-muted">{L('Цвета, фон, шрифты, кнопки, «Играть», карточки, поля, меню, окна, анимации — почти каждый элемент', 'Colours, background, fonts, buttons, Play, cards, fields, menu, dialogs, motion: nearly every element')}</span>
+                        </span>
+                        <ChevronDown size={16} className={cx('shrink-0 text-muted transition-transform', fine && 'rotate-180')} />
+                      </button>
+                      {fine && <div className="border-t border-line p-3"><StyleEditor value={brand.style ?? {}} en={en} onChange={(st) => set({ style: Object.keys(st).length ? st : undefined })} /></div>}
+                    </div>
+                  )}
                   <div className="flex items-center justify-between gap-4 rounded-[14px] border border-line px-4 py-3">
                     <span className="text-[13px] font-medium">{L('Свой дизайн через ИИ', 'Your own design with AI')}
                       <span className="block text-[12px] font-normal text-muted">{L('Для тех, кто хочет совсем своё: ИИ напишет оформление по твоему описанию', 'For a fully custom look: an AI writes it from your description')}</span>
@@ -428,6 +443,18 @@ export function Builder() {
                     </ul>
                   )}
                   {can && !can.ok && <p className="text-[13px] text-muted">{can.reason}</p>}
+                  {!result && out && (
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[14px] border border-line px-4 py-3">
+                      <FolderOpen size={16} className="shrink-0 text-muted" aria-hidden />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[13px] font-medium">{L('Куда собрать', 'Build into')} <span className="font-normal text-muted">· {out.custom ? L('твоя папка', 'your folder') : L('папка по умолчанию', 'default folder')}</span></div>
+                        <div className="selectable truncate font-mono text-[11.5px] text-muted" title={out.path}>{out.path}</div>
+                        <div className="text-[11.5px] text-muted">{L('Сюда лягут папка лаунчера и zip-архив для друзей', 'The launcher folder and the zip for friends go here')}</div>
+                      </div>
+                      <Button size="sm" disabled={building} onClick={async () => { const r = await attempt(() => api.builder.pickOut()); if (r) setOut(r) }}>{L('Изменить', 'Change')}</Button>
+                      {out.custom && <Button size="sm" variant="ghost" disabled={building} onClick={async () => { const r = await attempt(() => api.builder.resetOut()); if (r) setOut(r) }}>{L('По умолчанию', 'Default')}</Button>}
+                    </div>
+                  )}
                   {!result && (
                     <Button variant="primary" className="h-11 text-[14px]" disabled={building || problems.length > 0 || !can?.ok} onClick={() => void build()}>
                       <Hammer size={16} /> {building ? L('Собираю…', 'Building…') : L('Собрать лаунчер', 'Build launcher')}
@@ -446,7 +473,20 @@ export function Builder() {
                         <Button variant="primary" onClick={() => attempt(() => api.builder.run(result.exe))}><Play size={14} /> {L('Запустить', 'Run')}</Button>
                         <Button onClick={() => attempt(() => api.builder.show(result.exe))}><FolderOpen size={14} /> {L('Показать папку', 'Show folder')}</Button>
                         <Button onClick={() => attempt(() => api.builder.show(result.zip))}><FolderOpen size={14} /> {L('Показать zip', 'Show zip')}</Button>
+                        {result.source ? (
+                          <Button onClick={() => attempt(() => api.builder.openFolder(result.source!))}><Code size={14} /> {L('Открыть исходный код', 'Open source code')}</Button>
+                        ) : (
+                          <Button onClick={() => attempt(() => api.app.openExternal('https://github.com/ssearazer/applelauncher'))} title={L('Electron-лаунчер — это AppleLauncher с твоими настройками; его код открыт на GitHub', 'An Electron launcher is AppleLauncher with your settings; its code is open on GitHub')}><Code size={14} /> {L('Открыть исходный код', 'Open source code')}</Button>
+                        )}
                       </div>
+                      <p className="selectable truncate text-[11.5px] text-muted" title={result.dir}>{L('Папка: ', 'Folder: ')}<span className="font-mono">{result.dir}</span></p>
+                      {!result.source && (
+                        <p className="text-[12px] text-muted">
+                          {L('Твои настройки лаунчера лежат в ', 'Your launcher settings are in ')}
+                          <button type="button" className="font-mono text-fg underline-offset-2 hover:underline" onClick={() => attempt(() => api.builder.show(result.dir + '\\resources\\brand.json'))}>resources\brand.json</button>
+                          {L(' — их можно править и без конструктора.', ' and can be edited without the builder too.')}
+                        </p>
+                      )}
                       <p className="text-[12px] text-muted">
                         {L('Чтобы отправить другу, отправь ему zip-файл. Он распаковывает его и запускает ', 'To share it, send the zip. Your friend unpacks it and runs ')}
                         <b className="text-fg">{result.exe.split('\\').pop()}</b>.
