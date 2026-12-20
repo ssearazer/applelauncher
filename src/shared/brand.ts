@@ -159,9 +159,13 @@ export function safeCss(css: string): string {
   const fenced = /```(?:css)?\s*([\s\S]*?)```/i.exec(s)
   if (fenced) s = fenced[1]
   s = s.replace(/\/\*[\s\S]*?\*\//g, '')
+  // CSS escapes (u\72l, @\69mport) would hide the words checked below, so none are allowed; comments again in case removing one made one
+  s = s.replace(/\\/g, '').replace(/\/\*[\s\S]*?\*\//g, '')
   s = s.replace(/<\/?style[^>]*>/gi, '').replace(/</g, '')
   s = s.replace(/@import[^;]*;?/gi, '')
   s = s.replace(/url\(\s*(['"]?)(?!data:image\/)[^)]*\)/gi, 'none')
+  // image-set("https://…") and src(…) load a picture without url()
+  s = s.replace(/(-webkit-)?image-set\s*\(|\bsrc\s*\(/gi, 'none(')
   s = s.replace(/expression\s*\(|javascript:|behavior\s*:|-moz-binding/gi, '')
   return s.trim()
 }
